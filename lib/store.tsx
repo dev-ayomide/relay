@@ -10,6 +10,7 @@ import { ACTIONS, routeIntent } from "@/lib/demo/actions";
 import { SAMPLE_PROFILES } from "@/lib/mock-data";
 import { runAgentTurn } from "@/lib/runtime/agent-turn";
 import { fileOutput } from "@/lib/runtime/file-output";
+import { fromWorkspaceFile, toWorkspaceFile } from "@/lib/runtime/workspace-file";
 import { newId, titleFrom } from "@/lib/runtime/ids";
 import { Cancelled, createRunner, type ChatAction, type RunnerDeps } from "@/lib/runtime/runner";
 import type { CanvasNode, Chat, CopyItem, Project, StudioTab } from "./types";
@@ -98,7 +99,8 @@ const SAVE_KEY = "relay.workspace.v3";
 /* Store                                                               */
 /* ------------------------------------------------------------------ */
 
-type Attachment = { name: string; size: string; duration: string };
+/** A video the user attached; `fileId` is its id in Meta's Files API (uploaded via /api/media). */
+type Attachment = { name: string; size: string; duration: string; fileId?: string };
 
 type Ctx = {
   state: State;
@@ -115,6 +117,12 @@ type Ctx = {
   /** Accounts this project posts to that really have a linked account behind them. */
   connected: Platform[];
   dismissToast: () => void;
+  /** Show a short notice (the toast). */
+  notify: (text: string) => void;
+  /** Download the whole workspace as JSON. */
+  exportWorkspace: () => void;
+  /** Replace the workspace with an exported file (after the caller has confirmed). */
+  importWorkspace: (file: File) => Promise<void>;
   approve: (msgId: string, answer: string) => void;
   focus: (nodeId: string) => void;
   newChat: () => void;
@@ -230,7 +238,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       let history = chat.ui ?? [];
       if (opts.fresh) {
-        const said = opts.attachment ? `${text}\n\n[Attached video: ${opts.attachment.name}, ${opts.attachment.duration}, ${opts.attachment.size}]` : text;
+        const a = opts.attachment;
+        const said = a ? `${text}\n\n[Attached video "${a.name}" (${a.duration}, ${a.size}${a.fileId ? `, fileId: ${a.fileId}` : ""})]` : text;
         const userUi: RelayUIMessage = { id: newId("u"), role: "user", parts: [{ type: "text", text: said }] };
         history = [...history, userUi];
         setChat(pid, cid, (c) => ({
@@ -393,14 +402,41 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
     const openProject = (pid: string) => dispatch({ t: "set", fn: (s) => ({ ...s, activeProject: pid }) });
 
-    const resetAll = () => {
+    /** Stop everything running, in every chat. */
+    const stopAll = () => {
       Object.keys(gens.current).forEach((k) => (gens.current[k] += 1));
       Object.values(aborts.current).forEach((c) => c.abort());
       autoGen.current++;
+    };
+
+    const resetAll = () => {
+      stopAll();
       try {
         localStorage.removeItem(SAVE_KEY);
       } catch {}
-      dispatch({ t: "set", fn: () => ({ ...initial(), hydrated: true }) });
+      // Linked accounts live in a cookie, not the workspace: keep showing them.
+      dispatch({ t: "set", fn: (s) => ({ ...initial(), hydrated: true, social: s.social }) });
+    };
+
+    const exportWorkspace = () => {
+      const s = stateRef.current;
+      const blob = new Blob([toWorkspaceFile(s.projects, s.activeProject)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `relay-workspace-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+
+    const importWorkspace = async (f: File) => {
+      try {
+        const { projects, activeProject } = fromWorkspaceFile(await f.text());
+        stopAll();
+        dispatch({ t: "set", fn: (s) => ({ ...s, projects: projects.map((p) => ({ ...p, chats: p.chats.map(settle) })), activeProject, studio: null }) });
+        toast(`Imported ${projects.length} project${projects.length > 1 ? "s" : ""}. Reconnect accounts if needed.`);
+      } catch (e) {
+        toast(e instanceof Error ? e.message : "Couldn't import that file.");
+      }
     };
 
     /** A guided tour in a fresh chat: link accounts, research, make, and stop at the approval. */
@@ -436,7 +472,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const updateCopy: Ctx["updateCopy"] = (id, patch) => onProject((p) => ({ ...p, library: (p.library ?? []).map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
     const removeCopy: Ctx["removeCopy"] = (id) => onProject((p) => ({ ...p, library: (p.library ?? []).filter((x) => x.id !== id) }));
 
-    return { dismissToast, send, retry, stop, connect, disconnect, approve, focus, newChat, openChat, deleteChat, newProject, openProject, autoplay, resetAll, openStudio, updatePost, addPost, removePost, updateCopy, removeCopy };
+    return { dismissToast, notify: toast, exportWorkspace, importWorkspace, send, retry, stop, connect, disconnect, approve, focus, newChat, openChat, deleteChat, newProject, openProject, autoplay, resetAll, openStudio, updatePost, addPost, removePost, updateCopy, removeCopy };
   }, []);
 
   // Linked accounts live in an httpOnly cookie, so ask the server which ones this visitor has.

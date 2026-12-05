@@ -17,6 +17,8 @@ import {
   Globe,
   Loader2,
   RotateCcw,
+  Download,
+  Upload,
   Rocket,
   SquarePen,
   Search,
@@ -241,7 +243,8 @@ function Sidebar({
   collapsed: boolean;
   onToggle: () => void;
 }) {
-  const { project, newChat, openChat, deleteChat, resetAll } = useStore();
+  const { project, newChat, openChat, deleteChat, resetAll, exportWorkspace, importWorkspace } = useStore();
+  const importInput = useRef<HTMLInputElement>(null);
   const [creating, setCreating] = useState(false);
   const [q, setQ] = useState("");
   const chats = project.chats.filter((c) =>
@@ -344,12 +347,31 @@ function Sidebar({
                 <Rocket className="size-3.5" />
                 Onboarding flow
               </Link>
+              <button onClick={exportWorkspace} className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-[12.5px] text-ink-2 hover:bg-black/[0.035]">
+                <Download className="size-3.5" />
+                Export workspace
+              </button>
+              <input
+                ref={importInput}
+                type="file"
+                accept="application/json,.json"
+                hidden
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f && window.confirm("Replace this workspace with the imported one? Export first if you want to keep it.")) importWorkspace(f);
+                }}
+              />
+              <button onClick={() => importInput.current?.click()} className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-[12.5px] text-ink-2 hover:bg-black/[0.035]">
+                <Upload className="size-3.5" />
+                Import workspace
+              </button>
               <button
-                onClick={resetAll}
+                onClick={() => window.confirm("Reset the workspace? All projects and chats in this browser will be deleted.") && resetAll()}
                 className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-[12.5px] text-ink-2 hover:bg-black/[0.035]"
               >
                 <RotateCcw className="size-3.5" />
-                Reset demo data
+                Reset workspace
               </button>
               <div className="px-2 pt-1 text-[10.5px] text-faint">
                 ⌘. opens the design lab
