@@ -1,0 +1,412 @@
+<title>Relay Architecture</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap">
+<style>
+/* Layout: one reading column for prose, full-width figures that scroll sideways on phones. */
+:root {
+  --bg: #ffffff; --fg: #121216; --muted: #6b6b76; --faint: #9a9aa5;
+  --line: #e8e8ee; --line-strong: #cdcdd8; --card: #ffffff; --lane: #f7f7fa; --code: #f5f5f9;
+  --accent: #5b5bf6; --accent-soft: #eeeeff; --pink: #d9408a; --mint: #10a07f; --amber: #c98110;
+  --display: "Instrument Serif", "Iowan Old Style", Georgia, serif;
+  --sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e0e12; --fg: #ececf1; --muted: #a0a0ac; --faint: #6f6f7b;
+  --line: #24242c; --line-strong: #3a3a46; --card: #16161c; --lane: #131318; --code: #16161c;
+  --accent: #8c8cff; --accent-soft: #1d1d3a; --pink: #ff6fb1; --mint: #35d0a8; --amber: #ffb547; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0e0e12; --fg: #ececf1; --muted: #a0a0ac; --faint: #6f6f7b;
+  --line: #24242c; --line-strong: #3a3a46; --card: #16161c; --lane: #131318; --code: #16161c;
+  --accent: #8c8cff; --accent-soft: #1d1d3a; --pink: #ff6fb1; --mint: #35d0a8; --amber: #ffb547; color-scheme: dark; }
+
+body { background: var(--bg); color: var(--fg); font: 15px/1.6 var(--sans); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 56px 80px; }
+.prose { max-width: 680px; }
+.eyebrow { font: 500 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+h1 { font: 400 clamp(44px, 7vw, 76px)/1 var(--display); letter-spacing: -0.01em; margin: 14px 0 16px; text-wrap: balance; }
+h1 em { color: var(--accent); }
+h2 { font: 400 40px/1.05 var(--display); margin: 0 0 10px; text-wrap: balance; }
+h3 { font: 600 15px/1.3 var(--sans); margin: 0 0 6px; }
+p { margin: 0 0 12px; }
+.lede { font-size: 17px; color: var(--muted); }
+.lede strong { color: var(--fg); font-weight: 500; }
+code, .mono { font-family: var(--mono); font-size: .92em; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
+nav a { font: 500 13px var(--sans); color: var(--fg); text-decoration: none; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line-strong); }
+nav a:hover, nav a:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+
+section { margin-top: 80px; scroll-margin-top: 24px; }
+.sec-head { display: grid; gap: 4px; margin-bottom: 22px; }
+
+figure { margin: 0; }
+.diagram { overflow-x: auto; border: 1px solid var(--line); border-radius: 18px; background: var(--card); padding: 12px; }
+.diagram svg { display: block; width: 100%; min-width: 1000px; height: auto; }
+figcaption { margin-top: 12px; font-size: 13.5px; color: var(--muted); max-width: 760px; }
+
+/* SVG vocabulary */
+.bx { fill: var(--card); stroke: var(--line-strong); stroke-width: 1.2; }
+.bx-a { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.4; }
+.bx-soft { fill: var(--lane); stroke: var(--line); stroke-width: 1.2; }
+.lane { fill: var(--lane); }
+.t { fill: var(--fg); font: 600 13px var(--sans); }
+.tm { fill: var(--fg); font: 500 12px var(--mono); }
+.s { fill: var(--muted); font: 400 11px var(--mono); }
+.hd { fill: var(--muted); font: 500 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.lbl { fill: var(--muted); font: 400 10.5px var(--mono); }
+.lbl-a { fill: var(--accent); font: 500 10.5px var(--mono); }
+.ctr { fill: var(--muted); font: 400 11px var(--sans); }
+.ar { fill: none; stroke: var(--faint); stroke-width: 1.4; }
+.ar-a { fill: none; stroke: var(--accent); stroke-width: 1.6; }
+.ar-p { fill: none; stroke: var(--pink); stroke-width: 1.4; stroke-dasharray: 4 4; }
+.head { fill: var(--faint); }
+.head-a { fill: var(--accent); }
+.head-p { fill: var(--pink); }
+.dot-mint { fill: var(--mint); } .dot-acc { fill: var(--accent); } .dot-pink { fill: var(--pink); } .dot-amb { fill: var(--amber); }
+
+.notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin-top: 28px; }
+.notes p { color: var(--muted); font-size: 14px; margin: 0; }
+@media (max-width: 760px) { .notes { grid-template-columns: 1fr; gap: 18px; } }
+
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+@media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+pre { margin: 0; background: var(--code); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; overflow-x: auto; font: 12.5px/1.65 var(--mono); color: var(--fg); }
+pre .c { color: var(--faint); } pre .k { color: var(--accent); } pre .y { color: var(--pink); }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; margin-top: 28px; }
+table { border-collapse: collapse; width: 100%; min-width: 760px; font-size: 13px; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 500 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--lane); }
+tr:last-child td { border-bottom: 0; }
+td:first-child { font-weight: 500; white-space: nowrap; }
+td code { color: var(--fg); background: var(--code); border-radius: 5px; padding: 1px 5px; font-size: 12px; }
+td.canon code { color: var(--accent); background: var(--accent-soft); }
+
+.callout { border-left: 2px solid var(--accent); padding: 2px 0 2px 16px; color: var(--muted); font-size: 14px; margin-top: 24px; max-width: 760px; }
+.callout strong { color: var(--fg); font-weight: 500; }
+
+ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 28px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 28px; }
+ol.steps li { counter-increment: s; font-size: 14px; color: var(--muted); }
+ol.steps li::before { content: counter(s); display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font: 500 11px var(--mono); margin-bottom: 8px; }
+ol.steps li b { display: block; color: var(--fg); font-weight: 600; margin-bottom: 2px; }
+@media (max-width: 760px) { ol.steps { grid-template-columns: 1fr; } }
+
+footer { margin-top: 80px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--faint); font-size: 12.5px; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<div class="wrap">
+  <header class="prose">
+    <div class="eyebrow">Relay · system design</div>
+    <h1>The agent, then <em>everything</em> around it</h1>
+    <p class="lede">Relay plans, makes and posts content for a product. This page shows <strong>the agent on its own</strong>, built on the Vercel AI SDK, <strong>how it stays model‑agnostic</strong>, and <strong>the whole app</strong>, which is one Next.js app with no database: the browser keeps the data and the server keeps the secrets.</p>
+    <nav aria-label="Sections">
+      <a href="#agent">The agent</a>
+      <a href="#models">Models</a>
+      <a href="#app">The whole app</a>
+    </nav>
+  </header>
+
+  <!-- ============================ AGENT ============================ -->
+  <section id="agent">
+    <div class="sec-head prose">
+      <div class="eyebrow">01 · Agent</div>
+      <h2>An AI SDK agent with our tools and swappable models</h2>
+      <p class="lede"><code>ToolLoopAgent</code> runs the loop. Our code is the tools, the approval rules and the canvas updates. Nothing in the loop knows which model is answering.</p>
+    </div>
+
+    <figure>
+      <div class="diagram">
+        <svg viewBox="0 0 1240 680" role="img" aria-label="Agent architecture on the Vercel AI SDK: the browser sends messages and project context, instructions are built, and a ToolLoopAgent cycles through model step, input validation, toolApproval and tool execution. Models come from an AI SDK provider registry with a failover wrapper. Progress streams back to useChat as a UI message stream.">
+          <defs>
+            <marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0,0 L10,5 L0,10 z"/></marker>
+            <marker id="ma" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head-a" d="M0,0 L10,5 L0,10 z"/></marker>
+            <marker id="mp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head-p" d="M0,0 L10,5 L0,10 z"/></marker>
+          </defs>
+
+          <!-- column headers -->
+          <text class="hd" x="20" y="48">From the browser</text>
+          <text class="hd" x="270" y="48">Context</text>
+          <text class="hd" x="530" y="48">ToolLoopAgent · AI SDK</text>
+          <text class="hd" x="910" y="48">Tools · tool({ inputSchema, execute })</text>
+          <text class="hd" x="20" y="460">Models</text>
+          <text class="hd" x="20" y="630">Providers</text>
+
+          <!-- inputs -->
+          <rect class="bx" x="20" y="64" width="200" height="50" rx="10"/><text class="t" x="34" y="85">User message</text><text class="s" x="34" y="102">text · attached video</text>
+          <rect class="bx" x="20" y="126" width="200" height="50" rx="10"/><text class="t" x="34" y="147">Chat history</text><text class="s" x="34" y="164">UIMessage[] from storage</text>
+          <rect class="bx" x="20" y="188" width="200" height="50" rx="10"/><text class="t" x="34" y="209">Project context</text><text class="s" x="34" y="226">brand · accounts · goals</text>
+          <rect class="bx" x="20" y="250" width="200" height="50" rx="10"/><text class="t" x="34" y="271">Research cache</text><text class="s" x="34" y="288">summary from IndexedDB</text>
+          <path class="ar" d="M220,89 H268" marker-end="url(#m)"/>
+          <path class="ar" d="M220,151 H268" marker-end="url(#m)"/>
+          <path class="ar" d="M220,213 H268" marker-end="url(#m)"/>
+          <path class="ar" d="M220,275 H268" marker-end="url(#m)"/>
+
+          <!-- context builder -->
+          <rect class="bx" x="270" y="64" width="200" height="236" rx="12"/>
+          <text class="t" x="284" y="90">Instructions</text>
+          <text class="s" x="284" y="118">role + house rules</text>
+          <text class="s" x="284" y="140">brand profile</text>
+          <text class="s" x="284" y="162">linked platforms</text>
+          <text class="s" x="284" y="184">research summary</text>
+          <text class="s" x="284" y="206">tools · Zod inputSchema</text>
+          <text class="ctr" x="284" y="276">rebuilt every request;</text>
+          <text class="ctr" x="284" y="291">nothing kept on the server</text>
+
+          <!-- sub-agents -->
+          <rect class="bx" x="270" y="320" width="200" height="50" rx="10"/><text class="t" x="284" y="341">Sub‑agent</text><text class="s" x="284" y="358">ToolLoopAgent as a tool</text>
+          <path class="ar" d="M528,345 H472" marker-end="url(#m)" marker-start="url(#m)"/>
+          <text class="lbl" x="500" y="338" text-anchor="middle">spawn</text>
+
+          <!-- context -> loop -->
+          <path class="ar-a" d="M470,182 H528" marker-end="url(#ma)"/>
+          <text class="lbl-a" x="499" y="175" text-anchor="middle">request</text>
+
+          <!-- loop -->
+          <rect class="bx-soft" x="530" y="64" width="330" height="306" rx="16"/>
+          <rect class="bx" x="633" y="86" width="124" height="40" rx="10"/><text class="t" x="695" y="110" text-anchor="middle">toolApproval</text>
+          <rect class="bx" x="545" y="196" width="124" height="40" rx="10"/><text class="t" x="607" y="220" text-anchor="middle">Validate input</text>
+          <rect class="bx" x="721" y="196" width="124" height="40" rx="10"/><text class="t" x="783" y="220" text-anchor="middle">Run tools</text>
+          <rect class="bx-a" x="633" y="306" width="124" height="40" rx="10"/><text class="t" x="695" y="330" text-anchor="middle">Model step</text>
+          <path class="ar-a" d="M633,326 Q607,326 607,238" marker-end="url(#ma)"/>
+          <path class="ar-a" d="M607,196 Q607,106 631,106" marker-end="url(#ma)"/>
+          <path class="ar-a" d="M757,106 Q783,106 783,194" marker-end="url(#ma)"/>
+          <path class="ar-a" d="M783,236 Q783,326 759,326" marker-end="url(#ma)"/>
+          <text class="lbl" x="598" y="292" text-anchor="end">tool calls</text>
+          <text class="lbl" x="598" y="150" text-anchor="end">Zod ok</text>
+          <text class="lbl" x="792" y="150">allowed</text>
+          <text class="lbl" x="792" y="292">results</text>
+          <text class="ctr" x="695" y="160" text-anchor="middle">publish waits for</text>
+          <text class="ctr" x="695" y="175" text-anchor="middle">a signed approval</text>
+          <text class="ctr" x="695" y="266" text-anchor="middle">stopWhen: step cap,</text>
+          <text class="ctr" x="695" y="281" text-anchor="middle">or approval needed</text>
+
+          <!-- loop <-> registry -->
+          <path class="ar" d="M845,206 H908" marker-end="url(#m)"/>
+          <text class="lbl" x="877" y="199" text-anchor="middle">args</text>
+          <path class="ar" d="M910,228 H847" marker-end="url(#m)"/>
+          <text class="lbl" x="877" y="244" text-anchor="middle">results</text>
+
+          <!-- registry -->
+          <rect class="bx-soft" x="910" y="64" width="310" height="306" rx="16"/>
+          <rect class="bx" x="922" y="76" width="286" height="64" rx="10"/><circle class="dot-mint" cx="938" cy="94" r="4"/><text class="t" x="950" y="98">Research</text><text class="s" x="938" y="116">read_site · scout_niche</text><text class="s" x="938" y="131">web_search</text>
+          <rect class="bx" x="922" y="148" width="286" height="64" rx="10"/><circle class="dot-acc" cx="938" cy="166" r="4"/><text class="t" x="950" y="170">Create</text><text class="s" x="938" y="188">write_copy · plan_week</text><text class="s" x="938" y="203">make_video · critique_video</text>
+          <rect class="bx" x="922" y="220" width="286" height="64" rx="10"/><circle class="dot-pink" cx="938" cy="238" r="4"/><text class="t" x="950" y="242">Distribute</text><text class="s" x="938" y="260">publish · schedule (approval)</text><text class="s" x="938" y="275">get_insights</text>
+          <rect class="bx" x="922" y="292" width="286" height="64" rx="10"/><circle class="dot-amb" cx="938" cy="310" r="4"/><text class="t" x="950" y="314">Human</text><text class="s" x="938" y="332">request_connection</text><text class="s" x="938" y="347">answered in the browser</text>
+
+          <!-- model layer -->
+          <path class="ar-a" d="M685,346 V428" marker-end="url(#ma)"/>
+          <path class="ar-a" d="M705,430 V348" marker-end="url(#ma)"/>
+          <text class="lbl-a" x="677" y="398" text-anchor="end">prompt + tools</text>
+          <text class="lbl-a" x="713" y="398">stream parts</text>
+          <rect class="bx-a" x="530" y="430" width="330" height="50" rx="10"/><text class="tm" x="545" y="451">registry.languageModel()</text><text class="s" x="545" y="468">createProviderRegistry · one API</text>
+          <rect class="bx" x="270" y="430" width="200" height="50" rx="10"/><text class="t" x="284" y="451">Routes</text><text class="s" x="284" y="468">task → ordered model chain</text>
+          <rect class="bx" x="270" y="510" width="200" height="50" rx="10"/><text class="t" x="284" y="531">Keys in env</text><text class="s" x="284" y="548">skip providers with no key</text>
+          <rect class="bx" x="530" y="510" width="330" height="50" rx="10"/><text class="t" x="545" y="531">Failover middleware</text><text class="s" x="545" y="548">wrapLanguageModel · next on 429</text>
+          <path class="ar" d="M695,480 V508" marker-end="url(#m)"/>
+          <path class="ar" d="M470,455 H500 V522 H528" marker-end="url(#m)"/>
+          <path class="ar" d="M470,545 H528" marker-end="url(#m)"/>
+          <text class="lbl" x="499" y="539" text-anchor="middle">reads</text>
+
+          <!-- adapters -->
+          <path class="ar" d="M695,560 L337,598" marker-end="url(#m)"/>
+          <path class="ar" d="M695,560 L489,598" marker-end="url(#m)"/>
+          <path class="ar" d="M695,560 L641,598" marker-end="url(#m)"/>
+          <path class="ar" d="M695,560 L793,598" marker-end="url(#m)"/>
+          <rect class="bx" x="270" y="600" width="134" height="50" rx="10"/><text class="t" x="284" y="621">Muse Spark 1.3</text><text class="s" x="284" y="638">loop · watches video</text>
+          <rect class="bx" x="422" y="600" width="134" height="50" rx="10"/><text class="t" x="436" y="621">Muse Ember</text><text class="s" x="436" y="638">sub-tasks · on 429</text>
+          <rect class="bx" x="574" y="600" width="134" height="50" rx="10"/><text class="t" x="588" y="621">Image · SAM 3.1</text><text class="s" x="588" y="638">same Meta key</text>
+          <rect class="bx" x="726" y="600" width="134" height="50" rx="10"/><text class="t" x="740" y="621">Claude · Gemini</text><text class="s" x="740" y="638">fallback if keyed</text>
+
+          <!-- events -->
+          <path class="ar-p" d="M860,300 H885 V455 H908" marker-end="url(#mp)"/>
+          <text class="lbl" x="892" y="420">events</text>
+          <rect class="bx" x="910" y="430" width="310" height="50" rx="10"/><text class="t" x="924" y="451">UI message stream</text><text class="s" x="924" y="468">writer.write({ type: "data-node" })</text>
+          <path class="ar-p" d="M1065,370 V428" marker-end="url(#mp)"/>
+          <text class="lbl" x="1073" y="404">progress</text>
+          <path class="ar-p" d="M1065,480 V508" marker-end="url(#mp)"/>
+          <rect class="bx" x="910" y="510" width="310" height="50" rx="10"/><text class="t" x="924" y="531">useChat in the browser</text><text class="s" x="924" y="548">parts → chat + canvas → storage</text>
+          <path class="ar" d="M1208,330 H1232 V625 H1222" marker-end="url(#m)"/>
+          <rect class="bx" x="910" y="600" width="310" height="50" rx="10"/><text class="t" x="924" y="621">Provider jobs</text><text class="s" x="924" y="638">deAPI · TikTok · IG · by id</text>
+          <path class="ar-p" d="M1065,600 V562" marker-end="url(#mp)"/>
+        </svg>
+      </div>
+      <figcaption><code>ToolLoopAgent</code> cycles model step → validate input (Zod) → <code>toolApproval</code> → execute, until <code>stopWhen</code> ends the run or a tool needs approval. Models come from the AI SDK provider registry, with a small failover wrapper of ours. Everything the agent does streams back to <code>useChat</code> as tool parts and <code>data-node</code> parts (pink).</figcaption>
+    </figure>
+
+    <div class="notes">
+      <div><h3>The browser sends the context</h3><p>Each request carries the chat's messages, the brand profile, the linked platforms and a summary of cached research. The server builds <code>instructions</code> from them, runs the agent and keeps nothing afterwards.</p></div>
+      <div><h3>Approval lives in the messages</h3><p><code>publish</code> and <code>schedule</code> are set to <code>user-approval</code>. The run stops with an <code>approval-requested</code> part, and the approval card calls <code>addToolApprovalResponse</code>. The approval is signed, so the browser can't fake it, and no server store is needed.</p></div>
+      <div><h3>Tools report to the canvas</h3><p>Each tool writes <code>data-node</code> parts with a stable id, so start, progress and done update one node in place. Renders return a job id instead of waiting. The browser checks the job by id, so the run stays well under Vercel's 300 s limit.</p></div>
+    </div>
+  </section>
+
+  <!-- ============================ MODELS ============================ -->
+  <section id="models">
+    <div class="sec-head prose">
+      <div class="eyebrow">02 · Models</div>
+      <h2>Staying model‑agnostic</h2>
+      <p class="lede">The AI SDK's provider packages do the translation between providers. Our part is a short list of models per task, and moving to the next one when a provider fails.</p>
+    </div>
+
+    <div class="split">
+      <pre aria-label="Provider registry and routes"><span class="c">// lib/agent/models.ts</span>
+<span class="k">import</span> { createProviderRegistry } <span class="k">from</span> <span class="y">"ai"</span>;
+<span class="k">import</span> { createOpenAI } <span class="k">from</span> <span class="y">"@ai-sdk/openai"</span>;
+<span class="k">import</span> { anthropic } <span class="k">from</span> <span class="y">"@ai-sdk/anthropic"</span>;
+<span class="k">import</span> { google } <span class="k">from</span> <span class="y">"@ai-sdk/google"</span>;
+
+<span class="c">// Meta Model API is OpenAI-compatible</span>
+<span class="k">const</span> meta = createOpenAI({ name: <span class="y">"meta"</span>,
+  baseURL: <span class="y">"https://api.meta.ai/v1"</span>,
+  apiKey: process.env.META_MUSE_API_KEY });
+
+<span class="k">export const</span> registry =
+  createProviderRegistry({ meta, anthropic, google });
+
+<span class="c">// contributor = cheap, for tests; standard for the demo</span>
+<span class="k">const</span> spark = contributor ? <span class="y">"muse-spark-1.3-contributor"</span>
+                          : <span class="y">"muse-spark-1.3"</span>;
+
+<span class="c">// per task, an ordered chain; providers with no key are skipped</span>
+<span class="k">export const</span> routes = {
+  orchestrate: [<span class="y">`meta:${spark}`</span>, <span class="y">"meta:muse-ember-1.0"</span>,
+                <span class="y">"anthropic:claude-opus-5-5"</span>, <span class="y">"google:&lt;gemini&gt;"</span>],
+  subtask:     [<span class="y">"meta:muse-ember-1.0"</span>, <span class="y">`meta:${spark}`</span>],
+  watch:       [<span class="y">`meta:${spark}`</span>, <span class="y">"meta:muse-ember-1.0"</span>],
+};</pre>
+      <pre aria-label="Agent definition"><span class="c">// lib/agent/agent.ts</span>
+<span class="k">export const</span> relayAgent = (project: Project) =&gt;
+  <span class="k">new</span> ToolLoopAgent({
+    model: withFailover(routes.orchestrate),  <span class="c">// ours</span>
+    instructions: buildInstructions(project),
+    tools: { read_site, scout_niche, plan_week, write_copy,
+             make_image, make_video, critique_video, publish, schedule,
+             get_insights, request_connection },
+    toolApproval: { publish: <span class="y">"user-approval"</span>,
+                    schedule: <span class="y">"user-approval"</span> },
+    stopWhen: [isStepCount(<span class="y">12</span>),
+               hasToolCall(<span class="y">"request_connection"</span>)],
+  });</pre>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Concern</th><th>Comes from the AI SDK</th><th>We write</th></tr></thead>
+        <tbody>
+          <tr><td>Talking to each provider</td><td><code>@ai-sdk/openai</code> with Meta's base URL; <code>@ai-sdk/anthropic</code> and <code>/google</code> as fallbacks</td><td class="canon">Which models, per task; raw <code>fetch</code> for SAM 3.1 and file uploads</td></tr>
+          <tr><td>The tool loop</td><td><code>ToolLoopAgent</code>, <code>stopWhen</code>, <code>prepareStep</code></td><td class="canon">Step budget sized for 300 s</td></tr>
+          <tr><td>Tool contracts</td><td><code>tool({ description, inputSchema, execute })</code> with Zod</td><td class="canon">The eleven tools</td></tr>
+          <tr><td>Human approval</td><td><code>toolApproval</code>, <code>approval-requested</code> parts, <code>addToolApprovalResponse</code>, <code>experimental_toolApprovalSecret</code></td><td class="canon">The approval card UI</td></tr>
+          <tr><td>Structured results</td><td><code>output: Output.object({ schema })</code></td><td class="canon">Plan, hooks, critique, brand profile schemas</td></tr>
+          <tr><td>Streaming to the UI</td><td><code>createUIMessageStream</code>, <code>writer.write</code>, <code>useChat</code>, <code>onData</code></td><td class="canon"><code>data-node</code> parts → canvas</td></tr>
+          <tr><td>Provider‑only features</td><td><code>providerOptions</code>, <code>defaultSettingsMiddleware</code></td><td class="canon">Muse <code>reasoning.effort</code></td></tr>
+          <tr><td>Failover across providers</td><td><code>wrapLanguageModel</code> (the hook)</td><td class="canon">Retry the next model on 429, 5xx or refusal</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="callout"><strong>Why not LangChain or LangGraph?</strong> LangGraph's main strength is pausing a run and resuming it later from saved state. That needs a server‑side store, and this build has none. The AI SDK keeps a pending approval inside the message history the browser already holds, and it's written for Next.js. If Relay later needs multi‑day workflows, LangGraph becomes worth adding.</p>
+  </section>
+
+  <!-- ============================ APP ============================ -->
+  <section id="app">
+    <div class="sec-head prose">
+      <div class="eyebrow">03 · Whole app</div>
+      <h2>One Next.js app, no database</h2>
+      <p class="lede">The browser keeps the data. Route handlers keep the secrets and talk to providers. Providers keep their own long jobs.</p>
+    </div>
+
+    <figure>
+      <div class="diagram">
+        <svg viewBox="0 0 1240 460" role="img" aria-label="Whole-app architecture with three lanes: the browser holds the UI, useChat, localStorage and IndexedDB; stateless Next.js route handlers run the agent, check jobs, handle OAuth and process media; providers supply models, media, research and social posting. There is no database, Redis, queue or worker.">
+          <defs>
+            <marker id="n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0,0 L10,5 L0,10 z"/></marker>
+            <marker id="na" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head-a" d="M0,0 L10,5 L0,10 z"/></marker>
+            <marker id="np" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head-p" d="M0,0 L10,5 L0,10 z"/></marker>
+          </defs>
+
+          <rect class="lane" x="10" y="64" width="300" height="316" rx="14"/>
+          <rect class="lane" x="350" y="64" width="440" height="316" rx="14"/>
+          <rect class="lane" x="830" y="64" width="400" height="316" rx="14"/>
+          <text class="hd" x="20" y="52">Browser · keeps the data</text>
+          <text class="hd" x="360" y="52">Next.js route handlers · stateless</text>
+          <text class="hd" x="840" y="52">Providers · keys in env</text>
+
+          <!-- browser -->
+          <rect class="bx" x="24" y="80" width="272" height="60" rx="10"/><text class="t" x="38" y="104">Workspace UI</text><text class="s" x="38" y="123">chat · canvas · player · projects</text>
+          <rect class="bx-a" x="24" y="160" width="272" height="50" rx="10"/><text class="t" x="38" y="181">useChat (one per chat)</text><text class="s" x="38" y="198">text · tool parts · data parts</text>
+          <rect class="bx" x="24" y="230" width="272" height="50" rx="10"/><text class="t" x="38" y="251">localStorage</text><text class="s" x="38" y="268">projects · chats · messages</text>
+          <rect class="bx" x="24" y="300" width="272" height="50" rx="10"/><text class="t" x="38" y="321">IndexedDB</text><text class="s" x="38" y="338">videos · frames · research cache</text>
+          <path class="ar" d="M160,140 V158" marker-end="url(#n)" marker-start="url(#n)"/>
+          <path class="ar" d="M160,210 V228" marker-end="url(#n)"/>
+          <text class="lbl" x="168" y="223">save</text>
+          <path class="ar" d="M24,110 H16 V325 H22" marker-end="url(#n)"/>
+
+          <!-- next.js endpoints -->
+          <rect class="bx" x="364" y="80" width="180" height="44" rx="10"/><text class="tm" x="378" y="106">GET /api/jobs/:id</text>
+          <rect class="bx-a" x="364" y="140" width="180" height="44" rx="10"/><text class="tm" x="378" y="166">POST /api/agent</text>
+          <rect class="bx" x="364" y="200" width="180" height="44" rx="10"/><text class="tm" x="378" y="226">/api/connect/:p</text>
+          <rect class="bx" x="364" y="260" width="180" height="44" rx="10"/><text class="tm" x="378" y="286">POST /api/media</text>
+          <text class="ctr" x="364" y="336">OAuth tokens: encrypted</text>
+          <text class="ctr" x="364" y="352">httpOnly cookie, not a store</text>
+
+          <path class="ar" d="M296,102 H362" marker-end="url(#n)"/>
+          <text class="lbl" x="329" y="95" text-anchor="middle">poll id</text>
+          <path class="ar-a" d="M296,176 L362,156" marker-end="url(#na)"/>
+          <text class="lbl-a" x="329" y="152" text-anchor="middle">messages</text>
+          <path class="ar-p" d="M364,174 L298,194" marker-end="url(#np)"/>
+          <text class="lbl" x="333" y="208" text-anchor="middle">stream</text>
+          <path class="ar-p" d="M364,226 L298,252" marker-end="url(#np)"/>
+          <text class="lbl" x="333" y="232" text-anchor="middle">handle</text>
+          <path class="ar" d="M296,322 L362,284" marker-end="url(#n)"/>
+          <text class="lbl" x="333" y="316" text-anchor="middle">frames</text>
+
+          <!-- agent -->
+          <rect class="bx-soft" x="574" y="80" width="206" height="290" rx="12"/>
+          <text class="t" x="588" y="101">ToolLoopAgent</text>
+          <rect class="bx" x="586" y="112" width="182" height="38" rx="9"/><text class="s" x="598" y="135">registry + failover</text>
+          <rect class="bx" x="586" y="158" width="182" height="38" rx="9"/><text class="s" x="598" y="181">instructions + context</text>
+          <rect class="bx" x="586" y="204" width="182" height="38" rx="9"/><text class="s" x="598" y="227">tools · toolApproval</text>
+          <rect class="bx" x="586" y="250" width="182" height="38" rx="9"/><text class="s" x="598" y="273">createUIMessageStream</text>
+          <rect class="bx" x="586" y="296" width="182" height="38" rx="9"/><text class="s" x="598" y="319">usage cookie · daily cap</text>
+          <text class="ctr" x="588" y="358">stopWhen keeps runs ≤ 300 s</text>
+          <path class="ar-a" d="M544,162 H572" marker-end="url(#na)"/>
+
+          <!-- providers -->
+          <rect class="bx" x="844" y="80" width="372" height="48" rx="10"/><text class="t" x="858" y="100">Media</text><text class="s" x="858" y="117">deAPI video · ElevenLabs voice</text>
+          <rect class="bx-a" x="844" y="146" width="372" height="56" rx="10"/><text class="t" x="858" y="169">Models</text><text class="s" x="858" y="187">Meta Model API: Spark · Ember · Image · SAM</text>
+          <rect class="bx" x="844" y="220" width="372" height="44" rx="10"/><text class="t" x="858" y="238">Research</text><text class="s" x="858" y="255">Jina · Firecrawl · Apify</text>
+          <rect class="bx" x="844" y="282" width="372" height="56" rx="10"/><text class="t" x="858" y="305">Social</text><text class="s" x="858" y="323">Meta Graph (IG · FB) · TikTok</text>
+          <path class="ar" d="M544,94 H556 V70 H820 V96 H842" marker-end="url(#n)"/>
+          <text class="lbl" x="690" y="66" text-anchor="middle">job status by id</text>
+          <path class="ar" d="M780,116 H842" marker-end="url(#n)"/>
+          <text class="lbl" x="811" y="110" text-anchor="middle">start</text>
+          <path class="ar-a" d="M780,174 H842" marker-end="url(#na)" marker-start="url(#na)"/>
+          <text class="lbl-a" x="811" y="168" text-anchor="middle">steps</text>
+          <path class="ar" d="M780,242 H842" marker-end="url(#n)"/>
+          <path class="ar" d="M780,310 H842" marker-end="url(#n)"/>
+          <text class="lbl" x="811" y="304" text-anchor="middle">post</text>
+
+          <rect class="bx-soft" x="10" y="404" width="1220" height="38" rx="10"/>
+          <text class="s" x="620" y="428" text-anchor="middle">Not in this build: database · Redis · queue · worker · logins. Storage sits behind one interface, so Postgres can replace browser storage later.</text>
+        </svg>
+      </div>
+      <figcaption>The browser sends a chat's messages to <code>/api/agent</code> and gets back a stream of text, tool parts and canvas parts (pink), which it saves locally. Slow jobs stay with the provider; the browser checks them by id. Tokens live in an encrypted cookie, approvals are signed, and a usage cookie caps each visitor's daily runs.</figcaption>
+    </figure>
+
+    <ol class="steps">
+      <li><b>Send</b><code>useChat</code> posts the chat's messages, brand profile, linked platforms and research summary to <code>/api/agent</code>.</li>
+      <li><b>Guard</b>The route checks the signed usage cookie against today's cap, then builds the agent's instructions.</li>
+      <li><b>Run</b><code>ToolLoopAgent</code> picks the first model with a key, calls tools, and moves to the next model on 429.</li>
+      <li><b>Stream</b>Text, tool parts and <code>data-node</code> parts update the chat and canvas, and are saved to localStorage.</li>
+      <li><b>Approve</b>Publishing stops at an <code>approval-requested</code> part. The signed approval is checked before anything posts.</li>
+      <li><b>Hand off</b>Renders and TikTok publishes return an id. The browser checks <code>/api/jobs/:id</code> and stores the finished video in IndexedDB.</li>
+    </ol>
+  </section>
+
+
+  <footer>Relay · architecture v2 · AI SDK, Next.js only · Companion docs in the repo: <span class="mono">docs/ARCHITECTURE.md</span> and <span class="mono">docs/NEXT_STEPS.md</span></footer>
+</div>

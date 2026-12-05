@@ -1,0 +1,635 @@
+/*
+ * Agent Runs card. Same frame, header, glyphs and motion as the To-do List,
+ * with its own tokens so the file works on its own.
+ */
+.card {
+  --ar-fg: #1a1a1a;
+  --ar-subtle: #a1a1a1;
+  --ar-muted: #a1a1a1;
+  --ar-success: #15a06a;
+  --ar-line: rgba(0, 0, 0, 0.08);
+  --ar-card: #ffffff;
+  --ar-done: #1a1a1a;
+  --ar-bad: #dc2626;
+  --ar-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.08),
+    0 1px 2px rgba(0, 0, 0, 0.05),
+    0 2px 4px rgba(0, 0, 0, 0.02);
+  --ar-hover: #fafafa;
+  --ar-item-hover: rgba(0, 0, 0, 0.05);
+  --ar-accent: #0b0d12;
+  --ar-accent-hover: #2a2f3a;
+  --ar-on-accent: #ffffff;
+  --ar-focus: #006aff;
+  /* The AI Bot Avatar's colours. */
+  --ar-bot-1: #66a6ff;
+  --ar-bot-2: #0059d4;
+  --ar-bot-face: #ffffff;
+  --ar-btn-ring: rgba(0, 0, 0, 0.16);
+  --ar-btn-hover: #fafafa;
+  --ar-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  box-sizing: border-box;
+  width: min(460px, 100%);
+  min-width: 0;
+  margin: 0;
+  padding: 6px 12px 10px;
+  border-radius: 8px;
+  background: var(--ar-card);
+  color: var(--ar-fg);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  box-shadow: var(--ar-shadow);
+  container-type: inline-size;
+  transition: padding-bottom 280ms var(--ar-ease);
+}
+
+/* Folded to its header: bottom padding matches the top, like the To-do List. */
+.card[data-collapsed] {
+  padding-bottom: 6px;
+}
+
+.card *,
+.card *::before,
+.card *::after {
+  box-sizing: border-box;
+}
+
+:global([data-theme="dark"]) .card,
+:global(.dark) .card {
+  --ar-fg: #f5f5f5;
+  --ar-subtle: #737373;
+  --ar-muted: #a3a3a3;
+  --ar-success: #34d399;
+  --ar-line: rgba(255, 255, 255, 0.12);
+  --ar-card: #1a1a1a;
+  --ar-done: #d4d4d4;
+  --ar-bad: #f87171;
+  --ar-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.12),
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 2px 4px rgba(0, 0, 0, 0.3);
+  --ar-hover: #1f1f1f;
+  --ar-item-hover: #2e2e2e;
+  --ar-accent: #f5f5f5;
+  --ar-accent-hover: #ffffff;
+  --ar-on-accent: #0a0a0a;
+  --ar-focus: #3d8bff;
+  --ar-bot-1: #73adff;
+  --ar-bot-2: #006aff;
+  --ar-bot-face: #101010;
+  --ar-btn-ring: rgba(255, 255, 255, 0.16);
+  --ar-btn-hover: #262626;
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme])) .card {
+    --ar-fg: #f5f5f5;
+    --ar-subtle: #737373;
+    --ar-muted: #a3a3a3;
+    --ar-success: #34d399;
+    --ar-line: rgba(255, 255, 255, 0.12);
+    --ar-card: #1a1a1a;
+    --ar-done: #d4d4d4;
+    --ar-bad: #f87171;
+    --ar-shadow:
+      0 0 0 0.5px rgba(255, 255, 255, 0.12),
+      0 1px 2px rgba(0, 0, 0, 0.4),
+      0 2px 4px rgba(0, 0, 0, 0.3);
+    --ar-hover: #1f1f1f;
+    --ar-item-hover: #2e2e2e;
+    --ar-accent: #f5f5f5;
+    --ar-accent-hover: #ffffff;
+    --ar-on-accent: #0a0a0a;
+    --ar-focus: #3d8bff;
+    --ar-bot-1: #73adff;
+    --ar-bot-2: #006aff;
+    --ar-bot-face: #101010;
+    --ar-btn-ring: rgba(255, 255, 255, 0.16);
+    --ar-btn-hover: #262626;
+  }
+}
+
+.focusless:focus {
+  outline: none;
+}
+
+/* Rows and toggles never press; only real buttons do (on their own fill).
+   Also cancels a host page's global button:active scale. */
+.card button:active {
+  transform: none;
+}
+
+/* A looping demo fades out before it replays, instead of snapping back. */
+.fade {
+  display: contents;
+}
+.fade > .card {
+  transition:
+    opacity 240ms var(--ar-ease),
+    filter 240ms var(--ar-ease);
+}
+.fade[data-fading] > .card {
+  opacity: 0;
+  filter: blur(2px);
+}
+
+/* ---------------- Header ---------------- */
+
+.head {
+  display: flex;
+  min-height: 22px;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* The header as the fold toggle: same look, the icon swaps to a chevron on hover. */
+.headToggle {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.headToggle:focus-visible {
+  outline: 1.5px solid var(--ar-focus);
+  outline-offset: 1.5px;
+}
+
+.headChevron {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  opacity: 0;
+  transition:
+    opacity 140ms var(--ar-ease),
+    transform 220ms var(--ar-ease);
+}
+
+.headToggle[aria-expanded="false"] .headChevron {
+  transform: rotate(-90deg);
+}
+
+.headToggle:hover .headIcon .headGlyph {
+  opacity: 0;
+}
+
+.headToggle:hover .headChevron {
+  opacity: 1;
+}
+
+.headIcon {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--ar-subtle);
+}
+
+.headGlyph {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  opacity: 0;
+  transition: opacity 280ms var(--ar-ease);
+}
+
+.headFan {
+  width: 14px;
+  height: 14px;
+}
+
+.headCheck {
+  color: var(--ar-muted);
+}
+
+.head[data-phase="running"] .headFan,
+.head[data-phase="halted"] .headFan,
+.head[data-phase="done"] .headCheck {
+  opacity: 1;
+}
+
+.title {
+  min-width: 0;
+  font-weight: 500;
+  color: var(--ar-fg);
+}
+
+/* The Thinking State shimmer: same colour, valley and timing, drawn as a
+   mask over the label. A text clip would ignore the fading digit copies, so
+   4 and 3 would sit on top of each other while the count rolls. */
+.titleLive {
+  display: inline-block;
+  color: #a1a1a1;
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 30%, rgba(0, 0, 0, 0.45) 45%, rgba(0, 0, 0, 0.45) 55%, #000 70%, #000 100%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 30%, rgba(0, 0, 0, 0.45) 45%, rgba(0, 0, 0, 0.45) 55%, #000 70%, #000 100%);
+  -webkit-mask-size: 300% 100%;
+  mask-size: 300% 100%;
+  animation: ar-title-shine 2.25s cubic-bezier(0.25, 0.1, 0.25, 1) infinite;
+}
+
+@keyframes ar-title-shine {
+  0%,
+  18% {
+    -webkit-mask-position: 100% 0;
+    mask-position: 100% 0;
+  }
+  82%,
+  100% {
+    -webkit-mask-position: 0% 0;
+    mask-position: 0% 0;
+  }
+}
+
+.titleMuted {
+  font-weight: 400;
+  color: var(--ar-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.meta {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  color: var(--ar-subtle);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------------- Rows ---------------- */
+
+/* One grid for the whole list, so every name, step and time column lines up. */
+.list {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  column-gap: 8px;
+  row-gap: 8px;
+  margin: 0;
+  padding: 10px 0 0;
+  list-style: none;
+}
+
+.list[data-trailing] {
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+}
+
+.item {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  min-width: 0;
+  animation: ar-item-in 360ms var(--ar-ease) backwards;
+  animation-delay: calc(var(--ar-i, 0) * 50ms);
+}
+
+@keyframes ar-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(-7px);
+  }
+}
+
+.row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 18px;
+  text-align: left;
+}
+
+.item > :not(.row) {
+  grid-column: 1 / -1;
+}
+
+/* Name and step share one line: the step follows the name 4px later and
+   ellipsizes before the timer. */
+.main {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.name {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 62%;
+  overflow: hidden;
+  font-weight: 500;
+  color: var(--ar-fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 280ms var(--ar-ease);
+}
+
+.name[data-status="queued"] {
+  color: var(--ar-subtle);
+}
+
+.step {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--ar-subtle);
+}
+
+.step [data-status="failed"] {
+  color: var(--ar-bad);
+}
+
+.ellipsis {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.time {
+  min-width: 6ch;
+  color: var(--ar-subtle);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 220ms var(--ar-ease);
+}
+
+.time[data-on] {
+  opacity: 1;
+}
+
+/* label-shine: the soft valley the Thinking components use */
+.shimmer {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  background: linear-gradient(
+    90deg,
+    var(--ar-subtle) 0%,
+    var(--ar-subtle) 30%,
+    color-mix(in srgb, var(--ar-subtle) 45%, transparent) 45%,
+    color-mix(in srgb, var(--ar-subtle) 45%, transparent) 55%,
+    var(--ar-subtle) 70%,
+    var(--ar-subtle) 100%
+  );
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: ar-shine 2.25s cubic-bezier(0.25, 0.1, 0.25, 1) infinite;
+}
+
+@keyframes ar-shine {
+  0%,
+  18% {
+    background-position: 100% 0;
+  }
+  82%,
+  100% {
+    background-position: 0% 0;
+  }
+}
+
+/* ---------------- Glyphs: the tiny AI Bot ---------------- */
+
+.indicator {
+  position: relative;
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.bot {
+  display: block;
+  overflow: visible;
+}
+
+.botStop1 {
+  stop-color: var(--ar-bot-1);
+}
+
+.botStop2 {
+  stop-color: var(--ar-bot-2);
+}
+
+/* The bot body only while queued and running; once a run ends it blurs away
+   and leaves a plain mark. */
+.botBrand {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  transition:
+    opacity 240ms var(--ar-ease),
+    filter 240ms var(--ar-ease),
+    transform 280ms var(--ar-ease);
+}
+
+.indicator:not([data-status="running"]):not([data-status="queued"]) .botBrand {
+  opacity: 0;
+  filter: blur(1.5px);
+  transform: scale(0.8);
+}
+
+/* Waiting to start: the bot is there, but greyed and still. */
+.indicator[data-status="queued"] .botBrand {
+  opacity: 0.35;
+}
+
+.botEyes,
+.botMark {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  transition:
+    opacity 200ms var(--ar-ease),
+    filter 200ms var(--ar-ease),
+    transform 280ms var(--ar-ease);
+}
+
+.botEyes {
+  fill: var(--ar-bot-face);
+}
+
+.indicator:not([data-status="running"]):not([data-status="queued"]) .botEyes {
+  opacity: 0;
+  filter: blur(1.5px);
+  transform: scale(0.7);
+}
+
+/* Plain marks, the 1.25px stroke of the icon set (2.3 units at 29/16). */
+.botMark {
+  fill: none;
+  stroke: var(--ar-muted);
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  filter: blur(1.5px);
+  transform: scale(0.7);
+}
+
+.botMark[data-mark="failed"] {
+  stroke: var(--ar-bad);
+}
+
+.botMark[data-mark="stopped"] {
+  fill: var(--ar-muted);
+  stroke: none;
+}
+
+/* The mark comes in after the eyes have started to go, so they melt into each other. */
+.indicator[data-status="done"] .botMark[data-mark="done"],
+.indicator[data-status="failed"] .botMark[data-mark="failed"],
+.indicator[data-status="stopped"] .botMark[data-mark="stopped"] {
+  opacity: 1;
+  filter: none;
+  transform: none;
+  transition-delay: 60ms;
+}
+
+/* Busy: the eyes glance across the work and back, now and then up, with a
+   blink. No jumps, no spin. Each row runs out of phase with the others. */
+.botLook {
+  transform-box: view-box;
+  transform-origin: 0 0;
+}
+
+.indicator[data-status="running"] .botLook {
+  animation: ar-bot-look calc(3.6s + var(--ar-i, 0) * 0.35s) var(--ar-ease) infinite;
+  animation-delay: calc(var(--ar-i, 0) * -1.3s);
+}
+
+@keyframes ar-bot-look {
+  0%,
+  8% {
+    transform: translate(0, 0);
+  }
+  16%,
+  34% {
+    transform: translate(-2.4px, 0.8px);
+  }
+  44%,
+  60% {
+    transform: translate(2.4px, 0.8px);
+  }
+  68%,
+  76% {
+    transform: translate(0.6px, -0.9px);
+  }
+  79% {
+    transform: translate(0.6px, -0.9px) scaleY(0.12);
+  }
+  82%,
+  100% {
+    transform: translate(0, 0);
+  }
+}
+
+/* ---------------- Swap ---------------- */
+
+.swap {
+  --swap-y: 4px;
+  display: grid;
+  align-items: center;
+  min-width: 0;
+}
+
+.swap > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.swapOut {
+  pointer-events: none;
+  animation: ar-swap-out 200ms var(--ar-ease) forwards;
+}
+
+.swapIn[data-enter] {
+  animation: ar-swap-in 280ms var(--ar-ease) 60ms both;
+}
+
+@keyframes ar-swap-out {
+  to {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translateY(calc(var(--swap-y) * -1));
+  }
+}
+
+@keyframes ar-swap-in {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+    transform: translateY(var(--swap-y));
+  }
+}
+
+/* ---------------- Collapse ---------------- */
+
+.collapse {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 280ms var(--ar-ease),
+    opacity 200ms var(--ar-ease);
+}
+
+.collapse[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.collapseInner {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade > .card,
+  .headGlyph,
+  .name,
+  .time,
+  .botBrand,
+  .botEyes,
+  .botMark,
+  .collapse {
+    transition: none;
+  }
+  .item,
+  .swapOut,
+  .swapIn[data-enter],
+  .shimmer,
+  .titleLive,
+  .indicator[data-status="running"] .botLook {
+    animation: none;
+  }
+}

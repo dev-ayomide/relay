@@ -1,0 +1,487 @@
+/* Approval Card: Questions. Tokens follow the rest of the Approval Card. */
+.card {
+  --aq-fg: #1a1a1a;
+  --aq-muted: #a1a1a1;
+  --aq-card: #ffffff;
+  --aq-well: #fafafa;
+  --aq-accent: #0b0d12;
+  --aq-accent-hover: #2a2f3a;
+  --aq-on-accent: #ffffff;
+  --aq-bad: #dc2626;
+  --aq-danger: #dc2626;
+  --aq-good: #15a06a;
+  --aq-warn: #d98404;
+  --aq-info: #3b82f6;
+  --aq-focus: #006aff;
+  --aq-stroke: rgba(0, 0, 0, 0.08);
+  --aq-tint: rgba(26, 26, 26, 0.06);
+  --aq-tint-hover: rgba(26, 26, 26, 0.1);
+  --aq-row-hover: #fafafa;
+  --aq-pop: #ffffff;
+  --aq-item-hover: rgba(0, 0, 0, 0.05);
+  --aq-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.08),
+    0 1px 2px rgba(0, 0, 0, 0.05),
+    0 2px 4px rgba(0, 0, 0, 0.02);
+  --aq-elevated:
+    0 0 0 0.5px #e0e0e0,
+    0 4px 8px rgba(0, 0, 0, 0.02),
+    0 8px 12px rgba(0, 0, 0, 0.02),
+    0 2px 4px rgba(0, 0, 0, 0.02),
+    0 1px 2px rgba(0, 0, 0, 0.04);
+  --aq-mono: var(--font-geist-mono, ui-monospace), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --aq-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:global([data-theme="dark"]) .card,
+:global(.dark) .card,
+.card[data-theme="dark"] {
+  --aq-fg: #f5f5f5;
+  --aq-muted: #a3a3a3;
+  --aq-card: #1a1a1a;
+  --aq-well: #101010;
+  --aq-accent: #f5f5f5;
+  --aq-accent-hover: #ffffff;
+  --aq-on-accent: #0a0a0a;
+  --aq-bad: #f87171;
+  --aq-danger: #d93a3a;
+  --aq-good: #34d399;
+  --aq-warn: #f5b14c;
+  --aq-info: #3b82f6;
+  --aq-focus: #3d8bff;
+  --aq-stroke: rgba(255, 255, 255, 0.12);
+  --aq-tint: rgba(245, 245, 245, 0.06);
+  --aq-tint-hover: rgba(245, 245, 245, 0.1);
+  --aq-row-hover: #1f1f1f;
+  --aq-pop: #1c1c1c;
+  --aq-item-hover: #2e2e2e;
+  --aq-shadow:
+    0 0 0 0.5px rgba(255, 255, 255, 0.12),
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 2px 4px rgba(0, 0, 0, 0.3);
+  --aq-elevated:
+    0 0 0 0.5px #3a3a3a,
+    0 4px 8px rgba(0, 0, 0, 0.28),
+    0 8px 12px rgba(0, 0, 0, 0.22),
+    0 2px 4px rgba(0, 0, 0, 0.24),
+    0 1px 2px rgba(0, 0, 0, 0.32);
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme])) .card,
+  :global(:root:not([data-theme])) .card:not([data-theme="light"]) {
+    --aq-fg: #f5f5f5;
+    --aq-muted: #a3a3a3;
+    --aq-card: #1a1a1a;
+    --aq-well: #101010;
+    --aq-accent: #f5f5f5;
+    --aq-accent-hover: #ffffff;
+    --aq-on-accent: #0a0a0a;
+    --aq-bad: #f87171;
+    --aq-danger: #d93a3a;
+    --aq-good: #34d399;
+    --aq-warn: #f5b14c;
+    --aq-info: #3b82f6;
+    --aq-focus: #3d8bff;
+    --aq-stroke: rgba(255, 255, 255, 0.12);
+    --aq-tint: rgba(245, 245, 245, 0.06);
+    --aq-tint-hover: rgba(245, 245, 245, 0.1);
+    --aq-row-hover: #1f1f1f;
+    --aq-pop: #1c1c1c;
+    --aq-item-hover: #2e2e2e;
+    --aq-shadow:
+      0 0 0 0.5px rgba(255, 255, 255, 0.12),
+      0 1px 2px rgba(0, 0, 0, 0.4),
+      0 2px 4px rgba(0, 0, 0, 0.3);
+    --aq-elevated:
+      0 0 0 0.5px #3a3a3a,
+      0 4px 8px rgba(0, 0, 0, 0.28),
+      0 8px 12px rgba(0, 0, 0, 0.22),
+      0 2px 4px rgba(0, 0, 0, 0.24),
+      0 1px 2px rgba(0, 0, 0, 0.32);
+  }
+}
+
+.card {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 460px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--aq-card);
+  color: var(--aq-fg);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  box-shadow: var(--aq-shadow);
+  animation: aqCardIn 380ms var(--aq-ease) both;
+}
+
+@keyframes aqCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.card *,
+.card *::before,
+.card *::after {
+  box-sizing: border-box;
+}
+
+/* Header */
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 18px;
+}
+
+.headIcon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--aq-info) 12%, var(--aq-card));
+  color: var(--aq-info);
+}
+
+.title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+/* Questions: one at a time, the track slides to the active one. */
+
+.viewport {
+  overflow: hidden;
+  width: 100%;
+  /* Room for the selected option's ring on every side. */
+  padding: 1px;
+  margin: -1px;
+}
+
+.viewport[data-animate] {
+  transition: height 360ms var(--aq-ease);
+}
+
+.track {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  will-change: transform;
+}
+
+.track[data-animate] {
+  transition: transform 360ms var(--aq-ease);
+}
+
+.question {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.question[data-active] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.track[data-animate] .question {
+  transition: opacity 360ms var(--aq-ease);
+}
+
+.prompt {
+  padding-left: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* Options are rows inside the card: hover only, no press. */
+.option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 5px;
+  border: 0.5px solid var(--aq-stroke);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--aq-fg);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 150ms var(--aq-ease);
+}
+
+.option:hover:not([data-selected]) {
+  background: var(--aq-row-hover);
+}
+
+.option[data-selected] {
+  border-color: transparent;
+  background: var(--aq-card);
+  box-shadow: var(--aq-shadow);
+}
+
+.option:focus-visible {
+  outline: 1.5px solid var(--aq-focus);
+  outline-offset: 1.5px;
+}
+
+.option[data-other] {
+  cursor: text;
+}
+
+.optionInput {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--aq-fg);
+  font: inherit;
+  outline: none;
+}
+
+.optionInput::placeholder {
+  color: var(--aq-muted);
+}
+
+.key {
+  position: relative;
+  z-index: 0;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: var(--aq-tint);
+  color: var(--aq-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  transition: color 240ms var(--aq-ease);
+}
+
+/* The selected key fills black, faded in, never cut. */
+.key::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--aq-accent);
+  opacity: 0;
+  transition: opacity 240ms var(--aq-ease);
+}
+
+.option[data-selected] .key {
+  color: var(--aq-on-accent);
+}
+
+.option[data-selected] .key::before {
+  opacity: 1;
+}
+
+/* Footer: the step switcher on the left, the buttons on the right. */
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-left: 2px;
+}
+
+.stepNav {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--aq-muted);
+}
+
+.stepArrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  line-height: 0;
+  outline: none;
+  transition: color 150ms var(--aq-ease);
+}
+
+.stepArrow:hover:not(:disabled) {
+  color: var(--aq-fg);
+}
+
+.stepArrow:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.stepArrow:focus-visible {
+  outline: 1.5px solid var(--aq-focus);
+  outline-offset: 1.5px;
+}
+
+.stepArrow:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+
+.stepBadge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.1px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.actionBtns {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* Buttons: the small 22px pills, the same as the Code Block actions.
+   The fill lives on ::before, so a press scales only the background. */
+.soft,
+.strong {
+  position: relative;
+  z-index: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 200ms var(--aq-ease);
+}
+
+.soft::before,
+.strong::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 999px;
+  transition:
+    background 150ms var(--aq-ease),
+    transform 150ms var(--aq-ease);
+}
+
+.soft {
+  color: var(--aq-fg);
+}
+
+.soft::before {
+  background: var(--aq-tint);
+}
+
+.soft:hover::before {
+  background: var(--aq-tint-hover);
+}
+
+.strong {
+  color: var(--aq-on-accent);
+}
+
+.strong::before {
+  background: var(--aq-accent);
+}
+
+.strong:hover:not(:disabled)::before {
+  background: var(--aq-accent-hover);
+}
+
+.soft:active::before,
+.strong:active:not(:disabled)::before {
+  transform: scale(0.99);
+}
+
+.soft:focus-visible,
+.strong:focus-visible {
+  outline: 1.5px solid var(--aq-focus);
+  outline-offset: 1.5px;
+}
+
+.strong:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
+
+  .viewport[data-animate],
+  .track[data-animate],
+  .track[data-animate] .question,
+  .option,
+  .key,
+  .key::before,
+  .soft::before,
+  .strong::before,
+  .stepArrow {
+    transition: none;
+  }
+}

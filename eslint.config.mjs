@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Third-party registry components (aicss.dev), kept as shipped.
+    "components/vendor/**", "demo/**",
   ]),
 ]);
 

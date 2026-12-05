@@ -1,26 +1,142 @@
 @import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+@theme {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-serif: var(--font-instrument), ui-serif, Georgia, serif;
+
+  --color-ink: #0b0b0c;
+  --color-ink-2: #3a3a3f;
+  --color-muted: #77777e;
+  --color-faint: #a9a9b0;
+  --color-line: #ededeb;
+  --color-line-2: #e2e2df;
+  --color-surface: #fafaf9;
+  --color-surface-2: #f4f4f2;
+
+  --color-accent: #5b5bf6;
+  --color-accent-soft: #eeeeff;
+  --color-pink: #f25ca2;
+  --color-amber: #ffb547;
+  --color-mint: #19c29b;
+  --color-danger: #ef4444;
+
+  --color-ig: #ff0069;
+  --color-fb: #0866ff;
+  --color-tt-cyan: #25f4ee;
+  --color-tt-pink: #fe2c55;
+
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 24px;
+
+  --shadow-soft: 0 1px 2px rgb(16 16 24 / 0.04), 0 4px 16px -4px rgb(16 16 24 / 0.06);
+  --shadow-float: 0 1px 2px rgb(16 16 24 / 0.05), 0 12px 40px -8px rgb(16 16 24 / 0.12);
+  --shadow-ring: 0 0 0 1px rgb(16 16 24 / 0.06);
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --animate-shimmer: shimmer 2.2s linear infinite;
+  --animate-spin-slow: spin 14s linear infinite;
+  --animate-breathe: breathe 3.6s ease-in-out infinite;
+  --animate-scan: scan 2.4s var(--ease-out-soft) infinite;
+  --animate-blob: blob 9s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+@keyframes breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+@keyframes scan {
+  0% { transform: translateY(-10%); opacity: 0; }
+  10% { opacity: 1; }
+  90% { opacity: 1; }
+  100% { transform: translateY(110%); opacity: 0; }
+}
+@keyframes blob {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(14%, -10%) scale(1.15); }
+  66% { transform: translate(-12%, 12%) scale(0.92); }
+}
+@keyframes dash {
+  to { stroke-dashoffset: -24; }
+}
+@keyframes draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* aicss vendor tokens mapped onto ours */
+  --ar-subtle: var(--color-muted);
+  --aq-fg: var(--color-ink);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  background: #fff;
+  color: var(--color-ink);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-feature-settings: "ss01", "cv11";
+}
+
+::selection {
+  background: var(--color-accent-soft);
+}
+
+/* Text that shimmers while the agent works */
+.shimmer-text {
+  background: linear-gradient(90deg, var(--color-muted) 0%, var(--color-muted) 40%, var(--color-ink) 50%, var(--color-muted) 60%, var(--color-muted) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: var(--animate-shimmer);
+}
+
+/* The working gradient, used only while the agent is doing something */
+.agent-gradient {
+  background: conic-gradient(from 180deg, #5b5bf6, #a35bf6, #f25ca2, #ffb547, #5b5bf6);
+}
+
+.scrollbar-none::-webkit-scrollbar { display: none; }
+.scrollbar-none { scrollbar-width: none; }
+
+.thin-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+.thin-scroll::-webkit-scrollbar-thumb { background: var(--color-line-2); border-radius: 99px; }
+
+/* React Flow: quiet it down, and stay light regardless of OS theme */
+:root { color-scheme: light; }
+.react-flow {
+  color-scheme: light;
+  --xy-background-color: transparent;
+  --xy-background-color-default: transparent;
+  background: transparent !important;
+}
+.react-flow__attribution { display: none; }
+.react-flow__node { cursor: grab; }
+.react-flow__node:active { cursor: grabbing; }
+.react-flow__handle { opacity: 0; width: 1px; height: 1px; min-width: 0; min-height: 0; border: 0; }
+.react-flow__edge-path { stroke-linecap: round; }
+
+.edge-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 0.9s var(--ease-out-soft) forwards;
+}
+.edge-flow { animation: dash 0.8s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
 }
