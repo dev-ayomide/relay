@@ -1,4 +1,7 @@
 import type { Platform } from "@/components/icons/brands";
+import type { BrandProfile, NichePost, PlanItem } from "./agent/schemas";
+
+export type { NichePost, PlanItem } from "./agent/schemas";
 
 export type Competitor = { id: string; handle: string; name: string; platform: Platform; followers: string; hue: [string, string] };
 
@@ -8,19 +11,6 @@ export const COMPETITORS: Competitor[] = [
   { id: "c-mira", handle: "@studywithmira", name: "Study with Mira", platform: "tiktok", followers: "1.2M", hue: ["#19C29B", "#0EA5E9"] },
 ];
 
-export type NichePost = {
-  id: string;
-  creator: string;
-  platform: Platform;
-  views: string;
-  viewsN: number;
-  er: string;
-  hook: string;
-  why: string[];
-  length: string;
-  bg: [string, string];
-  h: number;
-};
 
 export const NICHE: NichePost[] = [
   { id: "n1", creator: "@studywithmira", platform: "tiktok", views: "3.4M", viewsN: 3.4, er: "11.2%", hook: "I studied 6 hours and only focused for 41 minutes", why: ["Confession hook", "Real numbers", "Ends on the fix"], length: "0:23", bg: ["#FFD6A5", "#FF8FA3"], h: 300 },
@@ -31,9 +21,7 @@ export const NICHE: NichePost[] = [
   { id: "n6", creator: "@deepwork.daily", platform: "facebook", views: "410k", viewsN: 0.41, er: "4.0%", hook: "Why 25 minutes is the wrong number", why: ["Myth‑busting", "Authority"], length: "0:48", bg: ["#FFC2D1", "#F25CA2"], h: 240 },
 ];
 
-export const PLAN_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
-
-export type PlanItem = { id: string; day: (typeof PLAN_DAYS)[number]; time: string; platform: "instagram" | "tiktok" | "facebook"; format: string; title: string; status: "draft" | "ready" | "scheduled" };
+export { DAYS as PLAN_DAYS } from "./agent/schemas";
 
 export const PLAN: PlanItem[] = [
   { id: "p1", day: "Mon", time: "8:30", platform: "tiktok", format: "Reel 0:20", title: "I timed my 'productive' day", status: "ready" },
@@ -77,4 +65,29 @@ export const CRITIQUE = {
     { t: 22, kind: "try" as const, text: "Try a text punch‑in: ‘3h 12m’ on screen, big." },
     { t: 31, kind: "fix" as const, text: "Move CTA to 0:18, repeat it at the end." },
   ],
+};
+
+/**
+ * Brand profiles for the two sample projects. Their domains are placeholders (the real tempo.so is a
+ * different product), so they ship with a profile and the agent never needs to read the site.
+ */
+export const SAMPLE_PROFILES: Record<string, BrandProfile> = {
+  tempo: {
+    name: "Tempo",
+    tagline: "The focus timer that plans your deep work for you.",
+    summary: "Tempo is a focus timer that turns a to-do list into planned deep-work blocks and shows how much real focus you got. Built for people whose work needs long stretches of concentration.",
+    audience: ["Indie makers", "Students", "Remote engineers"],
+    tone: ["Calm", "Witty", "No hype"],
+    pillars: ["Deep work habits", "Focus myths, busted", "Honest focus numbers", "Desk and routine resets"],
+    hashtags: ["deepwork", "studytok", "productivity"],
+  },
+  driftwood: {
+    name: "Driftwood",
+    tagline: "Small-batch coffee, delivered on your schedule.",
+    summary: "Driftwood roasts small batches of specialty coffee and ships them on a subscription that fits how much you actually drink.",
+    audience: ["Home baristas", "Remote workers", "Coffee gift buyers"],
+    tone: ["Warm", "Curious", "Unpretentious"],
+    pillars: ["Brewing at home", "Behind the roast", "Coffee origins", "Morning rituals"],
+    hashtags: ["coffeetok", "homebarista", "specialtycoffee"],
+  },
 };

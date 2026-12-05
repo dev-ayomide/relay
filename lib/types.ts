@@ -1,5 +1,7 @@
 import type { Platform, ToolId } from "@/components/icons/brands";
 import type { AgentRun } from "@/components/vendor/aicss/agent-runs/AgentRuns";
+import type { BrandProfile, NichePattern, NichePost, NodePart, PlanItem } from "./agent/schemas";
+import type { RelayUIMessage } from "./agent/ui-types";
 
 export type CallStatus = "running" | "done" | "error";
 
@@ -25,21 +27,38 @@ export type ToolCall = {
 export type Msg =
   | { kind: "user"; id: string; text: string; attachment?: { name: string; size: string; duration: string } }
   | { kind: "text"; id: string; text: string }
-  | { kind: "list"; id: string; title: string; items: string[] }
+  /** `library`: these lines were also saved to the project's Hooks. */
+  | { kind: "list"; id: string; title: string; items: string[]; library?: boolean }
   | { kind: "thinking"; id: string; steps: string[]; done: boolean; startedAt: number; endedAt?: number }
   | { kind: "tools"; id: string; calls: ToolCall[] }
   | { kind: "runs"; id: string; runs: AgentRun[] }
   | { kind: "connect"; id: string; reason?: string }
-  | { kind: "niche"; id: string }
-  | { kind: "plan"; id: string }
+  /** Real research carries its posts; without them the card shows the sample board. */
+  | { kind: "niche"; id: string; posts?: NichePost[]; patterns?: NichePattern[] }
+  | { kind: "plan"; id: string; items?: PlanItem[] }
+  | { kind: "error"; id: string; text: string; retryable: boolean }
+  /** A real post: asks for approval, then shows the outcome. */
+  | {
+      kind: "publish";
+      id: string;
+      toolCallId: string;
+      input: { platform: "facebook" | "instagram"; caption: string; visibility: "private" | "public" };
+      state: "checking" | "asking" | "posting" | "done" | "failed" | "declined";
+      approvalId?: string;
+      /** Why it wasn't posted, when the server's policy refused it. */
+      reason?: string;
+      /** The user answered "Don't post". */
+      byUser?: boolean;
+      result?: { status: "published" | "draft" | "processing"; id: string; url?: string; where?: string };
+    }
   | { kind: "video"; id: string }
   | { kind: "approval"; id: string; answered?: string }
   | { kind: "critique"; id: string }
   | { kind: "posted"; id: string };
 
 /** What the agent did — the only things that appear on the canvas. */
-export type ActionKind = "scout" | "plan" | "create" | "publish" | "critique" | "captions" | "report" | "answer";
-export type NodeStatus = "running" | "waiting" | "done";
+export type ActionKind = NodePart["action"];
+export type NodeStatus = "running" | "waiting" | "done" | "error";
 
 export type CanvasNode = {
   id: string;
@@ -53,7 +72,13 @@ export type CanvasNode = {
   /** One short line: what's happening now, or what came out. */
   detail?: string;
   progress?: number;
+  /** Small preview of real results (covers, plan slots, hooks). */
+  data?: NodePart["data"];
 };
+
+export type CopyItem = { id: string; text: string; batch: string; createdAt: number; pinned?: boolean };
+export type Research = { posts: NichePost[]; patterns: NichePattern[]; hashtags: string[]; at: number };
+export type StudioTab = "calendar" | "copy" | "research";
 
 export type Chat = {
   id: string;
@@ -66,6 +91,8 @@ export type Chat = {
   busy: boolean;
   /** Status line under the agent while it works */
   status?: string;
+  /** The conversation as the agent sees it (AI SDK UI messages). `messages` is what the chat shows. */
+  ui?: RelayUIMessage[];
 };
 
 export type Project = {
@@ -75,6 +102,14 @@ export type Project = {
   tagline: string;
   color: string;
   connected: Platform[];
+  /** What Relay learned from the site. Sent with every agent request. */
+  profile?: BrandProfile;
+  /** The editable content calendar: filled by plan_week, edited in the Studio panel. */
+  calendar?: PlanItem[];
+  /** Every hook, caption and script Relay wrote, kept for reuse. */
+  library?: CopyItem[];
+  /** The latest niche research. */
+  research?: Research;
   chats: Chat[];
   activeChat: string;
 };
