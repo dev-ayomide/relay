@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { publishApproval } from "./publish";
+
+describe("publish approval policy", () => {
+  const ctx = (accounts: object) => ({ writer: {} as never, project: {} as never, accounts, origin: "http://localhost" });
+  const fb = { pageId: "1", name: "Page", token: "t" };
+  const ig = { userId: "2", username: "u", token: "t" };
+  const onlyFacebook = new Set(["facebook"]);
+  const both = new Set(["facebook", "instagram"]);
+
+  it("asks the user when the platform is allowed and linked", () => {
+    expect(publishApproval(ctx({ facebook: fb }), onlyFacebook)({ platform: "facebook", caption: "c", visibility: "private" })).toBe("user-approval");
+  });
+
+  it("refuses platforms not allowed on the server, even when linked", () => {
+    expect(publishApproval(ctx({ instagram: ig }), onlyFacebook)({ platform: "instagram", caption: "c", visibility: "public" })).toEqual({ type: "denied", reason: "Posting to Instagram is turned off on this server." });
+  });
+
+  it("refuses when no account is linked", () => {
+    expect(publishApproval(ctx({}), onlyFacebook)({ platform: "facebook", caption: "c", visibility: "private" })).toEqual({ type: "denied", reason: "No Facebook account is linked." });
+  });
+
+  it("refuses private Instagram posts, which the API can't make", () => {
+    expect(publishApproval(ctx({ instagram: ig }), both)({ platform: "instagram", caption: "c", visibility: "private" })).toEqual({ type: "denied", reason: "Instagram can't post privately through its API." });
+  });
+
+  it("is off by default: nothing posts until a platform is allowed", () => {
+    expect(publishApproval(ctx({ facebook: fb }), new Set())({ platform: "facebook", caption: "c", visibility: "private" })).toMatchObject({ type: "denied" });
+  });
+});
