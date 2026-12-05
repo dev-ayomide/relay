@@ -24,8 +24,10 @@ const CURSOR = `
 `;
 
 async function open(outDir) {
-  const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}), headless: true });
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, userAgent: UA, recordVideo: { dir: outDir, size: { width: W, height: H } } });
+  // Headless Chrome captures frames at the window/screen size, not the viewport: without both set
+  // to the viewport, the bottom ~90 px of every frame comes out as a grey band.
+  const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}), headless: true, args: [`--window-size=${W},${H}`] });
+  const ctx = await browser.newContext({ viewport: { width: W, height: H }, screen: { width: W, height: H }, deviceScaleFactor: 1, userAgent: UA, recordVideo: { dir: outDir, size: { width: W, height: H } } });
   await ctx.addInitScript(CURSOR);
   const page = await ctx.newPage();
   page.on("pageerror", (e) => console.error("[page error]", e.message));
@@ -65,15 +67,27 @@ async function open(outDir) {
     await type(page.getByPlaceholder(/Ask anything/), text, 26);
     await page.keyboard.press("Enter");
   }
+  /** Seconds since recording started, and the stretches spent waiting on real services. */
+  const started = Date.now();
+  const at = () => (Date.now() - started) / 1000;
+  const waits = [];
   /** Wait for the agent to finish (the Stop button goes away). Real calls: be generous. */
   async function idle(timeout = 150000) {
     await pause(1200);
+    const from = at();
     await page.locator('button[aria-label="Stop"]').waitFor({ state: "detached", timeout });
+    waits.push([from, at()]);
+  }
+  /** Wait for something that depends on a real service, and log it as a wait. */
+  async function waitFor(loc, timeout = 150000) {
+    const from = at();
+    await loc.waitFor({ timeout });
+    waits.push([from, at()]);
   }
   const step = (s) => console.log(new Date().toISOString().slice(11, 19), s);
   const setCursor = (x, y) => { mx = x; my = y; };
   const close = async () => { await ctx.close(); await browser.close(); };
-  return { page, pause, moveTo, click, clickPopup, type, ask, idle, step, setCursor, close, W, H };
+  return { page, pause, moveTo, click, clickPopup, type, ask, idle, waitFor, waits, step, setCursor, close, W, H };
 }
 
 module.exports = { open };
