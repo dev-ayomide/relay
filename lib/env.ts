@@ -18,6 +18,8 @@ export const env = {
   /** Contributor models are much cheaper, but Meta may train on their inputs. */
   museContributor: read("MUSE_CONTRIBUTOR") !== "false",
   jinaKey: read("JINA_API_KEY"),
+  /** deAPI: image-to-video rendering. */
+  deapiKey: read("DEAPI") ?? read("DEAPI_API_KEY"),
   apifyToken: read("APIFY_TOKEN"),
   /** Signs the per-visitor usage cookie. */
   usageSecret: read("APPROVAL_SECRET") ?? read("SESSION_SECRET"),

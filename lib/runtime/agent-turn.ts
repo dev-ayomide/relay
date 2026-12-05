@@ -22,8 +22,6 @@ const MAX_ROUNDS = 4;
 
 const BROWSER_STEP: Record<BrowserToolName, string> = {
   request_connection: "Asking you to link an account",
-  make_video: "Making the video (demo)",
-  critique_video: "Reviewing your video (demo)",
   get_insights: "Reading your insights (demo)",
 };
 

@@ -45,6 +45,9 @@ type ProviderId = keyof typeof PROVIDERS;
 
 const spark = env.museContributor ? "muse-spark-1.3-contributor" : "muse-spark-1.3";
 
+/** The Spark model id in use, for calls made outside the AI SDK (video understanding). */
+export const sparkModelId = () => spark;
+
 export const ROUTES = {
   /** The agent loop: picks tools, talks to the user. */
   orchestrate: [`meta:${spark}`, "meta:muse-ember-1.0"],

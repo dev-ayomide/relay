@@ -7,15 +7,18 @@ import type { ToolContext } from "./context";
 import { env } from "@/lib/env";
 import { fetchOrThrow, RelayError } from "@/lib/errors";
 import { publishFacebookReel, publishInstagramReel, type PublishResult } from "@/lib/social/meta";
+import { getRender } from "@/lib/media/deapi";
 
 /**
- * publish: post the chat's video as a Reel on a linked Facebook Page or Instagram account.
+ * publish: post a video Relay made as a Reel on a linked Facebook Page or Instagram account.
  * Always behind the user's approval (see `publishApproval`), signed so it can't be forged.
- * Until Phase 4 renders real videos, what gets posted is the sample reel.
+ * The video is identified by its render's jobId; its URL is fetched fresh at posting time.
+ * With no video in the chat, the sample reel is posted instead.
  */
 
 export const publishInput = z.object({
   platform: z.enum(["facebook", "instagram"]),
+  jobId: z.string().optional().describe("The video to post: the jobId make_video returned. Omit only when no video was made."),
   caption: z.string().min(1).max(2200).describe("The post caption, in the brand's voice"),
   visibility: z
     .enum(["private", "public"])
@@ -29,25 +32,27 @@ const LABEL = { facebook: "Facebook", instagram: "Instagram" } as const;
 export const publish = ({ writer, accounts, origin }: ToolContext) =>
   tool({
     description:
-      "Post the latest video in this chat as a Reel on a linked Facebook Page or Instagram account. One call per platform. " +
-      "The user is always asked to approve first. In this build the video is a sample reel; real rendering comes later.",
+      "Post a video Relay made (pass its jobId) as a Reel on a linked Facebook Page or Instagram account. One call per platform. " +
+      "The user is always asked to approve first.",
     inputSchema: publishInput,
-    execute: async ({ platform, caption, visibility }, { toolCallId, abortSignal }) => {
+    execute: async ({ platform, jobId, caption, visibility }, { toolCallId, abortSignal }) => {
       const draft = platform === "facebook" && visibility === "private";
       const node = canvasNode(writer, { action: "publish", title: `${draft ? "Save draft on" : "Post to"} ${LABEL[platform]}`, call: toolCallId });
       node.start("Getting the video");
 
       return runOnNode(node, async () => {
-        const video = await fetchOrThrow("Relay's media", `${origin}${SAMPLE_REEL_URL}`, { timeoutMs: 30_000, signal: abortSignal }).then((r) => r.arrayBuffer());
+        const videoUrl = await videoUrlFor(jobId, origin, abortSignal);
         let result: PublishResult;
         if (platform === "facebook") {
           const a = accounts.facebook;
           if (!a) throw new RelayError("not_configured", "No Facebook Page is linked.", { retryable: false });
+          const video = await fetchOrThrow("the video host", videoUrl, { timeoutMs: 60_000, signal: abortSignal }).then((r) => r.arrayBuffer());
           result = await publishFacebookReel({ pageId: a.pageId, token: a.token, video, description: caption, draft, onStep: node.step, signal: abortSignal });
         } else {
+          // Instagram downloads the file itself, so it gets the (public, pre-signed) render URL.
           const a = accounts.instagram;
           if (!a) throw new RelayError("not_configured", "No Instagram account is linked.", { retryable: false });
-          result = await publishInstagramReel({ userId: a.userId, token: a.token, videoUrl: `${origin}${SAMPLE_REEL_URL}`, caption, onStep: node.step, signal: abortSignal });
+          result = await publishInstagramReel({ userId: a.userId, token: a.token, videoUrl, caption, onStep: node.step, signal: abortSignal });
         }
 
         const where = platform === "facebook" ? accounts.facebook?.name : `@${accounts.instagram?.username}`;
@@ -57,6 +62,14 @@ export const publish = ({ writer, accounts, origin }: ToolContext) =>
       });
     },
   });
+
+/** A fresh URL for the video: the finished render, or the sample reel when there's none. */
+async function videoUrlFor(jobId: string | undefined, origin: string, signal?: AbortSignal) {
+  if (!jobId) return `${origin}${SAMPLE_REEL_URL}`;
+  const job = await getRender(jobId, signal);
+  if (job.url) return job.url;
+  throw new RelayError("bad_request", job.status === "error" ? "That video failed to render, so there's nothing to post." : "The video is still rendering. Post it once it's ready.", { retryable: job.status !== "error" });
+}
 
 /**
  * Who decides before anything is posted. Refusals happen here, before the user is asked: the

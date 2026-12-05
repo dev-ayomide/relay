@@ -255,11 +255,6 @@ export const BROWSER_TOOL_HANDLERS: Record<BrowserToolName, (r: Runner, input: u
     r.push({ kind: "connect", id: newId("cn"), reason });
     return { connected: r.getProject().connected };
   },
-  make_video: async (r) => {
-    await makeVideo(r);
-    return { summary: "Demo: made a 20-second vertical video (script, 4 shots, voiceover, captions) with 9:16, 4:5 and 1:1 cuts. Not posted." };
-  },
-  critique_video: async (r) => ({ summary: await ACTIONS.critique(r, "") }),
   get_insights: async (r) => ({ summary: await ACTIONS.report(r, "") }),
 };
 

@@ -100,6 +100,31 @@ export const nichePatternSchema = z.object({
 });
 export type NichePattern = z.infer<typeof nichePatternSchema>;
 
+/* ---------------- video ---------------- */
+
+/** A video Relay made. Only the render's id is kept; its URL is fetched fresh (it expires). */
+export const renderedVideoSchema = z.object({
+  jobId: z.string(),
+  title: z.string(),
+  caption: z.string(),
+  seconds: z.number(),
+  status: z.enum(["done", "rendering", "error"]),
+});
+export type RenderedVideo = z.infer<typeof renderedVideoSchema>;
+
+/** A review of a video: Spark's judgement, grounded in SAM's measurements when it found the subject. */
+export const reviewSchema = z.object({
+  source: z.object({ kind: z.enum(["render", "upload"]), id: z.string(), name: z.string() }),
+  score: z.number().min(0).max(100),
+  summary: z.string(),
+  rubric: z.array(z.object({ label: z.string(), score: z.number().min(0).max(100), note: z.string() })),
+  fixes: z.array(z.object({ at: z.number().min(0), kind: z.enum(["fix", "keep", "try"]), text: z.string() })),
+  tracking: z
+    .object({ concept: z.string(), firstSeenSec: z.number().nullable(), onScreenPct: z.number(), sizePct: z.number() })
+    .optional(),
+});
+export type Review = z.infer<typeof reviewSchema>;
+
 /* ---------------- canvas ---------------- */
 
 export const ACTION_KINDS = ["scout", "plan", "create", "publish", "critique", "captions", "report", "answer", "read"] as const;
@@ -109,6 +134,8 @@ export const nodeDataSchema = z.object({
   posts: z.array(nichePostSchema).max(8).optional(),
   plan: z.array(planItemSchema.pick({ day: true, platform: true })).max(14).optional(),
   hooks: z.array(z.string()).max(5).optional(),
+  video: z.object({ jobId: z.string() }).optional(),
+  review: z.object({ score: z.number(), rubric: z.array(z.object({ label: z.string(), score: z.number() })).max(4) }).optional(),
 });
 
 /** One canvas node, streamed as a `data-node` part. A later part with the same id replaces it. */

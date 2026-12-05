@@ -1,6 +1,7 @@
 import "server-only";
 import { env } from "@/lib/env";
 import { RelayError, isAbort } from "@/lib/errors";
+import { pause } from "@/lib/async";
 
 /**
  * Meta Graph API: Facebook Login for Business, Page Reels and Instagram Reels.
@@ -124,11 +125,6 @@ export async function checkInstagram(userId: string, token: string, signal?: Abo
 /* ------------------------------------------------------------------ */
 
 type Step = (detail: string, progress?: number) => void;
-const wait = (ms: number, signal?: AbortSignal) =>
-  new Promise<void>((res, rej) => {
-    const t = setTimeout(res, ms);
-    signal?.addEventListener("abort", () => (clearTimeout(t), rej(signal.reason)), { once: true });
-  });
 
 export type PublishResult = { id: string; status: "published" | "draft" | "processing"; url?: string };
 
@@ -177,7 +173,7 @@ export async function publishFacebookReel(o: { pageId: string; token: string; vi
       return { id: start.video_id, status: o.draft ? "draft" : "published", url };
     }
     o.onStep(`Facebook is processing the video (${vs ?? "queued"})`, 0.6 + Math.min(0.35, i * 0.02));
-    await wait(3000, o.signal);
+    await pause(3000, o.signal);
   }
   return { id: start.video_id, status: "processing" };
 }
@@ -195,7 +191,7 @@ export async function publishInstagramReel(o: { userId: string; token: string; v
     if (s.status_code === "FINISHED") break;
     if (s.status_code === "ERROR" || s.status_code === "EXPIRED") throw new RelayError("upstream", "Instagram couldn't process the video.", { retryable: false });
     o.onStep(`Instagram is processing the video (${s.status_code ?? "queued"})`, 0.3 + i * 0.015);
-    await wait(4000, o.signal);
+    await pause(4000, o.signal);
     if (i === 29) return { id: c.id, status: "processing" };
   }
   o.onStep("Publishing", 0.9);
