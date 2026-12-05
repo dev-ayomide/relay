@@ -43,22 +43,29 @@ Not done / not verified:
 - **What's posted is a sample reel** (`public/media/sample-reel.mp4`) until Phase 4 renders real videos.
 - **Scheduling** isn't built (Facebook's `video_state=SCHEDULED` is the storeless way to add it).
 
-## Phase 4: Video (1–2 days)
-- [ ] `make_image`: Muse Image (`/v1/images/generations`, size `768x1344`). Thumbnails and the first frame of each shot; `/v1/images/edits` keeps the product consistent across shots.
-- [ ] `make_video`: Ember writes a shot list → Muse Image draws each first frame → deAPI `POST /api/v2/videos/animations` with `Ltx2_5_22B_Dist_INT8` (9:16, 24 fps, 3–10 s) → returns `{ jobId }`. The browser polls `/api/jobs/:id` → `GET /api/v2/jobs/{id}` and saves the MP4 into IndexedDB as soon as it's `done`.
-- [ ] Voiceover: ElevenLabs → backup key → deAPI `Kokoro`. If time allows, join clips and voiceover with Remotion; otherwise post a single clip.
-- [ ] Free deAPI accounts get 1 video/min and 15/day per model: pre-render the demo video and keep it as a fixture.
-- [ ] Fallback when deAPI fails or is rate-limited: a Muse Image slideshow (still images + voiceover) labelled as such.
-- [ ] `critique_video`: the browser re-encodes the upload to a small MP4 → `/api/media` uploads it to Meta `/v1/files` → SAM 3.1 measures (product first frame, screen share, face in first 2 s) → Spark watches the same file and returns the rubric with `Output.object`, using SAM's numbers.
+## Phase 4: done (6 Dec 2026)
 
-## Phase 5: Hardening + submission (½–1 day)
-- [ ] Error parts: tool `output-error` → red node state with a retry button.
-- [ ] Export/import workspace JSON; seeded fixtures for the demo project.
-- [ ] Tests: the parts→canvas reducer, each tool's schema, and one Playwright run of the full flow (reuse `demo/record.js`).
-- [ ] README: what it is, the architecture page, setup, env vars, which integrations are live vs. sandboxed, and the storeless limits (no scheduled posts on IG/TikTok, data per browser).
-- [ ] Re-record the walkthrough on the deployed URL with real calls.
+- **`make_video`** (`lib/agent/tools/media.ts`): Ember writes the shot and caption → Muse Image draws the 9:16 first frame → deAPI LTX-2.5 animates it (768×1344, 3-10 s, ~$0.07 per 5 s). The tool waits with live progress (≈90 s); only the render's id is kept.
+- **`GET /api/jobs/:id`** hands out a fresh pre-signed link whenever a video plays, is reviewed or is posted (`lib/client/use-render.ts` caches it for 30 minutes and refetches on expiry).
+- **`critique_video`**: SAM 3.1 tracks the subject (first frame seen, share of frames, size), then Muse Spark watches the video and returns a structured review with timestamped fixes, with SAM's numbers given as facts. Works on Relay's videos (by URL) and uploads (`POST /api/media` → Meta Files API).
+- **`publish`** posts the real render: Facebook gets the bytes, Instagram gets the public render URL (so Instagram works even from localhost).
+- **Verified end to end in a browser:** make → review → approve → a private draft on the Page; attach a video → reviewed from the upload.
 
----
+Not done:
+- Voiceover, burned-in captions and multi-shot edits (needs a render step; Remotion or ffmpeg on a worker).
+- Real insights (`read_insights` permission).
+
+## Phase 5: done (6 Dec 2026)
+
+- Workspace export/import (JSON, versioned, validated) and a confirmed reset.
+- Code review passes on client and server: capped request bodies, origin-correct popups and media URLs, abort-safe waits, no hard-coded colours, shared helpers.
+- README rewritten around the core features; Mermaid diagrams validated with Mermaid's own parser.
+- 56 unit tests; end-to-end walkthrough in [`demo/relay-end-to-end.mp4`](../demo/relay-end-to-end.mp4).
+
+Still open before submitting:
+- Deploy with keys (see the README's env list) and record on the live URL.
+- Link a dedicated Instagram test account, then add `instagram` to `PUBLISH_ALLOW`.
+- TikTok developer app and review.
 
 ## If time runs short, cut in this order
 1. Facebook (its posting permissions are unconfirmed in development mode).

@@ -175,6 +175,12 @@ Voiceover: ElevenLabs, then the backup key, then deAPI TTS (`Kokoro`). Free deAP
 - **Browser tools instead of approval parts, for now.** Video, posting, critique and insights are tools with no `execute`. The run stops there, the browser runs the scripted card (including the approval card), adds the tool result and sends the history back. `toolApproval` becomes relevant when `publish` becomes a real server tool (Phase 3).
 - **Only Meta is configured.** The registry and failover chain are the same, but the chains hold Muse models only, because no other provider has a key. Adding Claude or Gemini is one entry in `PROVIDERS` and the chains.
 
+### 2.7 Video, as built (Phase 4)
+- One continuous shot per video (Muse Image first frame → LTX-2.5), not the multi-shot + voiceover pipeline in §2.5. That needs a render step we don't have without a worker.
+- No IndexedDB: renders are referenced by deAPI's request id and uploads by Meta's file id; links are fetched fresh via `GET /api/jobs/:id`.
+- `make_video` waits for the render inside the agent run (≈90 s, well under 300 s) and only hands back a "still rendering" id past 150 s; the card then keeps checking.
+- `critique_video` runs SAM before Spark so the review is grounded in measurements.
+
 ## 3. One request, end to end
 1. The agent turn sends the chat's `UIMessage[]` plus `project` (brand profile, linked platforms, cached research summary) to `POST /api/agent`.
 2. The route checks the visitor's signed usage cookie (daily cap), builds `instructions` and runs the agent.
