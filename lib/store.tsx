@@ -5,7 +5,7 @@ import { PLATFORM_META, type Platform } from "@/components/icons/brands";
 import type { BrandProfile, ProjectContext } from "@/lib/agent/schemas";
 import type { RelayUIMessage } from "@/lib/agent/ui-types";
 import { AgentError, connectInPopup, disconnectSocial, socialStatus, type SocialStatus } from "@/lib/client/agent-transport";
-import { takeHandoff } from "@/lib/client/handoff";
+import { clearSkipped, skippedOnboarding, takeHandoff } from "@/lib/client/handoff";
 import { ACTIONS, routeIntent } from "@/lib/demo/actions";
 import { SAMPLE_PROFILES } from "@/lib/mock-data";
 import { runAgentTurn } from "@/lib/runtime/agent-turn";
@@ -32,15 +32,16 @@ export function blankChat(title = "New chat"): Chat {
   return { id: newId("chat"), title, createdAt: Date.now(), messages: [], nodes: BASE_NODES, focus: null, busy: false, ui: [] };
 }
 
-export function blankProject(p: { name: string; url: string; tagline?: string; color?: string; connected?: Platform[]; profile?: BrandProfile }): Project {
+export function blankProject(p: { id?: string; name: string; url: string; tagline?: string; color?: string; connected?: Platform[]; profile?: BrandProfile; goals?: Project["goals"] }): Project {
   const chat = blankChat();
   return {
-    id: newId("proj"),
+    id: p.id ?? newId("proj"),
     name: p.name,
     url: p.url,
     tagline: p.tagline ?? p.profile?.tagline ?? "Your product, in front of the right people.",
     color: p.color ?? "#5B5BF6",
     connected: p.connected ?? [],
+    goals: p.goals,
     profile: p.profile,
     chats: [chat],
     activeChat: chat.id,
@@ -52,7 +53,7 @@ export function blankProject(p: { name: string; url: string; tagline?: string; c
  * `studio` (open side-panel tab), `social` (linked accounts, from the server) and `toast` are UI
  * state: never saved.
  */
-type State = { projects: Project[]; activeProject: string; hydrated: boolean; studio: StudioTab | null; social: SocialStatus | null; toast: { id: number; text: string } | null };
+type State = { projects: Project[]; activeProject: string; hydrated: boolean; /** First visit, no workspace yet: send them through onboarding. */ needsOnboarding?: boolean; studio: StudioTab | null; social: SocialStatus | null; toast: { id: number; text: string } | null };
 
 /** Seed data is fully deterministic: it's prerendered on the server. */
 function seedProject(id: string, p: Omit<Project, "id" | "chats" | "activeChat">): Project {
@@ -130,7 +131,6 @@ type Ctx = {
   deleteChat: (cid: string) => void;
   newProject: (p: { name: string; url: string; tagline?: string; color?: string; profile?: BrandProfile }) => void;
   openProject: (pid: string) => void;
-  autoplay: () => void;
   resetAll: () => void;
   /** Open a Studio tab (or close the panel with null). */
   openStudio: (tab: StudioTab | null) => void;
@@ -153,12 +153,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   /* ---- persistence: load once (plus any project onboarding handed over), then save ---- */
   useEffect(() => {
     const handoff = takeHandoff();
+    let raw: string | null = null;
+    try {
+      raw = localStorage.getItem(SAVE_KEY);
+    } catch {}
     if (handoff) {
-      const proj = blankProject({ name: handoff.name, url: handoff.url, profile: handoff.profile, connected: handoff.connected });
-      dispatch({ t: "set", fn: (s) => ({ ...s, projects: [...s.projects, proj], activeProject: proj.id }) });
+      const proj = blankProject({ id: handoff.id, name: handoff.name, url: handoff.url, profile: handoff.profile, connected: handoff.connected, goals: handoff.goals });
+      // A first project from onboarding starts a workspace of its own (no sample projects alongside it).
+      // Same id every time this handoff is taken, so it's only ever added once.
+      dispatch({
+        t: "set",
+        fn: (s) => (s.projects.some((p) => p.id === proj.id) ? { ...s, needsOnboarding: false, activeProject: proj.id } : { ...s, needsOnboarding: false, projects: raw ? [...s.projects, proj] : [proj], activeProject: proj.id }),
+      });
+    } else if (!raw && !skippedOnboarding()) {
+      dispatch({ t: "set", fn: (s) => ({ ...s, needsOnboarding: true }) });
+      return;
     }
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
       if (raw) {
         const saved = JSON.parse(raw) as Omit<State, "hydrated">;
         if (!Array.isArray(saved.projects) || !saved.projects.length) throw new Error("empty save");
@@ -195,7 +206,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const aborts = useRef<Record<string, AbortController>>({});
   /** Set once the server says it has no model: from then on requests use the scripted demo. */
   const offline = useRef(false);
-  const autoGen = useRef(0);
 
   const api = useMemo(() => {
     const getProject = (pid: string) => stateRef.current.projects.find((p) => p.id === pid);
@@ -215,8 +225,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const calendar = (p.calendar ?? []).slice(0, 14).map(({ day, time, platform, format, title }) => ({ day, time, platform, format, title }));
       // Only accounts with a real link behind them count; a stale entry would make the agent try to post.
       const linked = stateRef.current.social?.accounts;
-      const connected = p.connected.filter((x) => x !== "tiktok" && !!linked?.[x]);
-      return { id: p.id, name: p.name, url: p.url, tagline: p.tagline, connected, profile: p.profile, calendar };
+      const connected = p.connected.filter((x) => !!linked?.[x]);
+      return { id: p.id, name: p.name, url: p.url, tagline: p.tagline, connected, profile: p.profile, calendar, goals: p.goals };
     };
 
     const setChat = (pid: string, cid: string, fn: (c: Chat) => Chat) => dispatch({ t: "chat", pid, cid, fn });
@@ -319,7 +329,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       gens.current[cid] = (gens.current[cid] ?? 0) + 1;
       aborts.current[cid]?.abort();
       delete aborts.current[cid];
-      autoGen.current++;
       setChat(pid, cid, (c) => ({
         ...c,
         busy: false,
@@ -406,7 +415,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const stopAll = () => {
       Object.keys(gens.current).forEach((k) => (gens.current[k] += 1));
       Object.values(aborts.current).forEach((c) => c.abort());
-      autoGen.current++;
     };
 
     const resetAll = () => {
@@ -414,8 +422,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       try {
         localStorage.removeItem(SAVE_KEY);
       } catch {}
+      clearSkipped();
+      // A fresh start goes through onboarding again; nothing is saved until it hands a project over.
       // Linked accounts live in a cookie, not the workspace: keep showing them.
-      dispatch({ t: "set", fn: (s) => ({ ...initial(), hydrated: true, social: s.social }) });
+      dispatch({ t: "set", fn: (s) => ({ ...initial(), hydrated: false, needsOnboarding: true, social: s.social }) });
     };
 
     const exportWorkspace = () => {
@@ -439,27 +449,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    /** A guided tour in a fresh chat: link accounts, research, make, and stop at the approval. */
-    const autoplay = async () => {
-      const ag = ++autoGen.current;
-      const ok = () => ag === autoGen.current;
-      const pause = (ms: number) => new Promise<void>((res, rej) => setTimeout(() => (ok() ? res() : rej(new Cancelled())), ms));
-      const idle = async () => {
-        await pause(250);
-        while (getChat(active().pid, active().cid)?.busy) await pause(200);
-      };
-      try {
-        newChat();
-        await pause(500);
-        // Accounts aren't linked by the tour: the connect popup needs the person's own click.
-        await pause(900);
-        send("What's working for accounts like mine right now?");
-        await idle();
-        await pause(1200);
-        send("Nice — make a video from the top idea and post it");
-      } catch {}
-    };
-
     const openStudio: Ctx["openStudio"] = (tab) => dispatch({ t: "set", fn: (s) => ({ ...s, studio: tab }) });
     const onProject = (fn: (p: Project) => Project) => dispatch({ t: "project", pid: active().pid, fn });
     const updatePost: Ctx["updatePost"] = (id, patch) => onProject((p) => ({ ...p, calendar: (p.calendar ?? []).map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
@@ -472,7 +461,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const updateCopy: Ctx["updateCopy"] = (id, patch) => onProject((p) => ({ ...p, library: (p.library ?? []).map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
     const removeCopy: Ctx["removeCopy"] = (id) => onProject((p) => ({ ...p, library: (p.library ?? []).filter((x) => x.id !== id) }));
 
-    return { dismissToast, notify: toast, exportWorkspace, importWorkspace, send, retry, stop, connect, disconnect, approve, focus, newChat, openChat, deleteChat, newProject, openProject, autoplay, resetAll, openStudio, updatePost, addPost, removePost, updateCopy, removeCopy };
+    return { dismissToast, notify: toast, exportWorkspace, importWorkspace, send, retry, stop, connect, disconnect, approve, focus, newChat, openChat, deleteChat, newProject, openProject, resetAll, openStudio, updatePost, addPost, removePost, updateCopy, removeCopy };
   }, []);
 
   // Linked accounts live in an httpOnly cookie, so ask the server which ones this visitor has.
@@ -486,7 +475,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const project = state.projects.find((p) => p.id === state.activeProject) ?? state.projects[0];
     const chat = project.chats.find((c) => c.id === project.activeChat) ?? project.chats[0];
     const linked = state.social?.accounts;
-    const connected = linked ? project.connected.filter((p) => (p === "tiktok" ? false : !!linked[p])) : project.connected;
+    const connected = linked ? project.connected.filter((p) => !!linked[p]) : project.connected;
     return { state, project, chat, connected, ...api };
   }, [state, api]);
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;
@@ -504,5 +493,6 @@ export function useStore() {
 export function handleFor(social: SocialStatus | null, p: Platform) {
   if (p === "facebook" && social?.accounts.facebook) return social.accounts.facebook.name;
   if (p === "instagram" && social?.accounts.instagram) return `@${social.accounts.instagram.username}`;
+  if (p === "tiktok" && social?.accounts.tiktok) return social.accounts.tiktok.name;
   return PLATFORM_META[p].name;
 }

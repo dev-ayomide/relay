@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactFlow, ReactFlowProvider, Background, BackgroundVariant, useReactFlow, useNodesState, type Edge, type NodeChangeset } from "@xyflow/react";
 import { Plus, Minus, Maximize2, LocateFixed } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { useLab } from "@/components/lab/VariantProvider";
 import { layoutTree, estimate, type Size } from "@/lib/layout";
 import { PLATFORM_META } from "@/components/icons/brands";
 import { nodeTypes, type RelayNodeT } from "./nodes";
@@ -17,7 +16,6 @@ type XY = { x: number; y: number };
 /** offsetX / offsetRight / offsetY: space covered by the chat dock, the Studio panel and the command bar. */
 function Inner({ offsetX = 0, offsetY = 0, offsetRight = 0 }: { offsetX?: number; offsetY?: number; offsetRight?: number }) {
   const { chat } = useStore();
-  const { register } = useLab();
   const rf = useReactFlow();
   const box = useRef<HTMLDivElement>(null);
   const [nodes, setNodes, onNodesChange] = useNodesState<RelayNodeT>([]);
@@ -25,7 +23,6 @@ function Inner({ offsetX = 0, offsetY = 0, offsetRight = 0 }: { offsetX?: number
   const target = useRef<Record<string, XY>>({});
   const raf = useRef(0);
 
-  useEffect(() => register("edge"), [register]);
 
   /** Glide every node toward its slot in the layout. Done in JS so edges stay attached mid‑flight. */
   const glide = useCallback(() => {

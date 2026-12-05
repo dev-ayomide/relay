@@ -49,6 +49,7 @@ export const projectContextSchema = z.object({
   tagline: z.string().max(300),
   connected: z.array(PLATFORM).max(3),
   profile: storedProfileSchema.optional().catch(undefined),
+  goals: z.object({ aims: z.array(z.string().max(80)).max(4), perWeek: z.number().int().min(1).max(14) }).optional().catch(undefined),
   /** The calendar as the user last edited it. Dropped (not fatal) if it doesn't validate. */
   calendar: z
     .array(z.object({ day: z.enum(DAYS), time: z.string().max(8), platform: PLATFORM, format: z.string().max(60), title: z.string().max(160) }))

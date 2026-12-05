@@ -7,12 +7,11 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, ArrowLeft, Globe, Check, Rocket, TrendingUp, Users, MousePointerClick, ShoppingBag } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { RelayMark, type Platform } from "@/components/icons/brands";
-import { Slot } from "@/components/lab/Slot";
-import { SITE_READ_VARIANTS, type SiteReadState } from "@/components/onboarding/SiteRead";
-import { CONNECT_VARIANTS } from "@/components/onboarding/Connect";
+import { SiteRead, type SiteReadState } from "@/components/onboarding/SiteRead";
+import { ConnectCards } from "@/components/onboarding/Connect";
 import { PRODUCT } from "@/lib/brand";
 import { AgentError, connectInPopup, readSite } from "@/lib/client/agent-transport";
-import { saveHandoff } from "@/lib/client/handoff";
+import { markSkipped, saveHandoff } from "@/lib/client/handoff";
 
 const STEPS = ["Your site", "Reading", "Accounts", "Goals"];
 
@@ -53,10 +52,9 @@ export default function Onboarding() {
   };
 
   const [connectError, setConnectError] = useState("");
-  /** Real connect (popup). TikTok and anything not configured reports why instead of faking it. */
+  /** Real connect (popup). Anything not configured reports why instead of faking it. */
   const linkAccount = async (p: Platform) => {
     setConnectError("");
-    if (p === "tiktok") return setConnectError("TikTok isn't set up on this server yet.");
     const res = await connectInPopup(p);
     if (res.ok) setConnected((c) => [...new Set([...c, p])]);
     else if (!res.cancelled) setConnectError(res.error ?? "Couldn't connect.");
@@ -64,15 +62,12 @@ export default function Onboarding() {
 
   /** Hand the new project to the workspace and open it. */
   const finish = () => {
-    saveHandoff({ name, url: host, profile, connected });
+    saveHandoff({ name, url: host, profile, connected, goals: { aims: GOALS.filter((g) => goals.includes(g.id)).map((g) => `${g.label} (${g.sub.toLowerCase()})`), perWeek: cadence } });
     router.push("/");
   };
 
   return (
     <div className="relative min-h-dvh overflow-hidden bg-white">
-      {/* soft aura */}
-      <div className="pointer-events-none absolute -top-40 left-1/2 h-[420px] w-[900px] -translate-x-1/2 rounded-full opacity-[0.18] blur-3xl" style={{ background: "conic-gradient(from 180deg, #5B5BF6, #F25CA2, #FFB547, #5B5BF6)" }} />
-      <div className="pointer-events-none absolute inset-0 [background-image:radial-gradient(#E6E6E2_1px,transparent_1px)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_at_top,black,transparent_70%)]" />
 
       <header className="relative flex items-center justify-between gap-3 px-4 py-5 sm:px-6">
         <div className="flex items-center gap-2"><RelayMark size={28} /><span className="hidden text-[14px] font-semibold tracking-tight sm:inline">{PRODUCT}</span></div>
@@ -88,7 +83,7 @@ export default function Onboarding() {
             </div>
           ))}
         </div>
-        <Link href="/" className="shrink-0 text-[12.5px] text-muted hover:text-ink">Skip<span className="hidden sm:inline"> to workspace</span> →</Link>
+        <Link href="/" onClick={markSkipped} className="shrink-0 text-[12.5px] text-muted hover:text-ink">Skip<span className="hidden sm:inline"> to workspace</span> →</Link>
       </header>
 
       <main className="relative mx-auto flex max-w-[880px] flex-col px-4 pt-6 pb-24 sm:px-6 sm:pt-10">
@@ -116,14 +111,14 @@ export default function Onboarding() {
             {step === 1 && (
               <div>
                 <StepTitle kicker="Step 2" title="Here's what I learned about your product" sub="Check it — this shapes every post I write." />
-                <Slot id="siteRead" variants={SITE_READ_VARIANTS} props={{ url: host, read, onDone: () => go(1), onRetry: startRead }} />
+                <SiteRead url={host} read={read} onDone={() => go(1)} onRetry={startRead} />
               </div>
             )}
 
             {step === 2 && (
               <div className="mx-auto max-w-[620px]">
                 <StepTitle kicker="Step 3" title={`Where should ${name} show up?`} sub="Connect at least one. I'll only ask to read insights and publish posts." />
-                <Slot id="connect" variants={CONNECT_VARIANTS} props={{ connected, onConnect: linkAccount }} />
+                <ConnectCards connected={connected} onConnect={linkAccount} />
                 {connectError && <p role="alert" className="mt-3 text-center text-[12.5px] text-danger-ink">{connectError}</p>}
                 <NavRow onBack={() => go(-1)} onNext={() => go(1)} nextLabel={connected.length ? `Continue with ${connected.length}` : "Skip for now"} />
               </div>

@@ -6,7 +6,6 @@ import { motion } from "motion/react";
 import { Globe, Check, Play, Hourglass, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { PLATFORM_META, PlatformIcon, RelayMark, type Platform } from "@/components/icons/brands";
-import { Slot } from "@/components/lab/Slot";
 import { NICHE, PLAN, PLAN_DAYS, CRITIQUE } from "@/lib/mock-data";
 import { PRODUCT } from "@/lib/brand";
 import { useStore, handleFor } from "@/lib/store";
@@ -15,11 +14,11 @@ import { useLightbox } from "@/components/content/Lightbox";
 import type { CanvasNode } from "@/lib/types";
 import { ACTION_META } from "@/components/icons/actions";
 import { useRender } from "@/lib/client/use-render";
+import { ReelMedia } from "@/components/content/ReelMedia";
 import type { NichePost } from "@/lib/agent/schemas";
 
 export type NodeData = CanvasNode & { working?: boolean; status_line?: string };
 export type RelayNodeT = Node<NodeData>;
-
 
 function Handles() {
   return (
@@ -62,12 +61,12 @@ export function AgentNode({ data }: NodeProps<RelayNodeT>) {
   return (
     <Pop className="flex flex-col items-center gap-2">
       <div className="relative grid size-[100px] place-items-center">
-        <span className={cn("absolute inset-0 rounded-full blur-xl transition-opacity duration-700", data.working ? "opacity-70" : "opacity-25")}>
-          <span className="agent-gradient animate-spin-slow absolute inset-0 rounded-full" />
-        </span>
-        <span className="absolute inset-0 overflow-hidden rounded-full">
-          <span className={cn("agent-gradient absolute inset-0", data.working ? "animate-spin-slow [animation-duration:3s]" : "animate-spin-slow")} />
-        </span>
+        <span className="absolute inset-0 rounded-full ring-1 ring-line" />
+        {data.working && (
+          <span className="absolute inset-0 overflow-hidden rounded-full">
+            <span className="agent-gradient animate-spin-slow absolute inset-0 [animation-duration:1.6s]" />
+          </span>
+        )}
         <span className="absolute inset-[3px] rounded-full bg-white" />
         <span className="animate-breathe relative grid size-[68px] place-items-center rounded-full bg-ink shadow-[inset_0_2px_10px_rgba(255,255,255,0.15)]">
           <RelayMark size={32} />
@@ -121,7 +120,7 @@ function ActionHead({ node, compact }: AProps & { compact?: boolean }) {
   const live = node.status !== "done";
   return (
     <div className={cn("flex items-center gap-2.5", compact ? "" : "px-3 pt-3 pb-2.5")}>
-      <span className="grid size-8 shrink-0 place-items-center rounded-[10px] text-white" style={{ background: `linear-gradient(135deg, ${m.tint}, ${m.tint2})` }}>
+      <span className="grid size-8 shrink-0 place-items-center rounded-[10px] text-white" style={{ background: m.tint }}>
         <I className="size-4" />
       </span>
       <div className="min-w-0 flex-1">
@@ -137,7 +136,7 @@ function Progress({ p }: { p?: number }) {
   if (p === undefined) return null;
   return (
     <div className="mx-3 mb-3 h-1 overflow-hidden rounded-full bg-surface-2">
-      <motion.div className="h-full rounded-full bg-gradient-to-r from-accent via-pink to-amber" animate={{ width: `${Math.round(p * 100)}%` }} transition={{ ease: "linear", duration: 0.2 }} />
+      <motion.div className="h-full rounded-full bg-ink" animate={{ width: `${Math.round(p * 100)}%` }} transition={{ ease: "linear", duration: 0.2 }} />
     </div>
   );
 }
@@ -225,7 +224,7 @@ function ScoutPreview({ posts }: { posts: NichePost[] }) {
     <div className="px-3 pb-3">
       <div className={cn("grid grid-cols-3 gap-1.5", all && "nowheel nodrag thin-scroll max-h-[300px] overflow-y-auto pr-0.5")}>
         {shown.map((n, i) => (
-          <button key={n.id} onClick={() => lb.open({ kind: "niche", posts, index: i })} className="nodrag group relative aspect-[9/14] overflow-hidden rounded-lg" style={{ background: `linear-gradient(160deg, ${n.bg[0]}, ${n.bg[1]})` }} aria-label={`Play: ${n.hook}`}>
+          <button key={n.id} onClick={() => lb.open({ kind: "niche", posts, index: i })} className="nodrag group relative aspect-[9/14] overflow-hidden rounded-lg" style={{ background: n.bg[0] }} aria-label={`Play: ${n.hook}`}>
             {n.cover && <Cover src={n.cover} />}
             <div className={cn("absolute inset-x-1 bottom-1 line-clamp-3 text-left text-[7.5px] leading-[1.15] font-semibold", n.cover ? "text-white drop-shadow" : "text-black/70")}>{n.hook}</div>
             <div className="absolute top-1 left-1 rounded bg-black/40 px-1 text-[7px] font-medium text-white">{n.views}</div>
@@ -251,7 +250,7 @@ function RenderThumb({ jobId }: { jobId: string }) {
   return (
     <div className="px-2 pb-2">
       <div className="relative aspect-[9/14] w-full overflow-hidden rounded-xl bg-ink">
-        {r.url ? <video src={r.url} muted loop autoPlay playsInline onError={r.refresh} className="size-full object-cover" /> : <span className="grid size-full place-items-center text-[10px] text-white/70">{r.status === "error" ? "Unavailable" : `Rendering ${r.progress}%`}</span>}
+        <ReelMedia r={r} note={false} />
       </div>
     </div>
   );
@@ -286,21 +285,10 @@ function ActionCard({ node }: AProps) {
   );
 }
 
-function ActionChip({ node }: AProps) {
-  return (
-    <div className="relative">
-      <WorkingRing on={node.status === "running"} radius="rounded-full" />
-      <div className="w-[240px] rounded-full bg-white py-1.5 pr-2 pl-1.5 shadow-float ring-1 ring-black/[0.06]">
-        <ActionHead node={node} compact />
-      </div>
-    </div>
-  );
-}
-
 export function ActionNode({ data }: NodeProps<RelayNodeT>) {
   return (
     <Pop>
-      <Slot id="actionNode" bare variants={[ActionCard, ActionChip]} props={{ node: data }} />
+      <ActionCard node={data} />
     </Pop>
   );
 }
@@ -326,78 +314,11 @@ function PlatformPill({ platform, working, detail, handle }: PProps) {
   );
 }
 
-function Spark({ data, color, w = 120, h = 34 }: { data: number[]; color: string; w?: number; h?: number }) {
-  const max = Math.max(...data), min = Math.min(...data);
-  const pts = data.map((d, i) => [(i / (data.length - 1)) * w, h - ((d - min) / (max - min || 1)) * (h - 4) - 2]);
-  const line = pts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
-  const gid = `sp-${color.replace("#", "")}`;
-  return (
-    <svg width={w} height={h} className="overflow-visible">
-      <defs>
-        <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor={color} stopOpacity={0.22} />
-          <stop offset="1" stopColor={color} stopOpacity={0} />
-        </linearGradient>
-      </defs>
-      <path d={`${line} L${w},${h} L0,${h} Z`} fill={`url(#${gid})`} />
-      <path d={line} fill="none" stroke={color} strokeWidth={1.6} strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={pts.at(-1)![0]} cy={pts.at(-1)![1]} r={2.5} fill={color} stroke="#fff" strokeWidth={1.5} />
-    </svg>
-  );
-}
-
-function PlatformCard({ platform, working, detail, handle }: PProps) {
-  const m = PLATFORM_META[platform];
-  return (
-    <div className="relative">
-      <WorkingRing on={working} />
-      <div className={cn(card, "w-[200px] p-3")}>
-        <div className="flex items-center gap-2">
-          <PlatformIcon platform={platform} size={13} mode="tile" />
-          <div className="min-w-0 flex-1">
-            <div className="text-[12px] leading-tight font-semibold">{m.name}</div>
-            <div className={cn("truncate text-[11px] leading-tight", working ? "shimmer-text" : "text-muted")}>{detail ?? handle}</div>
-          </div>
-        </div>
-        <div className="mt-2 flex items-end justify-between">
-          <div>
-            <div className="text-[18px] leading-none font-semibold tracking-tight">{m.followers}</div>
-            <div className="mt-1 text-[10.5px] text-muted">followers</div>
-          </div>
-          <Spark data={m.trend} color={m.tint} w={80} h={28} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PlatformOrbital({ platform, working, detail, handle }: PProps) {
-  const m = PLATFORM_META[platform];
-  return (
-    <div className="flex items-center gap-2.5">
-      <div className="relative grid size-[60px] place-items-center">
-        <svg viewBox="0 0 78 78" className={cn("absolute inset-0", working ? "animate-spin [animation-duration:2s]" : "animate-spin-slow")}>
-          <circle cx="39" cy="39" r="36" fill="none" stroke={m.tint} strokeOpacity={0.18} strokeWidth="1.5" />
-          <circle cx="39" cy="39" r="36" fill="none" stroke={m.tint} strokeWidth="2.2" strokeDasharray="30 196" strokeLinecap="round" />
-          <circle cx="75" cy="39" r="3.5" fill={m.tint2} />
-        </svg>
-        <span className="grid size-[44px] place-items-center rounded-full bg-white shadow-float ring-1 ring-black/5">
-          <PlatformIcon platform={platform} size={18} />
-        </span>
-      </div>
-      <div>
-        <div className="text-[12px] leading-tight font-semibold">{handle}</div>
-        <div className={cn("text-[10.5px]", working ? "shimmer-text" : "text-muted")}>{detail ?? m.followers}</div>
-      </div>
-    </div>
-  );
-}
-
 export function PlatformNode({ data }: NodeProps<RelayNodeT>) {
   const { state } = useStore();
   return (
     <Pop>
-      <Slot id="platformNode" bare variants={[PlatformPill, PlatformCard, PlatformOrbital]} props={{ platform: data.platform!, working: data.status === "running", detail: data.detail, handle: handleFor(state.social, data.platform!) }} />
+      <PlatformPill platform={data.platform!} working={data.status === "running"} detail={data.detail} handle={handleFor(state.social, data.platform!)} />
     </Pop>
   );
 }

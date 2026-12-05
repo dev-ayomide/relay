@@ -22,11 +22,12 @@ export const planWeek = ({ writer, project }: ToolContext) =>
       "Draft next week's content calendar (days, times, platforms, formats, working titles). Shows an editable board to the user. " +
       "Pass what you know works (from research earlier in the chat) as `notes`.",
     inputSchema: z.object({
-      posts: z.number().int().min(4).max(12).default(7).describe("How many posts in the week"),
+      posts: z.number().int().min(4).max(12).optional().describe("How many posts in the week. Defaults to the posts-per-week goal (or 7)."),
       platforms: z.array(PLATFORM).min(1).max(3).optional().describe("Defaults to the linked accounts, or all three"),
       notes: z.string().max(800).optional().describe("Patterns, hooks or goals to build the week around"),
     }),
-    execute: async ({ posts, platforms, notes }, { toolCallId, abortSignal }) => {
+    execute: async ({ posts: asked, platforms, notes }, { toolCallId, abortSignal }) => {
+      const posts = asked ?? Math.max(4, Math.min(12, project.goals?.perWeek ?? 7));
       const node = canvasNode(writer, { action: "plan", title: "Plan next week", call: toolCallId });
       const targets = platforms?.length ? platforms : project.connected.length ? project.connected : PLATFORM.options;
       node.start(`Drafting ${posts} posts for ${targets.length} platform${targets.length > 1 ? "s" : ""}`);

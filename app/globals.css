@@ -107,9 +107,9 @@ body {
   animation: var(--animate-shimmer);
 }
 
-/* The working gradient, used only while the agent is doing something */
+/* The working sweep, shown only while the agent is doing something: one colour, reads as a spinner */
 .agent-gradient {
-  background: conic-gradient(from 180deg, #5b5bf6, #a35bf6, #f25ca2, #ffb547, #5b5bf6);
+  background: conic-gradient(from 0deg, transparent 0 62%, var(--color-ink) 100%);
 }
 
 .scrollbar-none::-webkit-scrollbar { display: none; }

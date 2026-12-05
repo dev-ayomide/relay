@@ -9,13 +9,12 @@ import { RenderCard } from "@/components/content/RenderCard";
 import { ReviewCard } from "@/components/content/ReviewCard";
 import type { Msg } from "@/lib/types";
 import { handleFor, useStore } from "@/lib/store";
-import { Slot } from "@/components/lab/Slot";
-import { THINKING_VARIANTS } from "@/components/agent/Thinking";
-import { TOOL_VARIANTS } from "@/components/agent/ToolCalls";
-import { CONNECT_VARIANTS } from "@/components/onboarding/Connect";
-import { NICHE_VARIANTS } from "@/components/content/Niche";
-import { VIDEO_VARIANTS } from "@/components/content/Video";
-import { CRITIQUE_VARIANTS } from "@/components/content/Critique";
+import { ThinkingFold } from "@/components/agent/Thinking";
+import { ToolRows } from "@/components/agent/ToolCalls";
+import { ConnectCards } from "@/components/onboarding/Connect";
+import { NicheMasonry } from "@/components/content/Niche";
+import { VideoPhone } from "@/components/content/Video";
+import { CritiqueScore } from "@/components/content/Critique";
 import { PlanBoard, PostedSummary } from "@/components/content/Plan";
 import { AgentRuns } from "@/components/vendor/aicss/agent-runs/AgentRuns";
 import { ApprovalQuestions } from "@/components/vendor/aicss/approval-card/ApprovalQuestions";
@@ -63,7 +62,7 @@ export function Message({ m }: { m: Msg }) {
         <motion.div {...enter} className="flex flex-col items-end gap-1.5">
           {m.attachment && (
             <div className="flex items-center gap-2.5 rounded-2xl bg-white p-1.5 pr-3 ring-1 ring-line">
-              <span className="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-[#2B1B1B] to-[#FF6B3D] text-white"><FileVideo className="size-4" /></span>
+              <span className="grid size-9 place-items-center rounded-xl bg-ink text-white"><FileVideo className="size-4" /></span>
               <div>
                 <div className="text-[12.5px] font-medium">{m.attachment.name}</div>
                 <div className="text-[11px] text-muted">{m.attachment.duration} · {m.attachment.size}</div>
@@ -97,13 +96,13 @@ export function Message({ m }: { m: Msg }) {
     case "thinking":
       return (
         <motion.div {...enter}>
-          <Slot id="thinking" variants={THINKING_VARIANTS} props={{ steps: m.steps, done: m.done, startedAt: m.startedAt, endedAt: m.endedAt }} />
+          <ThinkingFold steps={m.steps} done={m.done} startedAt={m.startedAt} endedAt={m.endedAt} />
         </motion.div>
       );
     case "tools":
       return (
         <motion.div {...enter}>
-          <Slot id="toolCall" variants={TOOL_VARIANTS} props={{ calls: m.calls, onFocus: focus }} />
+          <ToolRows calls={m.calls} onFocus={focus} />
         </motion.div>
       );
     case "runs":
@@ -115,7 +114,7 @@ export function Message({ m }: { m: Msg }) {
     case "connect":
       return (
         <motion.div {...enter}>
-          <Slot id="connect" variants={CONNECT_VARIANTS} props={{ connected, onConnect: connect }} />
+          <ConnectCards connected={connected} onConnect={connect} />
         </motion.div>
       );
     case "niche":
@@ -130,7 +129,7 @@ export function Message({ m }: { m: Msg }) {
               ))}
             </div>
           ) : null}
-          <Slot id="niche" variants={NICHE_VARIANTS} props={{ posts: m.posts }} />
+          <NicheMasonry posts={m.posts} />
           {m.posts && <CardFooter label={`${m.posts.length} posts · saved to Research`} action="Open Research" onClick={() => openStudio("research")} bare />}
         </motion.div>
       );
@@ -144,13 +143,13 @@ export function Message({ m }: { m: Msg }) {
     case "video":
       return (
         <motion.div {...enter}>
-          <Slot id="video" variants={VIDEO_VARIANTS} props={{}} />
+          <VideoPhone />
         </motion.div>
       );
     case "critique":
       return (
         <motion.div {...enter}>
-          <Slot id="critique" variants={CRITIQUE_VARIANTS} props={{}} />
+          <CritiqueScore />
         </motion.div>
       );
     case "approval":

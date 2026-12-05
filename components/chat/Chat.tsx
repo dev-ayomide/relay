@@ -46,14 +46,9 @@ export function FirstRun() {
   const { project, send } = useStore();
   return (
     <div className="relative flex h-full flex-col items-center justify-center px-6">
-      <div className="pointer-events-none absolute top-[12%] left-1/2 h-[340px] w-[720px] -translate-x-1/2 rounded-full opacity-[0.16] blur-3xl" style={{ background: "conic-gradient(from 180deg, #5B5BF6, #F25CA2, #FFB547, #5B5BF6)" }} />
-      <div className="pointer-events-none absolute inset-0 [background-image:radial-gradient(#E6E6E2_1px,transparent_1px)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_at_center,black,transparent_70%)]" />
       <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }} className="relative w-full max-w-[680px]">
         <div className="mb-5 flex justify-center">
-          <div className="relative grid size-14 place-items-center">
-            <span className="agent-gradient animate-spin-slow absolute inset-0 rounded-full opacity-40 blur-lg" />
-            <RelayMark size={44} className="relative" />
-          </div>
+          <RelayMark size={44} />
         </div>
         <h1 className="text-center font-serif text-[34px] leading-[1.02] tracking-tight sm:text-[44px]">
           What should <span className="italic">{project.name}</span>
@@ -129,7 +124,7 @@ export function Composer({ className, floating, big }: { className?: string; flo
       </AnimatePresence>
       <div className={cn("relative rounded-[22px] bg-white ring-1 transition-shadow focus-within:ring-line-2", floating ? "shadow-float ring-black/[0.07]" : "shadow-soft ring-line")}>
         {busy && (
-          <div className="pointer-events-none absolute -inset-px -z-10 overflow-hidden rounded-[23px] opacity-60 blur-[2px]">
+          <div className="pointer-events-none absolute -inset-px -z-10 overflow-hidden rounded-[23px] opacity-50">
             <span className="agent-gradient animate-spin-slow absolute top-1/2 left-1/2 aspect-square w-[150%] -translate-x-1/2 -translate-y-1/2 [animation-duration:4s]" />
           </div>
         )}

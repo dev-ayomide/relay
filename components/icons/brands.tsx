@@ -60,14 +60,14 @@ export function OtherBrand({ name, size = 16, className }: { name: "youtube" | "
 export type ToolId = "veo" | "kling" | "runway" | "voice" | "captions" | "scraper" | "scheduler" | "analytics";
 
 export const TOOL_META: Record<ToolId, { name: string; kind: string; mark: string; bg: string; fg: string }> = {
-  veo: { name: "Veo 3", kind: "Video model", mark: "V", bg: "linear-gradient(135deg,#4285F4,#9B72F2)", fg: "#fff" },
-  kling: { name: "Kling 2.1", kind: "Video model", mark: "K", bg: "linear-gradient(135deg,#111,#3a3a3f)", fg: "#fff" },
-  runway: { name: "Runway Gen‑4", kind: "Video model", mark: "R", bg: "linear-gradient(135deg,#e8e8e4,#ffffff)", fg: "#0b0b0c" },
+  veo: { name: "Veo 3", kind: "Video model", mark: "V", bg: "#4285F4", fg: "#fff" },
+  kling: { name: "Kling 2.1", kind: "Video model", mark: "K", bg: "#111", fg: "#fff" },
+  runway: { name: "Runway Gen‑4", kind: "Video model", mark: "R", bg: "#e8e8e4", fg: "#0b0b0c" },
   voice: { name: "ElevenLabs", kind: "Voice", mark: "11", bg: "#0b0b0c", fg: "#fff" },
-  captions: { name: "Captions", kind: "Subtitles", mark: "Cc", bg: "linear-gradient(135deg,#FFB547,#FF6B3D)", fg: "#fff" },
-  scraper: { name: "Niche Scout", kind: "Web + social scraper", mark: "S", bg: "linear-gradient(135deg,#19C29B,#0EA5E9)", fg: "#fff" },
-  scheduler: { name: "Scheduler", kind: "Auto‑posting", mark: "◷", bg: "linear-gradient(135deg,#5B5BF6,#A35BF6)", fg: "#fff" },
-  analytics: { name: "Analytics", kind: "Performance", mark: "↗", bg: "linear-gradient(135deg,#F25CA2,#FFB547)", fg: "#fff" },
+  captions: { name: "Captions", kind: "Subtitles", mark: "Cc", bg: "#FFB547", fg: "#fff" },
+  scraper: { name: "Niche Scout", kind: "Web + social scraper", mark: "S", bg: "#19C29B", fg: "#fff" },
+  scheduler: { name: "Scheduler", kind: "Auto‑posting", mark: "◷", bg: "#5B5BF6", fg: "#fff" },
+  analytics: { name: "Analytics", kind: "Performance", mark: "↗", bg: "#F25CA2", fg: "#fff" },
 };
 
 export function ToolMark({ tool, size = 28, className }: { tool: ToolId; size?: number; className?: string }) {
@@ -86,16 +86,9 @@ export function ToolMark({ tool, size = 28, className }: { tool: ToolId; size?: 
 export function RelayMark({ size = 22, className }: { size?: number; className?: string }) {
   return (
     <svg viewBox="0 0 32 32" width={size} height={size} className={className} aria-hidden>
-      <defs>
-        <linearGradient id="relay-g" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#5B5BF6" />
-          <stop offset="0.55" stopColor="#F25CA2" />
-          <stop offset="1" stopColor="#FFB547" />
-        </linearGradient>
-      </defs>
       <rect width="32" height="32" rx="9" fill="#0B0B0C" />
-      <circle cx="13" cy="19" r="4.2" fill="url(#relay-g)" />
-      <path d="M13 9.5a9.5 9.5 0 0 1 9.5 9.5" stroke="url(#relay-g)" strokeWidth="2.6" fill="none" strokeLinecap="round" />
+      <circle cx="13" cy="19" r="4.2" fill="#fff" />
+      <path d="M13 9.5a9.5 9.5 0 0 1 9.5 9.5" stroke="#fff" strokeWidth="2.6" fill="none" strokeLinecap="round" />
       <path d="M13 4.5A14.5 14.5 0 0 1 27.5 19" stroke="#fff" strokeOpacity=".35" strokeWidth="2.2" fill="none" strokeLinecap="round" />
     </svg>
   );

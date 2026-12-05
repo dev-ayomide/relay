@@ -3,14 +3,13 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
+import { useRouter } from "next/navigation";
 import {
-  Play,
   ChevronsUpDown,
   Check,
   Plus,
   PanelLeftClose,
   PanelLeftOpen,
-  MessagesSquare,
   Maximize2,
   Minimize2,
   X,
@@ -21,13 +20,12 @@ import {
   Upload,
   Rocket,
   SquarePen,
-  Search,
-} from "lucide-react";
+  Search } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { StoreProvider, useStore } from "@/lib/store";
+import { hasHandoff } from "@/lib/client/handoff";
 import { FlowCanvas } from "@/components/canvas/FlowCanvas";
 import { Messages, Composer, FirstRun } from "@/components/chat/Chat";
-import { Slot } from "@/components/lab/Slot";
 import { RelayMark } from "@/components/icons/brands";
 import { AccountStack } from "@/components/accounts/Accounts";
 import { LightboxProvider } from "@/components/content/Lightbox";
@@ -130,7 +128,7 @@ function ChatRow({
                   key={a.id}
                   className="grid size-4 place-items-center rounded-[5px] text-white"
                   style={{
-                    background: `linear-gradient(135deg, ${m.tint}, ${m.tint2})`,
+                    background: m.tint,
                   }}
                 >
                   <I className="size-2.5" />
@@ -345,7 +343,7 @@ function Sidebar({
                 className="flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] text-ink-2 hover:bg-black/[0.035]"
               >
                 <Rocket className="size-3.5" />
-                Onboarding flow
+                Add a product from its site
               </Link>
               <button onClick={exportWorkspace} className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-[12.5px] text-ink-2 hover:bg-black/[0.035]">
                 <Download className="size-3.5" />
@@ -367,15 +365,12 @@ function Sidebar({
                 Import workspace
               </button>
               <button
-                onClick={() => window.confirm("Reset the workspace? All projects and chats in this browser will be deleted.") && resetAll()}
+                onClick={() => window.confirm("Reset the workspace? All projects and chats in this browser will be deleted, and you'll start again from onboarding.") && resetAll()}
                 className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-[12.5px] text-ink-2 hover:bg-black/[0.035]"
               >
                 <RotateCcw className="size-3.5" />
                 Reset workspace
               </button>
-              <div className="px-2 pt-1 text-[10.5px] text-faint">
-                ⌘. opens the design lab
-              </div>
             </div>
           </>
         )}
@@ -559,19 +554,11 @@ function NewProjectBody({ onClose }: { onClose: () => void }) {
 const StudioOffset = createContext(0);
 
 function TopRight() {
-  const { autoplay, chat } = useStore();
+  const { chat } = useStore();
   return (
     <div className="pointer-events-auto flex items-center gap-2">
       {chat.messages.length > 0 && <StudioButtons />}
       <AccountStack />
-      <button
-        onClick={autoplay}
-        disabled={chat.busy}
-        className="flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[12.5px] font-medium text-white shadow-float transition-opacity disabled:opacity-40"
-      >
-        <Play className="size-3 fill-current" />
-        <span className="hidden sm:inline">Play demo</span>
-      </button>
     </div>
   );
 }
@@ -703,83 +690,6 @@ function LayoutFloating() {
   );
 }
 
-/* B — split: conversation column + canvas */
-function LayoutSplit() {
-  const [wide, setWide] = useState(false);
-  const right = useContext(StudioOffset);
-  return (
-    <div className="flex h-full">
-      <motion.div
-        animate={{ width: wide ? "62%" : "40%" }}
-        transition={{ type: "spring", bounce: 0, duration: 0.45 }}
-        className="flex min-h-0 min-w-[380px] flex-col border-r border-line bg-white"
-      >
-        <ChatHeader expanded={wide} onExpand={() => setWide((v) => !v)} />
-        <Messages className="min-h-0 flex-1" />
-        <Composer className="px-5 pb-5" />
-      </motion.div>
-      <div className="relative min-w-0 flex-1 bg-surface">
-        <FlowCanvas offsetRight={right} />
-        <div className="absolute inset-x-0 top-0 z-10 pt-2">
-          <TopBar floating />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* C — canvas first, command bar at the bottom; the thread rises above it */
-function LayoutCommand() {
-  const { chat } = useStore();
-  const [open, setOpen] = useState(true);
-  const [wide, setWide] = useState(false);
-  const right = useContext(StudioOffset);
-  return (
-    <div className="relative h-full overflow-hidden">
-      <FlowCanvas offsetY={open ? (wide ? 520 : 340) : 110} offsetRight={right} />
-      <div className="absolute inset-x-0 top-0 z-10 pt-2">
-        <TopBar floating />
-      </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center px-4 pb-5">
-        <motion.div
-          animate={{ maxWidth: wide ? 920 : 680 }}
-          className="pointer-events-auto flex w-full flex-col gap-2"
-        >
-          <AnimatePresence initial={false}>
-            {open && (
-              <motion.div
-                initial={{ opacity: 0, y: 20, height: 0 }}
-                animate={{ opacity: 1, y: 0, height: "auto" }}
-                exit={{ opacity: 0, y: 20, height: 0 }}
-                className="overflow-hidden rounded-[26px] bg-white/94 shadow-float ring-1 ring-black/[0.06] backdrop-blur-xl"
-              >
-                <ChatHeader
-                  expanded={wide}
-                  onExpand={() => setWide((v) => !v)}
-                />
-                <Messages
-                  className={wide ? "max-h-[70vh]" : "max-h-[46vh]"}
-                  compact
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
-          <div className="flex justify-center">
-            <button
-              onClick={() => setOpen((v) => !v)}
-              className="flex h-6 items-center gap-1 rounded-full bg-white/90 px-2.5 text-[11px] text-muted shadow-soft ring-1 ring-black/5 backdrop-blur"
-            >
-              <MessagesSquare className="size-3" />
-              {open ? "Hide thread" : `Show thread · ${chat.messages.length}`}
-            </button>
-          </div>
-          <Composer floating />
-        </motion.div>
-      </div>
-    </div>
-  );
-}
-
 /* ------------------------------------------------------------------ */
 
 function Main() {
@@ -814,12 +724,7 @@ function Main() {
               animate={{ opacity: 1 }}
               transition={{ duration: 0.45 }}
             >
-              <Slot
-                id="layout"
-                bare
-                variants={[LayoutFloating, LayoutSplit, LayoutCommand]}
-                props={{}}
-              />
+              <LayoutFloating />
             </motion.div>
           )}
         </AnimatePresence>
@@ -831,6 +736,18 @@ function Main() {
 }
 
 function Shell() {
+  const { state } = useStore();
+  const router = useRouter();
+  useEffect(() => {
+    // Not while a project from onboarding is waiting: Next can bring this page back with its old state.
+    if (state.needsOnboarding && !hasHandoff()) router.replace("/onboarding");
+  }, [state.needsOnboarding, router]);
+  // Nothing until the saved workspace is loaded: no flash of sample projects on a first visit.
+  if (!state.hydrated) return <div className="h-dvh bg-white" />;
+  return <Ready />;
+}
+
+function Ready() {
   const { state, chat } = useStore();
   // The sidebar steps aside while you work in a chat; opening it yourself sticks for that chat.
   const [override, setOverride] = useState<{ chat: string; collapsed: boolean } | null>(null);

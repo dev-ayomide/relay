@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { CalendarRange, PenLine, Radar, X, Plus, Trash2, GripVertical, Pin, Maximize2, Minimize2, Sparkles, Eye, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -53,6 +53,17 @@ export function StudioButtons() {
 export function StudioPanel({ wide, onWide }: { wide: boolean; onWide: () => void }) {
   const { state, openStudio } = useStore();
   const tab = state.studio;
+  // Escape closes the panel, unless you're typing or a lightbox/dialog is on top.
+  useEffect(() => {
+    if (!tab) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.key !== "Escape" || e.defaultPrevented || t?.closest("input, textarea, select, [contenteditable=true]") || document.querySelector("[aria-modal=true]")) return;
+      openStudio(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [tab, openStudio]);
   return (
     <AnimatePresence>
       {tab && (
@@ -347,7 +358,7 @@ function ResearchTab({ wide }: { wide: boolean }) {
       </div>
       <div className={cn("grid gap-2", wide ? "grid-cols-4" : "grid-cols-2")}>
         {r.posts.map((p, i) => (
-          <button key={p.id} onClick={() => lb.open({ kind: "niche", posts: r.posts, index: i })} className="group relative aspect-[9/14] overflow-hidden rounded-xl text-left ring-1 ring-black/5" style={{ background: `linear-gradient(160deg, ${p.bg[0]}, ${p.bg[1]})` }}>
+          <button key={p.id} onClick={() => lb.open({ kind: "niche", posts: r.posts, index: i })} className="group relative aspect-[9/14] overflow-hidden rounded-xl text-left ring-1 ring-black/5" style={{ background: p.bg[0] }}>
             {p.cover && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={p.cover} alt="" referrerPolicy="no-referrer" loading="lazy" className="absolute inset-0 size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" onError={(e) => (e.currentTarget.style.display = "none")} />
