@@ -1,4 +1,5 @@
 import "server-only";
+import type { TikTokAccount } from "@/lib/social/tiktok";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { env } from "@/lib/env";
 import { RelayError } from "@/lib/errors";
@@ -12,6 +13,7 @@ import { RelayError } from "@/lib/errors";
 export type LinkedAccounts = {
   facebook?: { pageId: string; name: string; token: string };
   instagram?: { userId: string; username: string; token: string };
+  tiktok?: TikTokAccount;
 };
 
 export const ACCOUNTS_COOKIE = "relay_accounts";
@@ -66,6 +68,7 @@ export function publicAccounts(a: LinkedAccounts) {
   return {
     facebook: a.facebook ? { name: a.facebook.name, id: a.facebook.pageId } : undefined,
     instagram: a.instagram ? { username: a.instagram.username, id: a.instagram.userId } : undefined,
+    tiktok: a.tiktok ? { name: a.tiktok.name, id: a.tiktok.openId } : undefined,
   };
 }
 export type PublicAccounts = ReturnType<typeof publicAccounts>;

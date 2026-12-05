@@ -6,6 +6,7 @@ import type { Msg } from "@/lib/types";
 import { PLATFORM_META, PlatformIcon } from "@/components/icons/brands";
 import { SAMPLE_REEL_URL } from "@/lib/agent/sample";
 import { useRender } from "@/lib/client/use-render";
+import { ReelMedia } from "./ReelMedia";
 
 /**
  * A real post. Asks for the go-ahead (nothing is sent before it), then shows the outcome. The
@@ -13,7 +14,8 @@ import { useRender } from "@/lib/client/use-render";
  */
 export function PublishCard({ m, handle, onAnswer }: { m: Extract<Msg, { kind: "publish" }>; handle: string; onAnswer: (answer: "approve" | "deny") => void }) {
   const { platform, caption, visibility } = m.input;
-  const draft = platform === "facebook" && visibility === "private";
+  const tiktok = platform === "tiktok";
+  const draft = (platform === "facebook" && visibility === "private") || tiktok;
   const name = PLATFORM_META[platform].name;
   return (
     <div data-card="publish" className="overflow-hidden rounded-2xl bg-white ring-1 ring-line">
@@ -28,10 +30,10 @@ export function PublishCard({ m, handle, onAnswer }: { m: Extract<Msg, { kind: "
           <p className="text-[13.5px] leading-snug">{caption}</p>
           <span className={cn("mt-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] whitespace-nowrap", draft ? "bg-surface-2 text-ink-2" : "bg-accent-soft text-accent")}>
             {draft ? <Lock className="size-3" /> : <Globe className="size-3" />}
-            {draft ? "Private draft" : "Public post"}
+            {tiktok ? "Only me" : draft ? "Private draft" : "Public post"}
           </span>
           <p className="mt-1.5 text-[11.5px] leading-snug text-faint">
-            {draft ? "Only Page admins can see it." : "Visible to everyone who follows the account."}{m.input.jobId ? "" : " (Sample reel: no video was made in this chat.)"}
+            {tiktok ? "Only you can see it. Comments, Duet and Stitch are off." : draft ? "Only Page admins can see it." : "Visible to everyone who follows the account."}{m.input.jobId ? "" : " (Sample reel: no video was made in this chat.)"}
           </p>
         </div>
       </div>
@@ -39,10 +41,16 @@ export function PublishCard({ m, handle, onAnswer }: { m: Extract<Msg, { kind: "
         {m.state === "asking" && (
           // The note takes what's left and wraps above the buttons on a narrow dock; buttons never wrap.
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="min-w-[140px] flex-1 text-[12px] leading-snug text-muted">Nothing is posted until you approve.</span>
+            <span className="min-w-[140px] flex-1 text-[12px] leading-snug text-muted">
+              {tiktok ? (
+                <>By posting, you agree to TikTok’s <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener noreferrer" className="underline">Music Usage Confirmation</a>. It can take a few minutes to appear.</>
+              ) : (
+                "Nothing is posted until you approve."
+              )}
+            </span>
             <div className="ml-auto flex shrink-0 gap-2">
               <button onClick={() => onAnswer("deny")} className="h-8 rounded-full px-3 whitespace-nowrap text-ink-2 ring-1 ring-line transition-colors hover:bg-surface hover:text-ink">Don’t post</button>
-              <button onClick={() => onAnswer("approve")} className="h-8 rounded-full bg-ink px-3.5 font-medium whitespace-nowrap text-white transition-opacity hover:opacity-90">{draft ? "Save draft" : `Post to ${name}`}</button>
+              <button onClick={() => onAnswer("approve")} className="h-8 rounded-full bg-ink px-3.5 font-medium whitespace-nowrap text-white transition-opacity hover:opacity-90">{tiktok ? "Post privately" : draft ? "Save draft" : `Post to ${name}`}</button>
             </div>
           </div>
         )}
@@ -52,7 +60,7 @@ export function PublishCard({ m, handle, onAnswer }: { m: Extract<Msg, { kind: "
         {m.state === "done" && m.result && (
           <span className="flex items-center gap-1.5">
             <span className="grid size-4 place-items-center rounded-full bg-mint text-white"><Check className="size-2.5" strokeWidth={3} /></span>
-            {m.result.status === "draft" ? `Saved as a private draft on ${handle}` : m.result.status === "published" ? `Live on ${handle}` : "Uploaded; Facebook is still processing it"}
+            {tiktok && m.result.status === "draft" ? `Posted privately on ${handle}` : m.result.status === "draft" ? `Saved as a private draft on ${handle}` : m.result.status === "published" ? `Live on ${handle}` : "Uploaded; Facebook is still processing it"}
             {m.result.url && (
               <a href={m.result.url} target="_blank" rel="noopener noreferrer" className="ml-auto flex items-center gap-1 font-medium text-ink hover:underline">Open<ArrowUpRight className="size-3" /></a>
             )}
@@ -68,8 +76,11 @@ export function PublishCard({ m, handle, onAnswer }: { m: Extract<Msg, { kind: "
 /** The video that will be posted: the chat's render, or the sample reel when none was made. */
 function PostVideo({ jobId }: { jobId?: string }) {
   const r = useRender(jobId);
-  const src = jobId ? r.url : SAMPLE_REEL_URL;
-  const cls = "aspect-[9/16] w-[72px] shrink-0 rounded-lg bg-surface-2 object-cover";
-  if (!src) return <span className={`${cls} grid place-items-center text-[10px] text-faint`}>{r.status === "error" ? "Unavailable" : "Loading…"}</span>;
-  return <video src={src} muted loop autoPlay playsInline onError={jobId ? r.refresh : undefined} className={cls} aria-label="The video to post" />;
+  const cls = "aspect-[9/16] w-[72px] shrink-0 overflow-hidden rounded-lg";
+  if (!jobId) return <video src={SAMPLE_REEL_URL} muted loop autoPlay playsInline className={`${cls} bg-surface-2 object-cover`} aria-label="The video to post" />;
+  return (
+    <div className={cls} aria-label="The video to post">
+      <ReelMedia r={r} note={false} />
+    </div>
+  );
 }

@@ -111,7 +111,7 @@ export type SocialStatus = {
   available: Record<"facebook" | "instagram" | "tiktok", boolean>;
   canPublish: Record<"facebook" | "instagram" | "tiktok", boolean>;
   testMode: boolean;
-  accounts: { facebook?: { name: string; id: string }; instagram?: { username: string; id: string } };
+  accounts: { facebook?: { name: string; id: string }; instagram?: { username: string; id: string }; tiktok?: { name: string; id: string } };
 };
 
 export async function socialStatus(): Promise<SocialStatus> {

@@ -8,9 +8,8 @@ import { useStore, handleFor } from "@/lib/store";
 import { PLATFORMS, PLATFORM_META, PlatformIcon, type Platform } from "@/components/icons/brands";
 
 /**
- * Linking accounts: a popup runs Facebook Login (or, in development, links the test account from
- * .env), and the account then counts for the open project. TikTok shows as not set up until its
- * app keys exist.
+ * Linking accounts: a popup runs Facebook Login or TikTok Login Kit (or, in development, links
+ * the Meta test account from .env), and the account then counts for the open project.
  */
 export function useConnectFlow() {
   const { state, connected, connect, disconnect } = useStore();

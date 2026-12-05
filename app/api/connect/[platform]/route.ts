@@ -3,15 +3,21 @@ import { errorResponse, RelayError } from "@/lib/errors";
 import { accountsCookie, publicAccounts, readAccounts } from "@/lib/security/session";
 import { linkTestAccount, newState, parsePlatform, redirectUri, resultPage, withAccount } from "@/lib/social/connect";
 import { loginUrl, metaLoginAvailable } from "@/lib/social/meta";
+import { tiktokLoginUrl } from "@/lib/social/tiktok";
 
 /**
- * GET /api/connect/:platform: opened in a popup. Sends the visitor to Facebook Login for Business,
+ * GET /api/connect/:platform: opened in a popup. Sends the visitor to Facebook Login for Business
+ * (or TikTok Login Kit),
  * or, in development with test tokens in .env, links the test account directly.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ platform: string }> }) {
   let platform: ReturnType<typeof parsePlatform> | null = null;
   try {
     platform = parsePlatform((await params).platform);
+    if (platform === "tiktok") {
+      const state = newState(platform);
+      return new Response(null, { status: 302, headers: { Location: tiktokLoginUrl(state.value, redirectUri(platform)), "Set-Cookie": state.cookie, "Cache-Control": "no-store" } });
+    }
     const useLogin = new URL(req.url).searchParams.get("login") === "1";
 
     if (!useLogin && env.testAccounts[platform]) {

@@ -46,7 +46,7 @@ export type Msg =
       kind: "publish";
       id: string;
       toolCallId: string;
-      input: { platform: "facebook" | "instagram"; caption: string; visibility: "private" | "public"; jobId?: string };
+      input: { platform: "facebook" | "instagram" | "tiktok"; caption: string; visibility: "private" | "public"; jobId?: string };
       state: "checking" | "asking" | "posting" | "done" | "failed" | "declined";
       approvalId?: string;
       /** Why it wasn't posted, when the server's policy refused it. */
@@ -108,6 +108,8 @@ export type Project = {
   connected: Platform[];
   /** What Relay learned from the site. Sent with every agent request. */
   profile?: BrandProfile;
+  /** What the user said a good month looks like (onboarding): goals and posts per week. */
+  goals?: { aims: string[]; perWeek: number };
   /** The editable content calendar: filled by plan_week, edited in the Studio panel. */
   calendar?: PlanItem[];
   /** Every hook, caption and script Relay wrote, kept for reuse. */
