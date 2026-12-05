@@ -1,89 +1,88 @@
-// Records a walkthrough of the Relay mock at http://localhost:3000.
-// Usage: node record.js <outDir>
-const { chromium } = require("playwright");
+// Walkthrough 1 (Phases 0-2): onboarding, research, plan, hooks, the Studio panel, the canvas.
+// Usage: CHROME_PATH=/path/to/chrome node record.js <outDir>
+// Real model and scraping calls happen, so the waits are real too (niche research takes ~30 s).
 const path = require("path");
+const { open } = require("./recorder");
 
-const CHROME = process.env.CHROME_PATH; // optional: a local Chrome/Chromium binary
 const OUT = process.argv[2] || path.join(__dirname, "video");
-const W = 1440, H = 900;
-
-// A visible cursor, since headless video has none.
-const CURSOR = `
-  window.addEventListener('DOMContentLoaded', () => {
-    const c = document.createElement('div');
-    c.id = '__cursor';
-    Object.assign(c.style, { position:'fixed', left:'0', top:'0', width:'22px', height:'22px', marginLeft:'-4px', marginTop:'-3px', zIndex: 2147483647, pointerEvents:'none', transition:'transform .12s' });
-    c.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24"><path d="M4 2l15 9-6.5 1.5L9.5 19z" fill="#0B0B0C" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
-    document.body.appendChild(c);
-    const ring = document.createElement('div');
-    Object.assign(ring.style, { position:'fixed', width:'34px', height:'34px', marginLeft:'-17px', marginTop:'-17px', borderRadius:'50%', border:'2px solid #5B5BF6', opacity:'0', zIndex: 2147483646, pointerEvents:'none', transition:'opacity .35s, transform .35s', transform:'scale(.4)' });
-    document.body.appendChild(ring);
-    window.addEventListener('mousemove', e => { c.style.left = e.clientX+'px'; c.style.top = e.clientY+'px'; ring.style.left = e.clientX+'px'; ring.style.top = e.clientY+'px'; }, true);
-    window.addEventListener('mousedown', () => { c.style.transform='scale(.85)'; ring.style.transition='none'; ring.style.opacity='.9'; ring.style.transform='scale(.4)'; requestAnimationFrame(()=>{ ring.style.transition='opacity .45s, transform .45s'; ring.style.opacity='0'; ring.style.transform='scale(1.2)'; }); }, true);
-    window.addEventListener('mouseup', () => { c.style.transform='scale(1)'; }, true);
-  });
-`;
+const SITE = process.env.SITE || "cal.com";
 
 (async () => {
-  const browser = await chromium.launch({ ...(CHROME ? { executablePath: CHROME } : {}), headless: true });
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, recordVideo: { dir: OUT, size: { width: W, height: H } } });
-  await ctx.addInitScript(CURSOR);
-  const page = await ctx.newPage();
-  const pause = (ms) => page.waitForTimeout(ms);
-  let mx = W / 2, my = H / 2;
-
-  async function moveTo(loc) {
-    await loc.scrollIntoViewIfNeeded().catch(() => {});
-    const b = await loc.boundingBox();
-    if (!b) throw new Error("no box");
-    const x = b.x + b.width / 2, y = b.y + b.height / 2;
-    await page.mouse.move(x, y, { steps: Math.max(12, Math.round(Math.hypot(x - mx, y - my) / 18)) });
-    mx = x; my = y;
-  }
-  async function click(loc, wait = 500) {
-    await moveTo(loc);
-    await pause(180);
-    await page.mouse.down(); await page.mouse.up();
-    await pause(wait);
-  }
-  async function ask(text) {
-    const box = page.getByPlaceholder(/Ask anything/);
-    await click(box, 200);
-    await box.pressSequentially(text, { delay: 28 });
-    await pause(350);
-    await page.keyboard.press("Enter");
-  }
-  const idle = async (timeout = 40000) => {
-    await pause(800);
-    await page.locator('button[aria-label="Stop"]').waitFor({ state: "detached", timeout });
-  };
-
-  await page.goto("http://localhost:3000");
-  await page.evaluate(() => { localStorage.removeItem("relay.workspace.v2"); localStorage.removeItem("relay.lab.picks"); });
+  const { page, pause, moveTo, click, clickPopup, type, ask, idle, step, setCursor, close, W, H } = await open(OUT);
+  await page.mouse.move(W / 2, H / 2);
+  await page.goto("http://localhost:3000/onboarding");
+  await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
   await page.reload();
-  await page.mouse.move(mx, my);
+  await pause(1800);
+
+  step("1 onboarding: read a real site");
+  await type(page.getByLabel("Website"), SITE, 60);
+  await click(page.getByRole("button", { name: /Read my site/ }), 400);
+  await page.getByRole("button", { name: /Looks right/ }).waitFor({ timeout: 60000 });
   await pause(2200);
+  await click(page.getByRole("button", { name: /Looks right/ }), 1200);
 
-  // 1 — first run: link accounts right above the chat box
-  for (const name of ["Connect TikTok", "Connect Instagram"]) {
-    await click(page.getByRole("button", { name }), 1300);
-  }
-  await pause(600);
+  step("2 link accounts, goals, open the workspace");
+  await clickPopup(page.getByRole("button", { name: /^Facebook/ }).first(), 1300);
+  await click(page.getByRole("button", { name: /Continue with/ }), 1200);
+  await pause(900);
+  await click(page.getByRole("button", { name: /Open my workspace/ }), 2500);
 
-  // 2 — freeform ask → niche research
-  await ask("What's working for accounts like mine right now?");
+  step("3 one request: research, plan, hooks (the sidebar steps aside while you work)");
+  await ask("What's working in my niche right now? Then plan next week around it, and write 5 hooks for Monday.");
   await idle();
   await pause(1500);
+  const thread = page.locator("main .overflow-x-hidden").first();
+  await thread.evaluate((el) => el.scrollTo({ top: 0, behavior: "smooth" }));
+  await pause(1800);
+  await thread.evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }));
+  await pause(1800);
 
-  // 3 — play a niche post full screen, browse, close
-  const thumb = page.locator("main .columns-2 .cursor-pointer").first();
-  await click(thumb, 2500);
+  step("4 the calendar: edit it directly");
+  await click(page.getByRole("button", { name: /Edit in calendar/ }), 1500);
+  const grip = page.locator('aside[aria-label="Studio"] section[data-day="Mon"] span.cursor-grab').first();
+  const target = page.locator('aside[aria-label="Studio"] section[data-day="Sat"]');
+  await moveTo(grip);
+  await page.mouse.down();
+  await target.scrollIntoViewIfNeeded();
+  const tb = await target.boundingBox();
+  await page.mouse.move(tb.x + tb.width / 2, tb.y + 24, { steps: 30 });
+  await pause(500);
+  await page.mouse.up();
+  setCursor(tb.x + tb.width / 2, tb.y + 24);
+  await pause(1500);
+  const title = page.locator('aside[aria-label="Studio"] section[data-day="Sat"] textarea').first();
+  await click(title, 300);
+  await title.evaluate((el) => el.setSelectionRange(el.value.length, el.value.length));
+  await title.pressSequentially(" (Saturday edit)", { delay: 40 });
+  await pause(800);
+  await click(page.locator('aside[aria-label="Studio"] section[data-day="Sat"] button[title="Click to change status"]').first(), 900);
+
+  step("5 hooks, kept and editable");
+  await click(page.locator('aside[aria-label="Studio"]').getByRole("button", { name: "Hooks", exact: true }), 1500);
+  await click(page.locator('aside[aria-label="Studio"]').getByRole("button", { name: "Pin", exact: true }).first(), 900);
+  await click(page.locator('aside[aria-label="Studio"]').getByRole("button", { name: /^pinned/ }), 1500);
+  await click(page.locator('aside[aria-label="Studio"]').getByRole("button", { name: /^all \d/ }), 900);
+
+  step("6 research: real posts, opened on our own poster");
+  await click(page.locator('aside[aria-label="Studio"]').getByRole("button", { name: "Research", exact: true }), 1800);
+  await click(page.locator('aside[aria-label="Studio"] .grid button').first(), 3000);
   await page.keyboard.press("ArrowRight"); await pause(2200);
-  await page.keyboard.press("Escape"); await pause(800);
+  await page.keyboard.press("Escape"); await pause(900);
+  await click(page.getByRole("button", { name: "Close panel" }), 900);
 
-  // 4 — make + post: the agent asks for an account it doesn't have yet? No — approve in place.
-  await ask("Make a video from the top idea and post it");
-  await page.getByRole("button", { name: "Go", exact: true }).waitFor({ timeout: 40000 });
+  step("7 the canvas: see every researched video on the node");
+  await click(page.getByRole("button", { name: "Hide chat" }).first(), 1500);
+  await click(page.getByRole("button", { name: "Fit workflow" }), 2500);
+  await click(page.locator(".react-flow__node button").filter({ hasText: /See all/ }).first(), 2200);
+  await page.locator(".react-flow__node .overflow-y-auto").first().evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: "smooth" })).catch(() => {});
+  await pause(2200);
+  await click(page.getByRole("button", { name: "Show fewer" }), 1500);
+  await click(page.getByRole("button", { name: "Chat", exact: true }), 1500);
+
+  step("8 make a video and post it, with approval (demo)");
+  await ask("Make Saturday's video and post it");
+  await page.getByRole("button", { name: "Go", exact: true }).waitFor({ timeout: 120000 });
   await pause(1500);
   await click(page.getByRole("radio", { name: "Now, everywhere" }), 400);
   await click(page.getByRole("radio", { name: "Dry & witty" }), 400);
@@ -91,45 +90,11 @@ const CURSOR = `
   await idle();
   await pause(2500);
 
-  // 5 — watch the generated video from the canvas, switch platform cut
-  await click(page.locator('.react-flow__node[data-id^="create"] button').first(), 2200);
-  await click(page.getByRole("button", { name: "4:5" }), 1800);
-  await click(page.getByRole("button", { name: "1:1" }), 1800);
-  await page.keyboard.press("Escape"); await pause(700);
+  step("9 the sidebar is one click away");
+  await click(page.getByRole("button", { name: "Expand sidebar" }), 2000);
+  await click(page.getByRole("button", { name: "Collapse sidebar" }), 1500);
 
-  // 6 — expand the chat, then shrink it
-  await click(page.getByRole("button", { name: "Expand chat" }), 1800);
-  await click(page.getByRole("button", { name: "Shrink chat" }), 1500);
-
-  // 7 — accounts stack: connect / disconnect
-  await click(page.getByRole("button", { name: "Connected accounts" }), 1000);
-  await click(page.getByRole("button", { name: "Connect", exact: true }).first(), 1500);
-  await click(page.getByRole("button", { name: "Connected accounts" }), 800);
-
-  // 8 — a second chat with its own workflow
-  await click(page.getByRole("button", { name: "New chat" }), 1500);
-  await ask("Plan my week, then write captions for it");
-  await idle();
-  await pause(1800);
-
-  // 9 — hop between chats: each keeps its own canvas
-  await click(page.locator("aside").getByText("What's working for accounts", { exact: false }).first(), 2200);
-  await click(page.locator("aside").getByText("Plan my week", { exact: false }).first(), 2000);
-
-  // 10 — new project, starting from its site
-  await click(page.locator("aside button").filter({ hasText: "tempo.so" }).first(), 700);
-  await click(page.getByRole("button", { name: "New project" }), 800);
-  const url = page.getByPlaceholder("yourproduct.com");
-  await url.pressSequentially("lumen.studio", { delay: 45 });
-  await click(page.getByRole("button", { name: "Read site" }), 2600);
-  await pause(1500);
-
-  // 11 — design lab
-  await page.keyboard.press("Meta+.");
-  await pause(2200);
-
-  await ctx.close();
-  await browser.close();
+  await close();
   console.log("saved to", OUT);
 })().catch((e) => {
   console.error(e);
