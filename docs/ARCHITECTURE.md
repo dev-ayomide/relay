@@ -35,7 +35,7 @@ flowchart LR
 
   subgraph Ext["Providers (keys in env)"]
     Models["Meta Model API<br/>Muse Spark · Ember · Image · SAM 3.1<br/>(fallback: Claude · Gemini)"]
-    Media["deAPI video · ElevenLabs"]
+    Media["ElevenLabs voice · Vercel Blob"]
     Research["Jina · Firecrawl · Apify"]
     Social["Meta Graph · TikTok"]
   end
@@ -56,7 +56,7 @@ flowchart LR
 | API keys | Server env only | Never sent to the browser. |
 | OAuth tokens per platform | Encrypted httpOnly cookie (`SESSION_SECRET`) | No store needed, and page scripts can't read it. |
 | Pending approvals | Inside the chat's message history, signed with `experimental_toolApprovalSecret` | The browser can't forge "approved". |
-| Long jobs (deAPI renders, TikTok publishes) | The provider keeps the job. Its id sits on the canvas node in localStorage. | A reload checks the job again by id. |
+| Videos (stories and MP4s) | Vercel Blob under `stories/<id>/`. The story id sits on the canvas node in localStorage. | A reload asks `GET /api/jobs/:id`; if the MP4 is missing, the browser renders it again. |
 
 ---
 
@@ -95,7 +95,7 @@ flowchart TB
 | Group | Tools | Notes |
 |---|---|---|
 | Research | `read_site`, `scout_niche`, `web_search` | Jina/Firecrawl and Apify. `scout_niche` has Spark watch the top videos and SAM measure them (§2.4). Results cached in IndexedDB on the client (sent back as context). |
-| Create | `write_copy`, `plan_week`, `make_image`, `make_video`, `critique_video` | `make_image` is Muse Image. `make_video` is deAPI and returns a **job id** instead of waiting (§2.5). `critique_video` is Spark + SAM 3.1 on an uploaded file (§2.4). |
+| Create | `write_copy`, `plan_week`, `make_image`, `make_video`, `critique_video` | `make_image` is Muse Image. `make_video` makes a story (scenes, voiceover, site screenshot) and the browser renders it with Remotion (§2.8). `critique_video` is Spark + SAM 3.1 on an uploaded file (§2.4). |
 | Distribute | `publish`, `schedule`, `get_insights` | `publish` and `schedule` always need approval. `schedule` only on Facebook, which schedules natively (see §4). |
 | Human | `request_connection` | No `execute` on the server. The browser shows the connect card and returns the result. |
 
@@ -152,11 +152,11 @@ The two jobs are different. Spark gives judgement, SAM gives measurements. `crit
 3. **Spark** watches the same file and returns the critique rubric (`Output.object`): hook, pacing, captions, call to action. The SAM numbers go into its prompt so it can't claim "the product shows up early" when it doesn't.
 4. The canvas shows both: the rubric, and a strip of SAM boxes on a few keyframes.
 
-**Upload size.** Vercel caps a function's request body at about 4.5 MB. Generated videos never pass through it: the server fetches deAPI's `result_url` and uploads that to Meta itself. A video the user uploads goes from the browser straight to Vercel Blob (client upload: `/api/media/upload` issues a 10-minute token for one MP4/MOV ≤100 MB, kept for one day), and Spark and SAM read it by URL. Without a Blob store, uploads fall back to `/api/media` → Meta's Files API, which Vercel caps at 4.5 MB.
+**Upload size.** Vercel caps a function's request body at about 4.5 MB. Generated videos never pass through it: the browser uploads the MP4 it rendered straight to Blob, and the server hands platforms that URL (or fetches it for TikTok's upload). A video the user uploads goes from the browser straight to Vercel Blob (client upload: `/api/media/upload` issues a 10-minute token for one MP4/MOV ≤100 MB, kept for one day), and Spark and SAM read it by URL. Without a Blob store, uploads fall back to `/api/media` → Meta's Files API, which Vercel caps at 4.5 MB.
 
 SAM limits: MP4/MOV (H.264/H.265), up to 15,000 frames (~10 min), 16 objects, one concept per request. No timestamps come back, only frame indexes.
 
-### 2.5 Video generation: deAPI
+### 2.5 Video generation: deAPI (original plan, replaced in §2.8)
 
 `make_video` uses deAPI (`https://api.deapi.ai/api/v2`, `Authorization: Bearer $DEAPI`):
 
@@ -181,11 +181,21 @@ Voiceover: ElevenLabs, then the backup key, then deAPI TTS (`Kokoro`). Free deAP
 - `make_video` waits for the render inside the agent run (≈90 s, well under 300 s) and only hands back a "still rendering" id past 150 s; the card then keeps checking.
 - `critique_video` runs SAM before Spark so the review is grounded in measurements.
 
+### 2.8 Video, as built now: stories rendered in the browser
+deAPI's free limits (1 render a minute, 15 a day) and the lack of a render server led to a different design: a video is **data** (`lib/video/story.ts`), and the browser turns it into pixels.
+
+1. `make_video` → `makeStory` (`lib/video/make-story.ts`): Ember writes the board (title, caption, 25-40 word voiceover ending on the product, CTA, accent, 3-4 scenes with an image prompt, on-screen text and a camera move). In parallel: Muse Image draws each scene (768×1344 → sharp → 720×1280 JPEG), ElevenLabs reads the voiceover with character timings (turned into word timings), and Jina screenshots the product's site. Everything goes to Blob under `stories/<id>/`, ending with `story.json`. About 40 s.
+2. The chat card plays the story at once in the **Remotion Player** (`components/reel/Reel.tsx`: Ken Burns scenes, crossfades, a hook title, three-word captions timed to the voice with the current word highlighted, an end card with the site in a browser window).
+3. `lib/client/render-reel.ts` queues a **Remotion web render** in the same tab (WebCodecs, H.264 + AAC, about 15 s) and uploads the MP4 to `stories/<id>/reel.mp4` through a Blob client-upload token that only allows that path for a story that exists.
+4. `GET /api/jobs/:id` reports `rendering` until the MP4 exists, then its URL. `critique_video` and `publish` wait for it (up to 90 s) and use it like any other MP4.
+
+No server renderer, no queue, no extra service. If the tab closes before the MP4 exists, the next visit renders it again. A Fly.io (or similar) worker running `@remotion/renderer` can take step 3 over later without changing the story format.
+
 ## 3. One request, end to end
 1. The agent turn sends the chat's `UIMessage[]` plus `project` (brand profile, linked platforms, cached research summary) to `POST /api/agent`.
 2. The route checks the visitor's signed usage cookie (daily cap), builds `instructions` and runs the agent.
 3. Text, tool parts and `data-node` parts stream back. The client reducer updates the chat and canvas, then saves the messages to localStorage.
-4. `make_video` starts a deAPI render, returns `{ jobId }` and writes a `data-node` with `status: "running"`. The browser checks `GET /api/jobs/:id` every few seconds. When the render is done, the browser downloads the result into IndexedDB.
+4. `make_video` makes the story and returns its id; the browser plays it and renders the MP4 (§2.8).
 5. The agent proposes `publish`. Approval is required, so the stream ends with an `approval-requested` part. The user approves; `useChat` re-sends the messages (`sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses`) and the server verifies the signed approval before posting.
 6. Posting reads the platform token from the encrypted cookie, uploads, and writes `data-node` parts for each platform.
 
@@ -207,7 +217,7 @@ The storage layer sits behind one small interface (`loadChat`, `saveMessages`, `
 ## 5. Repo layout (target)
 ```
 app/api/agent/route.ts          POST → createUIMessageStream + ToolLoopAgent
-app/api/jobs/[id]/route.ts      GET  → provider job status (deAPI, TikTok publish, IG container)
+app/api/jobs/[id]/route.ts      GET  → a story's status and MP4 link (or an uploaded file's)
 app/api/connect/[platform]/     OAuth start + callback → encrypted cookie
 app/api/media/route.ts          POST → upload a video to Meta /v1/files for critique
 lib/agent/agent.ts              ToolLoopAgent config, instructions, toolApproval

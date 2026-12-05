@@ -20,7 +20,7 @@ Read this alongside [ARCHITECTURE.md](ARCHITECTURE.md) (§2.5 explains where the
    https://<app>.vercel.app/api/connect/tiktok/callback
    ```
 4. Every OAuth start sends a random `state`, stored in a short-lived httpOnly cookie, and the callback checks it (this stops CSRF). Tokens go into the encrypted cookie (`SESSION_SECRET`), never into localStorage.
-5. **Where the video comes from when posting.** All three platforms fetch or receive the MP4 from Relay's server. deAPI's `result_url` is a public, pre-signed, **expiring** URL, so the server re-reads the deAPI job right before posting to get a fresh one.
+5. **Where the video comes from when posting.** The MP4 the browser rendered lives on Vercel Blob at a public, stable URL (`stories/<id>/reel.mp4`). Facebook and Instagram fetch that URL; for TikTok the server downloads it and uploads the bytes.
 
 ---
 
@@ -79,7 +79,7 @@ The old names (`business_basic`, etc.) stopped working in January 2025.
 1. **Create a container.** The response is a container id.
    ```
    POST https://graph.instagram.com/v27.0/<IG_ID>/media
-   media_type=REELS&video_url=<fresh deAPI result_url>&caption=…
+   media_type=REELS&video_url=<the reel's Blob URL>&caption=…
    ```
    Instagram downloads the video from that URL, so it has to be public at that moment.
 2. **Poll the container.** `GET /<CONTAINER_ID>?fields=status_code` until it returns `FINISHED`. The other values are `IN_PROGRESS`, `ERROR`, `EXPIRED` and `PUBLISHED`. Meta suggests polling once a minute for up to 5 minutes, so this goes through `/api/jobs/:id` from the browser, like a render.
@@ -89,7 +89,7 @@ The old names (`business_basic`, etc.) stopped working in January 2025.
    ```
 4. **Limit:** 100 API posts per 24 hours. Check with `GET /<IG_ID>/content_publishing_limit`.
 
-**Video:** use 9:16 MP4 (H.264 + AAC). Our deAPI renders are 768×1344. Instagram's exact Reel limits weren't on the pages we read **(check the media reference)**.
+**Video:** use 9:16 MP4 (H.264 + AAC). Relay's videos are 720×1280, 30 fps, H.264 + AAC. Instagram's exact Reel limits weren't on the pages we read **(check the media reference)**.
 
 ---
 
@@ -139,7 +139,7 @@ The dialog and token URLs follow Meta's standard Login flow, not the Reels page 
    ```
    POST https://rupload.facebook.com/video-upload/v27.0/<video_id>
    Authorization: OAuth <page token>
-   file_url: <fresh deAPI result_url>
+   file_url: <the reel's Blob URL>
    ```
    If Facebook rejects the URL, the server downloads it and posts the bytes instead, with the `offset: 0` and `file_size` headers.
 3. **Wait for processing.** Poll `GET /<video_id>?fields=status` until the video is ready.
@@ -151,7 +151,7 @@ The dialog and token URLs follow Meta's standard Login flow, not the Reels page 
    The docs' table says `complete` but their examples use `finish`. Try `finish` first.
    - `video_state=SCHEDULED` with `scheduled_publish_time` is the one place Relay can schedule a post without a store.
 
-**Reel specs:** MP4, 9:16, 540×960 minimum (1080×1920 recommended), 24–60 fps, **3–90 seconds**, H.264 + AAC. Keep deAPI clips at 3 s or longer. Limit: 30 API Reels per Page per day.
+**Reel specs:** MP4, 9:16, 540×960 minimum (1080×1920 recommended), 24–60 fps, **3–90 seconds**, H.264 + AAC. Limit: 30 API Reels per Page per day.
 
 ---
 
@@ -195,14 +195,14 @@ The dialog and token URLs follow Meta's standard Login flow, not the Reels page 
 
 ### 3.5 Posting
 1. **Ask what this creator is allowed to post:** `POST https://open.tiktokapis.com/v2/post/publish/creator_info/query/`. It returns `privacy_level_options` and `max_video_post_duration_sec`. Unaudited apps only get `SELF_ONLY`.
-2. **Start the post with `FILE_UPLOAD`, not `PULL_FROM_URL`.** Pulling needs a domain you've verified with TikTok, and you can't verify `vercel.app` or deAPI's storage domain.
+2. **Start the post with `FILE_UPLOAD`, not `PULL_FROM_URL`.** Pulling needs a domain you've verified with TikTok, and you can't verify `vercel.app` or Vercel Blob's domain.
    ```
    POST /v2/post/publish/video/init/
    { "post_info": { "title": "…", "privacy_level": "SELF_ONLY" },
      "source_info": { "source": "FILE_UPLOAD", "video_size": N, "chunk_size": N, "total_chunk_count": 1 } }
    ```
    The response has `publish_id` and `upload_url`.
-3. **Upload the file.** The server fetches the deAPI result and `PUT`s the bytes to `upload_url` with `Content-Range: bytes 0-(N-1)/N` and `Content-Type: video/mp4`.
+3. **Upload the file.** The server fetches the reel from Blob and `PUT`s the bytes to `upload_url` with `Content-Range: bytes 0-(N-1)/N` and `Content-Type: video/mp4`.
    - This is server to server, so Vercel's request-size limit doesn't apply.
    - A clip of up to 64 MB goes in one chunk.
 4. **Poll** `POST /v2/post/publish/status/fetch/` with `{ publish_id }` via `/api/jobs/:id` until it's published.
@@ -214,7 +214,7 @@ The dialog and token URLs follow Meta's standard Login flow, not the Reels page 
 ## 4. Testing order (about 1 hour of dashboard work, then code)
 
 1. Deploy to Vercel and set `APP_URL`, `SESSION_SECRET` and `APPROVAL_SECRET` there.
-2. **Instagram first.** It's the fastest to get working: professional account → app → tester invite → keys. Post one Reel using a hard-coded public MP4 URL before wiring up deAPI.
+2. **Instagram first.** It's the fastest to get working: professional account → app → tester invite → keys. Post one Reel using a hard-coded public MP4 URL before wiring up the video tool.
 3. **TikTok second, but create the app and start any review on day 1**, then build while you wait.
 4. **Facebook last.** It's the first thing to cut if time runs short (see [NEXT_STEPS.md](NEXT_STEPS.md)).
 5. For each platform, run it end to end once: connect from the top-right stack → ask Relay for a video → approve → check the post on the phone.

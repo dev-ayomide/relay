@@ -34,18 +34,21 @@ You write in plain language ("research my niche, then plan the week and write Mo
 
 ```mermaid
 flowchart LR
-  Idea["Idea"] --> Shot["Muse Ember<br/>shot + caption"]
-  Shot --> Frame["Muse Image<br/>first frame, 9:16"]
-  Frame --> Render["deAPI · LTX‑2.5<br/>animate 3-10 s"]
-  Render --> Job[("job id<br/>(no file stored)")]
-  Job --> Play["fresh link on demand<br/>GET /api/jobs/:id"]
-  Job --> Review["critique_video"]
+  Idea["Idea"] --> Board["Muse Ember<br/>storyboard · voiceover · caption"]
+  Board --> Scenes["Muse Image<br/>3-4 scenes, 9:16"]
+  Board --> Voice["ElevenLabs<br/>voice + word timings"]
+  Board --> Site["Jina<br/>screenshot of your site"]
+  Scenes & Voice & Site --> Story[("story.json<br/>Vercel Blob")]
+  Story --> Player["Remotion Player<br/>plays at once"]
+  Story --> MP4["Remotion web renderer<br/>MP4 in your browser → Blob"]
+  MP4 --> Review["critique_video"]
   Review --> SAM["SAM 3.1<br/>where is the product?"]
   Review --> Spark["Muse Spark watches<br/>hook · pacing · CTA"]
   SAM -- "measurements as facts" --> Spark
 ```
 
-- **`make_video`** writes one continuous shot, draws its first frame with Muse Image, and animates it with LTX‑2.5 on deAPI (768×1344, about 90 seconds end to end). The tool waits with live progress on the canvas. Only the render's id is kept; its pre-signed URL is fetched fresh whenever the video plays, gets reviewed or gets posted.
+- **`make_video`** makes a 12-20 s vertical video in about 40 seconds. Ember writes a storyboard (hook, 3-4 scenes, a voiceover that ends on the product, CTA); Muse Image draws each scene; ElevenLabs reads the voiceover with word timings; Jina screenshots the product's site for the end card. The result is a *story*: data, not pixels. [Remotion](https://remotion.dev) turns it into a video with slow camera moves, crossfades, word-by-word captions, a hook title and an end card showing the real site in a browser window ([`components/reel/Reel.tsx`](components/reel/Reel.tsx)).
+- **No render server.** The Remotion Player shows the video the moment the story exists, and the Remotion web renderer encodes the MP4 (720×1280, H.264 + AAC) in the user's browser in about 15 seconds, then uploads it to Vercel Blob. Review and posting use that MP4; if it isn't there yet they wait for it.
 - **`critique_video`** reviews a Relay video or one you attach (uploaded to Meta's Files API). **SAM 3.1** tracks the product frame by frame: when it first appears, how often it's on screen, how much of the frame it fills. **Muse Spark** then watches the video (picture and sound) and scores hook, pacing, product visibility, captions and audio, and call to action, with timestamped fixes. SAM's numbers go into Spark's prompt as facts, so the review can't claim the product shows up early when it doesn't.
 
 ### 5. Posts only after you approve
@@ -74,6 +77,7 @@ sequenceDiagram
 - **Linking accounts:** Facebook Login for Business in a popup; Relay keeps the Page's own token (it doesn't expire) in an AES-256-GCM encrypted httpOnly cookie. The browser only ever sees names.
 - **Approval is enforced, not polite.** AI SDK `toolApproval` refuses disallowed or unlinked platforms before you're asked; everything else waits for your answer, and the approval is signed with `experimental_toolApprovalSecret` so a browser can't forge a "yes".
 - **Facebook posts default to a private draft** (`video_state=DRAFT`, only Page admins see it). Instagram API posts are always public.
+- **TikTok** uses Login Kit and the Content Posting API (Direct Post). Until TikTok audits the app, posts are private ("only me") and the account has to be private; Relay says so on the card, keeps comments, Duet and Stitch off, and links TikTok's Music Usage Confirmation as its guidelines require. Tokens last a day and are refreshed automatically.
 
 ---
 
@@ -101,8 +105,9 @@ flowchart LR
   subgraph Providers["Providers · keys in env"]
     Meta["Meta Model API<br/>Spark · Ember · Image · SAM 3.1"]
     Research["Jina Reader · Apify"]
-    Render["deAPI · LTX‑2.5"]
-    Graph["Meta Graph API<br/>Pages · Instagram"]
+    Voice["ElevenLabs<br/>voiceover"]
+    Blob[("Vercel Blob<br/>stories · MP4s · uploads")]
+    Graph["Meta Graph API · TikTok API"]
   end
 
   Turn -- "messages + project" --> Agent
@@ -111,9 +116,10 @@ flowchart LR
   UI --> Media
   UI -- "popup" --> Connect
   Connect -- "encrypted httpOnly cookie" --> UI
-  Agent --> Meta & Research & Render & Graph
+  Agent --> Meta & Research & Voice & Blob & Graph
   Site --> Research & Meta
-  Media --> Meta & Render
+  Media --> Meta & Blob
+  UI -- "renders MP4 (Remotion)" --> Blob
   Connect --> Graph
 ```
 
@@ -140,7 +146,7 @@ sequenceDiagram
 | Data | Lives in | Why |
 |---|---|---|
 | Projects, chats, messages, canvas, calendar, hooks, research | `localStorage` (export/import as JSON) | No accounts, no database; survives reloads |
-| Videos | deAPI (render id) / Meta Files (upload id) | Nothing stored; links are fetched fresh |
+| Videos | Vercel Blob: `stories/<id>/` (story.json, scenes, voice, site, reel.mp4) | The browser renders the MP4; the server only stores files |
 | API keys | Server env only | Never sent to the browser |
 | Social tokens | AES-256-GCM encrypted httpOnly cookie | No store needed; page scripts can't read it |
 | Post approvals | In the chat history, HMAC-signed by the server | The browser can't forge a "yes" |
@@ -150,10 +156,10 @@ sequenceDiagram
 
 ## Limitations, honestly
 
-- **Facebook is the live posting channel.** Instagram posting is built and works through the same approval flow, but it's switched off (`PUBLISH_ALLOW`) until a dedicated test account is linked. TikTok needs its developer app and review ([guide](docs/SOCIAL_SETUP.md)); its connect button says so.
+- **Facebook is the live posting channel.** Instagram posting is built and works through the same approval flow, but it's switched off (`PUBLISH_ALLOW`) until a dedicated test account is linked. TikTok posting works for private posts only until TikTok audits the app ([guide](docs/SOCIAL_SETUP.md)).
 - **`get_insights` is a labelled demo**: real Page insights need the `read_insights` permission.
-- **Video is one continuous shot** (3-10 s, with the model's ambient sound). No voiceover, captions burned in, or multi-shot edits yet.
-- **Rendering limits:** deAPI's plan allows 1 render a minute and 15 a day; the app says so instead of failing silently.
+- **Videos are still images in motion**, not generated footage: camera moves, crossfades, captions and a voiceover over Muse Image scenes. It's fast and free to render; a text-to-video model can replace the scenes later without changing the rest.
+- **The MP4 is made in the browser** that asked for the video (Chrome, Edge or Safari with WebCodecs). Close the tab before it finishes and the next visit renders it again.
 - **Data is per browser.** Use Export/Import workspace (sidebar) to move it. Linked accounts must be connected again.
 - **Uploads for review** go straight from the browser to Vercel Blob (up to 100 MB, deleted after a day) when `BLOB_READ_WRITE_TOKEN` is set; without it they pass through the server and Vercel caps them at 4.5 MB.
 
@@ -163,16 +169,18 @@ sequenceDiagram
 
 ```
 app/
-  page.tsx                      the workspace
+  page.tsx                      the workspace (first visit goes to onboarding)
   onboarding/page.tsx           site → accounts → goals, hands the project to the workspace
+  icon.svg · favicon.ico        the Relay mark
   api/
     agent/route.ts              POST: one agent run, streamed (UI message stream)
     site/route.ts               POST: read a site into a brand profile
-    media/route.ts              POST: upload a video for review (→ Meta Files API)
-    jobs/[id]/route.ts          GET: a render's status and a fresh link
+    media/route.ts              GET: upload limits · POST: small-upload fallback (→ Meta Files API)
+    media/upload/route.ts       Blob client-upload tokens: review uploads and finished MP4s
+    jobs/[id]/route.ts          GET: a video's status, story and MP4 link
     connect/route.ts            GET: which platforms can be linked, which are linked (names only)
     connect/[platform]/         GET: start the login popup · DELETE: disconnect
-    connect/[platform]/callback Facebook Login callback: state check, token exchange, cookie
+    connect/[platform]/callback Facebook / TikTok login callback: state check, token exchange, cookie
 
 lib/
   agent/                        server: the agent itself
@@ -182,11 +190,12 @@ lib/
     schemas.ts                  Zod schemas shared by server and browser
     canvas.ts                   data-node writer: how tools draw on the canvas
     tools/                      research · create (plan, copy) · media (video, review) · publish · browser
-  media/                        deAPI renders; Muse Image, Files API, Spark video review, SAM 3.1
+  video/                        stories: data model + timeline (shared), the story maker (server)
+  media/                        Muse Image, ElevenLabs voice, Files API, Spark video review, SAM 3.1, Blob uploads
   research/                     Jina Reader, Apify TikTok scraper, SSRF-safe URL guard
-  social/                       Meta Graph client (login, Pages, Instagram, Reels) and connect flow
+  social/                       Meta Graph client (Pages, Instagram, Reels), TikTok client, connect flow
   security/                     encrypted accounts cookie, signed usage cap
-  client/                       browser: stream transport, stream → view projection, render links
+  client/                       browser: stream transport, stream → view projection, MP4 render queue
   runtime/                      browser: agent turn loop, chat runner, filing results, workspace file
   demo/                         scripted actions (offline mode, insights demo)
   store.tsx                     workspace state, persistence, public actions
@@ -199,7 +208,7 @@ components/
   studio/                       Calendar · Hooks · Research side panel
   content/                      cards: video, review, publish approval, niche board, plan, lightbox
   accounts/ · onboarding/       linking accounts, site read
-  lab/                          Design Lab: swap component variants live (⌘.)
+  reel/                         the Remotion composition: scenes, captions, end card
   icons/ · ui/                  platform and action icons, shared small components
 
 docs/                           architecture, next steps, setup checklist, social setup guide
@@ -218,7 +227,7 @@ npm install
 cp .env.example .env.local
 ```
 
-Fill in at least `META_MUSE_API_KEY` (the agent) and `SESSION_SECRET` / `APPROVAL_SECRET` (`openssl rand -base64 32` each). Research needs `JINA_API_KEY` and `APIFY_TOKEN`; video needs `DEAPI`; posting needs the Meta app keys and `PUBLISH_ALLOW`. Every key is optional: a feature without its key says so, and with no model key at all the app runs a scripted offline demo.
+Fill in at least `META_MUSE_API_KEY` (the agent) and `SESSION_SECRET` / `APPROVAL_SECRET` (`openssl rand -base64 32` each). Research needs `JINA_API_KEY` and `APIFY_TOKEN`; video needs `BLOB_READ_WRITE_TOKEN` (and `ELEVENLABS_API_KEY` for the voiceover); posting needs the Meta and/or TikTok app keys and `PUBLISH_ALLOW`. Every key is optional: a feature without its key says so, and with no model key at all the app runs a scripted offline demo.
 
 ```bash
 npm run dev
@@ -247,4 +256,4 @@ Guides: [accounts and keys](docs/SETUP_CHECKLIST.md) · [connecting Instagram, F
 
 ## Tech
 
-Next.js 16 (App Router) · React 19 · Vercel AI SDK 7 · Meta Model API (Muse Spark, Ember, Image, SAM 3.1) · deAPI (LTX‑2.5) · Zod · Tailwind CSS 4 · React Flow · Motion · Vitest · Playwright (walkthrough recording).
+Next.js 16 (App Router) · React 19 · Vercel AI SDK 7 · Meta Model API (Muse Spark, Ember, Image, SAM 3.1) · Remotion (Player + web renderer) · ElevenLabs · Vercel Blob · Zod · Tailwind CSS 4 · React Flow · Motion · Vitest · Playwright (walkthrough recording).
