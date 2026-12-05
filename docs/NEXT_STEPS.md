@@ -8,33 +8,40 @@ Phases are ordered so each one leaves something that works end to end. Judges we
 
 ---
 
-## Phase 0: Ground work (½ day)
-- [ ] Commit the current mock and push to GitHub. Deploy to Vercel Hobby so the live URL exists from day one.
-- [ ] Move the keys from `.env` to `.env.local` (both are git-ignored; `.env.local` is the Next.js convention for secrets). `META_MUSE_API_KEY` and `DEAPI` are set; keep `MUSE_CONTRIBUTOR=true` while building.
-- [ ] Create the Instagram and TikTok developer apps now ([SOCIAL_SETUP.md](SOCIAL_SETUP.md)). TikTok review is the slowest step in the whole plan.
-- [ ] Unlock deAPI's $5 bonus (card check in the dashboard), then run `GET /api/v2/models?filter[inference_types]=img2video` once and note the real limits for `Ltx2_5_22B_Dist_INT8`.
-- [ ] Install: `ai`, `@ai-sdk/react`, `@ai-sdk/openai` (pointed at `https://api.meta.ai/v1`), `@ai-sdk/anthropic`, `@ai-sdk/google`, `zod`, `@meta-sam/parser`. Read the installed version's docs under `node_modules/ai` before writing code: the API names in our docs come from ai-sdk.dev and need checking against what's installed.
+## Phases 0-2: done (5 Dec 2026)
 
-## Phase 1: Real agent, real stream (1 day) ← the most important step
-- [ ] `lib/agent/models.ts`: `createOpenAI({ name: "meta", baseURL, apiKey })`, `createProviderRegistry`, per-task `routes` (Spark contributor → Ember → Claude/Gemini), keep only providers with a key, and a `withFailover` wrapper (`wrapLanguageModel`) that moves to the next model on 429, 5xx or a refusal.
-- [ ] `lib/agent/ui-types.ts`: `RelayUIMessage` with a `node` data part shaped like today's `CanvasNode`.
-- [ ] `app/api/agent/route.ts`: build `instructions` from the project in the request body. Run a `ToolLoopAgent` inside `createUIMessageStream`, merge its stream in, and return `createUIMessageStreamResponse`.
-- [ ] Start with three tools that only need a model: `write_copy`, `plan_week` and `answer`. Each one writes `data-node` parts (start → done) and uses `Output.object` for its result.
-- [ ] Client: one `useChat<RelayUIMessage>` per chat. Turn `message.parts` into the existing message components and canvas nodes, and save the messages to localStorage per chat.
-- [ ] Delete `routeIntent()`: the model now picks the tools.
-- **Done when:** "plan my week, then write captions" streams real output from `muse-spark-1.3-contributor` (captions from `muse-ember-1.0`) into the existing plan board and hooks list, and survives a reload. Pulling the Meta key falls back to Claude or Gemini if set, else the scripted demo.
+Built, tested against the live APIs, recorded in [`demo/relay-walkthrough.mp4`](../demo/relay-walkthrough.mp4).
 
-## Phase 2: Research + site read (1 day)
-- [ ] `read_site` (Jina Reader → `Output.object` brand profile). Wire it into the New-project modal and `/onboarding`. Block private IPs and localhost (SSRF guard).
-- [ ] `scout_niche` (Apify for the top posts, Ember to group hooks into patterns, Spark watching the top 3 videos, SAM 3.1 measuring when the product or a face appears). Cache results in IndexedDB per project per day, and send back only a summary as context.
-- [ ] Real thumbnails and video URLs in the niche board and lightbox (`<video>` instead of `FakeFrame`).
+- **Agent:** `ToolLoopAgent` on Muse Spark 1.3 Contributor, failing over to Muse Ember on 429/5xx/network errors (`lib/agent/models.ts`). Reasoning effort is set per model (Muse defaults to "high", which is slow).
+- **Route:** `POST /api/agent` validates the body and history, applies the usage cookie, streams a UI message stream. `POST /api/site` reads a site into a brand profile.
+- **Real tools:** `read_site` (Jina → Ember, SSRF-guarded), `scout_niche` (Apify TikTok hashtags → ranked by views/followers → Ember groups patterns), `plan_week`, `write_copy`. Each draws its canvas node through `data-node` parts.
+- **Browser tools (still demo):** `make_video`, `publish_video` (approval + account linking), `critique_video`, `get_insights`, `request_connection`. The model calls them, the browser runs the scripted card, the result goes back, and the agent continues.
+- **Client:** `lib/runtime/agent-turn.ts` streams a run with `DefaultChatTransport` + `readUIMessageStream`, draws every chunk through a pure projection (`lib/client/view.ts`), carries out browser tools and continues (up to 4 rounds). History is saved per chat in localStorage.
+- **Onboarding and New project** read the real site; onboarding hands the new project to the workspace.
+- **Errors:** visitor-safe messages everywhere (`lib/errors.ts`), red nodes and tool rows for failed tools, an error card with Retry for failed requests, Stop aborts the request, an offline scripted mode when the server has no model key, and stored data that no longer validates is dropped instead of failing the request.
+- **Tests:** `npm test` (Vitest): URL guard, stream projection, error mapping, offline router.
 
-## Phase 3: Approval + posting (1–2 days, start the platform setup on day 1)
-- [ ] `/api/connect/[platform]`: OAuth for Instagram (Instagram Login) and TikTok, following [SOCIAL_SETUP.md](SOCIAL_SETUP.md). Tokens go in an encrypted httpOnly cookie, and the account handle goes to localStorage for the top-right stack.
-- [ ] `request_connection` tool (no server `execute`): the existing connect card answers it.
-- [ ] `publish` with `toolApproval: { publish: "user-approval" }` and `experimental_toolApprovalSecret`. The approval card renders `approval-requested` parts and calls `addToolApprovalResponse`, and `sendAutomaticallyWhen` resumes the run.
-- [ ] Before posting, re-read the deAPI job for a fresh `result_url`. Instagram gets it as `video_url`; TikTok gets the bytes via `FILE_UPLOAD` (server fetches and PUTs). TikTok's publish id and Instagram's container are both polled through `/api/jobs/:id`.
-- [ ] Usage cookie: an HMAC-signed daily counter of runs and renders, checked in `/api/agent`.
+- **Studio panel** (`components/studio/Studio.tsx`): Calendar, Hooks and Research tabs beside the canvas. Tool results are filed on the project (`fileOutput` in `lib/store.tsx`): a new plan replaces the calendar, copy joins the library, research replaces the last research. The user edits there; chat cards are read-only snapshots with a button into Studio. The edited calendar goes back to the agent with every request.
+
+Not done from the original Phase 1-2 list:
+- Spark watching the top videos and SAM 3.1 measuring them: moved to Phase 4 with `critique_video`, which needs the same video upload path.
+- The IndexedDB research cache: research results live in the chat history (localStorage) instead, which is enough for now.
+
+## Phase 3: done (5 Dec 2026)
+
+Tested against the live Meta API; walkthrough in [`demo/relay-phase3.mp4`](../demo/relay-phase3.mp4).
+
+- **Connecting** (`app/api/connect/*`, `lib/social/*`): Facebook Login for Business in a popup (your `META_FB_CONFIG_ID` / `META_IG_CONFIG_ID`), CSRF state cookie, code → long-lived token → the Page's own token (doesn't expire) or the linked Instagram account. Tokens live in an AES-256-GCM encrypted httpOnly cookie (`lib/security/session.ts`); the browser only ever sees names. Disconnect deletes the token. In development, `META_USE_TEST_ACCOUNTS` links the tokens from `.env.local` instead of the dialog.
+- **Posting** (`lib/agent/tools/publish.ts`): a real `publish` tool. AI SDK `toolApproval` decides first: platforms not in `PUBLISH_ALLOW`, or not linked, are refused before anyone is asked; everything else waits for the person, and the approval is HMAC-signed (`experimental_toolApprovalSecret`). Facebook defaults to a private draft (`video_state=DRAFT`); Instagram is always public.
+- **Approval card** in the chat: account, caption, private/public, the video; nothing is sent before "Save draft" / "Post".
+- **Verified:** a 6-second private draft Reel on the Page "Phantom GAMER" (`published: false`, `publish_status: draft`); Instagram refused by policy; forged and cancelled logins refused; disconnect.
+
+Not done / not verified:
+- **TikTok:** no app keys yet. Its connect button says "not set up". Login Kit + Content Posting API are next once the app exists (see [SOCIAL_SETUP.md](SOCIAL_SETUP.md) §3).
+- **Instagram posting** is built but deliberately never run (your instruction). It also needs a public video URL, so it only works on the deployed site.
+- **The real Facebook Login dialog** wasn't clicked through (it needs your login); the redirect, state check and error paths were tested. Add `APP_URL/api/connect/facebook/callback` to the Meta app's valid OAuth redirect URIs.
+- **What's posted is a sample reel** (`public/media/sample-reel.mp4`) until Phase 4 renders real videos.
+- **Scheduling** isn't built (Facebook's `video_state=SCHEDULED` is the storeless way to add it).
 
 ## Phase 4: Video (1–2 days)
 - [ ] `make_image`: Muse Image (`/v1/images/generations`, size `768x1344`). Thumbnails and the first frame of each shot; `/v1/images/edits` keeps the product consistent across shots.

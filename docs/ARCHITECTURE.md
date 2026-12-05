@@ -18,7 +18,7 @@ Visual version: [`docs/architecture.html`](architecture.html).
 flowchart LR
   subgraph Browser["Browser (source of truth)"]
     UI["Workspace UI<br/>chat · canvas · player"]
-    Chat["useChat (one per chat)"]
+    Chat["agent turn (one per chat)"]
     LS[("localStorage<br/>projects · chats · messages")]
     IDB[("IndexedDB<br/>videos · frames · research cache")]
     UI <--> Chat
@@ -89,7 +89,7 @@ flowchart TB
 | Approval before posting | `toolApproval: { publish: "user-approval", schedule: "user-approval" }` + `experimental_toolApprovalSecret` | the existing approval card renders `approval-requested` parts and calls `addToolApprovalResponse` |
 | Structured results | `output: Output.object({ schema })` on the plan, hooks and critique tools' inner calls | the Zod schemas for plan, hooks, critique and brand profile |
 | Canvas updates | `createUIMessageStream({ execute: ({ writer }) => … })`, `writer.write({ type: "data-node", id, data })` with a stable `id` so updates replace the earlier part; `writer.merge(...)` for the agent's stream | the `data-node` shape = today's `CanvasNode` |
-| Client | `useChat<RelayUIMessage>()`; `onData` for transient progress | a reducer turns `message.parts` into the canvas (tool parts and `data-node` parts) |
+| Client | `DefaultChatTransport` + `readUIMessageStream` (see §2.6) | `lib/client/view.ts` turns `message.parts` into chat cards and canvas nodes |
 
 ### 2.2 Tools
 | Group | Tools | Notes |
@@ -170,8 +170,13 @@ Voiceover: ElevenLabs, then the backup key, then deAPI TTS (`Kokoro`). Free deAP
 
 ---
 
+### 2.6 What was built differently from this plan (Phases 0-2)
+- **No `useChat` in the browser.** Chats can keep running while you switch to another chat, and the existing store already owns what the screen shows. So `lib/runtime/agent-turn.ts` drives each run itself: the AI SDK's `DefaultChatTransport` sends it and `readUIMessageStream` reads it. A pure function (`lib/client/view.ts`) turns each chunk into chat cards and canvas nodes. The protocol is still the AI SDK's own UI message stream.
+- **Browser tools instead of approval parts, for now.** Video, posting, critique and insights are tools with no `execute`. The run stops there, the browser runs the scripted card (including the approval card), adds the tool result and sends the history back. `toolApproval` becomes relevant when `publish` becomes a real server tool (Phase 3).
+- **Only Meta is configured.** The registry and failover chain are the same, but the chains hold Muse models only, because no other provider has a key. Adding Claude or Gemini is one entry in `PROVIDERS` and the chains.
+
 ## 3. One request, end to end
-1. `useChat` sends the chat's `UIMessage[]` plus `project` (brand profile, linked platforms, cached research summary) to `POST /api/agent`.
+1. The agent turn sends the chat's `UIMessage[]` plus `project` (brand profile, linked platforms, cached research summary) to `POST /api/agent`.
 2. The route checks the visitor's signed usage cookie (daily cap), builds `instructions` and runs the agent.
 3. Text, tool parts and `data-node` parts stream back. The client reducer updates the chat and canvas, then saves the messages to localStorage.
 4. `make_video` starts a deAPI render, returns `{ jobId }` and writes a `data-node` with `status: "running"`. The browser checks `GET /api/jobs/:id` every few seconds. When the render is done, the browser downloads the result into IndexedDB.
