@@ -1,0 +1,54 @@
+import "server-only";
+
+/**
+ * Server environment, read in one place. Every key is optional: a feature whose key is missing
+ * reports itself as unavailable instead of crashing the app.
+ */
+const read = (k: string) => {
+  const v = process.env[k]?.trim();
+  return v ? v : undefined;
+};
+
+const isProd = process.env.NODE_ENV === "production";
+
+export const env = {
+  isProd,
+  appUrl: (read("APP_URL") ?? "http://localhost:3000").replace(/\/$/, ""),
+  metaKey: read("META_MUSE_API_KEY"),
+  /** Contributor models are much cheaper, but Meta may train on their inputs. */
+  museContributor: read("MUSE_CONTRIBUTOR") !== "false",
+  jinaKey: read("JINA_API_KEY"),
+  apifyToken: read("APIFY_TOKEN"),
+  /** Signs the per-visitor usage cookie. */
+  usageSecret: read("APPROVAL_SECRET") ?? read("SESSION_SECRET"),
+  /** Signs tool approvals, so a browser can't send back a forged "approved". */
+  approvalSecret: read("APPROVAL_SECRET"),
+  /** Encrypts the cookie that holds the visitor's social tokens. */
+  sessionSecret: read("SESSION_SECRET"),
+
+  meta: {
+    appId: read("META_APP_ID"),
+    appSecret: read("META_APP_SECRET"),
+    /** Facebook Login for Business configurations (they carry the permissions asked for). */
+    fbConfigId: read("META_FB_CONFIG_ID"),
+    igConfigId: read("META_IG_CONFIG_ID"),
+  },
+
+  /**
+   * Platforms allowed to really publish. Empty by default: nothing posts until you opt in,
+   * e.g. PUBLISH_ALLOW=facebook. A platform not listed is refused before the user is even asked.
+   */
+  publishAllow: new Set((read("PUBLISH_ALLOW") ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean)),
+
+  /**
+   * Development only: connect with tokens from .env instead of the Facebook login dialog, so the
+   * flows can be exercised without signing in. Never used in production.
+   */
+  testAccounts:
+    !isProd && read("META_USE_TEST_ACCOUNTS") !== "false"
+      ? {
+          facebook: read("FB_PAGE_TOKEN") ? { pageId: read("FB_PAGE_ID"), token: read("FB_PAGE_TOKEN")! } : undefined,
+          instagram: read("IG_TEST_TOKEN") && read("IG_TEST_USER_ID") ? { userId: read("IG_TEST_USER_ID")!, token: read("IG_TEST_TOKEN")! } : undefined,
+        }
+      : {},
+};

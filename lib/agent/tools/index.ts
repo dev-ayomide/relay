@@ -1,0 +1,19 @@
+import "server-only";
+import { BROWSER_TOOLS } from "./browser";
+import type { ToolContext } from "./context";
+import { planWeek, writeCopy } from "./create";
+import { readSite, scoutNiche } from "./research";
+import { publish } from "./publish";
+
+/** Every tool the agent can call. Server tools are built per request (they need the stream). */
+export function createTools(ctx: ToolContext) {
+  return {
+    read_site: readSite(ctx),
+    scout_niche: scoutNiche(ctx),
+    plan_week: planWeek(ctx),
+    write_copy: writeCopy(ctx),
+    publish: publish(ctx),
+    ...BROWSER_TOOLS,
+  };
+}
+export type RelayTools = ReturnType<typeof createTools>;
