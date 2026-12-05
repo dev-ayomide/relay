@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowUp, Paperclip, Square, Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useStore, suggestionsFor, STARTERS } from "@/lib/store";
-import { AgentError, uploadMedia } from "@/lib/client/agent-transport";
+import { AgentError, uploadLimits, uploadMedia } from "@/lib/client/agent-transport";
 import { ACTION_META } from "@/components/icons/actions";
 import { Message } from "./Message";
 import { RelayMark } from "@/components/icons/brands";
@@ -174,8 +174,6 @@ export function Composer({ className, floating, big }: { className?: string; flo
   );
 }
 
-/** Hosting caps request bodies (Vercel: ~4.5 MB), so check before uploading. */
-const MAX_UPLOAD_BYTES = Number(process.env.NEXT_PUBLIC_MAX_UPLOAD_MB ?? 4.5) * 1024 * 1024;
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
 
 /** How long a local video is, read from its metadata (no upload needed). */
@@ -204,11 +202,12 @@ function useAttach() {
     e.target.value = ""; // picking the same file again should still trigger
     if (!file) return;
     if (!/^video\/(mp4|quicktime)$/.test(file.type)) return notify("Attach an MP4 or MOV video.");
-    if (file.size > MAX_UPLOAD_BYTES) return notify(`That video is ${mb(file.size)}; the limit here is ${mb(MAX_UPLOAD_BYTES)}. Try a shorter or lighter export.`);
     setUploading(true);
     try {
-      const [duration, uploaded] = await Promise.all([videoLength(file), uploadMedia(file)]);
-      send(typed || "Can you review this video before I post it?", { name: uploaded.name, size: mb(file.size), duration, fileId: uploaded.fileId });
+      const limits = await uploadLimits();
+      if (file.size > limits.maxBytes) return notify(`That video is ${mb(file.size)}; the limit here is ${mb(limits.maxBytes)}. Try a shorter or lighter export.`);
+      const [duration, uploaded] = await Promise.all([videoLength(file), uploadMedia(file, limits.direct)]);
+      send(typed || "Can you review this video before I post it?", { name: uploaded.name, size: mb(file.size), duration, fileId: uploaded.fileId, videoUrl: uploaded.videoUrl });
     } catch (err) {
       notify(err instanceof AgentError ? err.message : "Couldn't upload the video.");
     } finally {

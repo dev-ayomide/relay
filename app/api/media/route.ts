@@ -1,16 +1,24 @@
 import { errorResponse, RelayError } from "@/lib/errors";
+import { env } from "@/lib/env";
 import { uploadVideo } from "@/lib/media/meta-media";
+import { DIRECT_MAX_BYTES, PROXY_MAX_BYTES, VIDEO_TYPES } from "@/lib/media/uploads";
 import { takeRun } from "@/lib/security/usage";
 
 export const maxDuration = 120;
 
+/** GET /api/media: how the browser should upload ("direct" to Vercel Blob, or through POST below). */
+export function GET() {
+  const direct = !!env.blobToken;
+  return Response.json({ direct, maxBytes: direct ? DIRECT_MAX_BYTES : PROXY_MAX_BYTES }, { headers: { "Cache-Control": "no-store" } });
+}
+
 /**
- * POST /api/media (multipart, field "file"): upload a video for review. It goes straight to Meta's
- * Files API so Muse Spark and SAM can read it by id; nothing is kept here.
+ * POST /api/media (multipart, field "file"): the fallback upload when Blob isn't set up. It goes
+ * straight to Meta's Files API so Muse Spark and SAM can read it by id; nothing is kept here.
  * Hosting limits apply before this runs (Vercel: ~4.5 MB request bodies), so the browser checks too.
  */
 const MAX_BYTES = 50 * 1024 * 1024;
-const TYPES = new Set(["video/mp4", "video/quicktime"]);
+const TYPES = new Set(VIDEO_TYPES);
 
 export async function POST(req: Request) {
   try {

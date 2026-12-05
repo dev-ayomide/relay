@@ -155,7 +155,7 @@ sequenceDiagram
 - **Video is one continuous shot** (3-10 s, with the model's ambient sound). No voiceover, captions burned in, or multi-shot edits yet.
 - **Rendering limits:** deAPI's plan allows 1 render a minute and 15 a day; the app says so instead of failing silently.
 - **Data is per browser.** Use Export/Import workspace (sidebar) to move it. Linked accounts must be connected again.
-- **Uploads for review** are capped at 4.5 MB by default (Vercel's request limit; `NEXT_PUBLIC_MAX_UPLOAD_MB` raises it where the host allows).
+- **Uploads for review** go straight from the browser to Vercel Blob (up to 100 MB, deleted after a day) when `BLOB_READ_WRITE_TOKEN` is set; without it they pass through the server and Vercel caps them at 4.5 MB.
 
 ---
 

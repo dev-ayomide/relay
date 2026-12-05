@@ -64,10 +64,35 @@ export async function* streamAgent(opts: {
   if (streamError) throw new AgentError("upstream", streamError, true);
 }
 
-/** POST /api/media: upload a video for review; returns its id in Meta's Files API. */
-export async function uploadMedia(file: File): Promise<{ fileId: string; name: string }> {
+/** How this server takes uploads: straight to Vercel Blob, or through /api/media (small files only). */
+export async function uploadLimits(): Promise<{ direct: boolean; maxBytes: number }> {
+  const res = await checkedFetch("/api/media", { cache: "no-store" });
+  return (await res.json()) as { direct: boolean; maxBytes: number };
+}
+
+/**
+ * Upload a video for review. Direct: the browser sends it to Vercel Blob (token from
+ * /api/media/upload) and we keep its URL. Otherwise it goes through /api/media to Meta's Files API.
+ */
+export async function uploadMedia(file: File, direct: boolean, onProgress?: (pct: number) => void): Promise<{ name: string; videoUrl?: string; fileId?: string }> {
+  const name = file.name.replace(/[^\w.\- ]+/g, "_").slice(0, 80) || "video.mp4";
+  if (direct) {
+    const { upload } = await import("@vercel/blob/client");
+    try {
+      const blob = await upload(`uploads/${name}`, file, {
+        access: "public",
+        handleUploadUrl: "/api/media/upload",
+        contentType: file.type,
+        multipart: file.size > 8 * 1024 * 1024,
+        onUploadProgress: (p) => onProgress?.(p.percentage),
+      });
+      return { name, videoUrl: blob.url };
+    } catch (e) {
+      throw new AgentError("upstream", e instanceof Error && e.message ? e.message.replace(/^Vercel Blob: /, "") : "Couldn't upload the video.", true);
+    }
+  }
   const form = new FormData();
-  form.set("file", file, file.name);
+  form.set("file", file, name);
   const res = await checkedFetch("/api/media", { method: "POST", body: form });
   return (await res.json()) as { fileId: string; name: string };
 }

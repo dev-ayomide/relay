@@ -13,6 +13,7 @@
   "dependencies": {
     "@ai-sdk/openai": "^4.0.130",
     "@ai-sdk/react": "^4.0.196",
+    "@vercel/blob": "^2.9.0",
     "@xyflow/react": "^13.0.3",
     "ai": "^7.1.1",
     "clsx": "^2.1.1",

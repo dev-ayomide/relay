@@ -20,6 +20,8 @@ export const env = {
   jinaKey: read("JINA_API_KEY"),
   /** deAPI: image-to-video rendering. */
   deapiKey: read("DEAPI") ?? read("DEAPI_API_KEY"),
+  /** Vercel Blob: lets the browser upload review videos directly (past the 4.5 MB function body limit). */
+  blobToken: read("BLOB_READ_WRITE_TOKEN"),
   apifyToken: read("APIFY_TOKEN"),
   /** Signs the per-visitor usage cookie. */
   usageSecret: read("APPROVAL_SECRET") ?? read("SESSION_SECRET"),

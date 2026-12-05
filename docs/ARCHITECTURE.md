@@ -152,7 +152,7 @@ The two jobs are different. Spark gives judgement, SAM gives measurements. `crit
 3. **Spark** watches the same file and returns the critique rubric (`Output.object`): hook, pacing, captions, call to action. The SAM numbers go into its prompt so it can't claim "the product shows up early" when it doesn't.
 4. The canvas shows both: the rubric, and a strip of SAM boxes on a few keyframes.
 
-**Upload size.** Vercel caps a function's request body at about 4.5 MB. Generated videos never pass through it: the server fetches deAPI's `result_url` and uploads that to Meta itself. For a video the user uploads, the browser first re-encodes it to a short, low-bitrate MP4 (≈30 s at 720p fits). Check the current limit in the Vercel docs.
+**Upload size.** Vercel caps a function's request body at about 4.5 MB. Generated videos never pass through it: the server fetches deAPI's `result_url` and uploads that to Meta itself. A video the user uploads goes from the browser straight to Vercel Blob (client upload: `/api/media/upload` issues a 10-minute token for one MP4/MOV ≤100 MB, kept for one day), and Spark and SAM read it by URL. Without a Blob store, uploads fall back to `/api/media` → Meta's Files API, which Vercel caps at 4.5 MB.
 
 SAM limits: MP4/MOV (H.264/H.265), up to 15,000 frames (~10 min), 16 objects, one concept per request. No timestamps come back, only frame indexes.
 

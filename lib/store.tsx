@@ -99,8 +99,8 @@ const SAVE_KEY = "relay.workspace.v3";
 /* Store                                                               */
 /* ------------------------------------------------------------------ */
 
-/** A video the user attached; `fileId` is its id in Meta's Files API (uploaded via /api/media). */
-type Attachment = { name: string; size: string; duration: string; fileId?: string };
+/** A video the user attached: uploaded to Vercel Blob (`videoUrl`) or, as a fallback, Meta's Files API (`fileId`). */
+type Attachment = { name: string; size: string; duration: string; fileId?: string; videoUrl?: string };
 
 type Ctx = {
   state: State;
@@ -239,7 +239,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       let history = chat.ui ?? [];
       if (opts.fresh) {
         const a = opts.attachment;
-        const said = a ? `${text}\n\n[Attached video "${a.name}" (${a.duration}, ${a.size}${a.fileId ? `, fileId: ${a.fileId}` : ""})]` : text;
+        const said = a ? `${text}\n\n[Attached video "${a.name}" (${a.duration}, ${a.size}${a.videoUrl ? `, videoUrl: ${a.videoUrl}` : a.fileId ? `, fileId: ${a.fileId}` : ""})]` : text;
         const userUi: RelayUIMessage = { id: newId("u"), role: "user", parts: [{ type: "text", text: said }] };
         history = [...history, userUi];
         setChat(pid, cid, (c) => ({

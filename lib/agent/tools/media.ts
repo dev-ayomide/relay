@@ -7,6 +7,7 @@ import { CALL, modelFor, sparkModelId } from "../models";
 import { reviewSchema, type RenderedVideo, type Review } from "../schemas";
 import type { ToolContext } from "./context";
 import { RelayError } from "@/lib/errors";
+import { isBlobVideoUrl } from "@/lib/media/uploads";
 import { getRender, startAnimation, VIDEO_SIZE, waitForRender } from "@/lib/media/deapi";
 import { generateImage, trackObject, watchVideo, type Tracking, type VideoSource } from "@/lib/media/meta-media";
 
@@ -128,14 +129,15 @@ export const critiqueVideo = ({ writer, project }: ToolContext) =>
   tool({
     description:
       "Review a video like a short-form editor: hook, pacing, product visibility, captions/audio, call to action, with timestamped fixes. " +
-      "Pass jobId for a video Relay made, or fileId for one the user attached. SAM 3.1 measures when and how big `subject` appears; Muse Spark judges.",
+      "Pass jobId for a video Relay made, or the videoUrl/fileId shown on a video the user attached. SAM 3.1 measures when and how big `subject` appears; Muse Spark judges.",
     inputSchema: z.object({
       jobId: z.string().optional().describe("A video Relay made (make_video's jobId)"),
-      fileId: z.string().optional().describe("An uploaded video's id, from the user's attachment (starts with 'file-')"),
+      videoUrl: z.string().optional().describe("An attached video's URL, from the user's attachment (videoUrl: https://…)"),
+      fileId: z.string().optional().describe("An attached video's id, from the user's attachment (starts with 'file-')"),
       name: z.string().max(120).optional().describe("The attachment's file name, if any"),
       subject: z.string().max(40).describe("A short noun phrase for the product or key object to track, e.g. 'phone' or 'coffee bag'"),
     }),
-    execute: async ({ jobId, fileId, name, subject }, { toolCallId, abortSignal }) => {
+    execute: async ({ jobId, videoUrl, fileId, name, subject }, { toolCallId, abortSignal }) => {
       const node = canvasNode(writer, { action: "critique", title: "Review the video", call: toolCallId });
       node.start("Getting the video");
 
@@ -147,6 +149,9 @@ export const critiqueVideo = ({ writer, project }: ToolContext) =>
           if (!job.url) throw new RelayError("bad_request", job.status === "error" ? "That video failed to render." : "That video is still rendering. Try again in a moment.", { retryable: job.status !== "error" });
           video = { url: job.url };
           source = { kind: "render", id: jobId, name: name ?? "Relay's video" };
+        } else if (videoUrl && isBlobVideoUrl(videoUrl)) {
+          video = { url: videoUrl };
+          source = { kind: "upload", id: videoUrl, name: name ?? "Your video" };
         } else if (fileId && /^file-[\w-]+$/.test(fileId)) {
           video = { fileId };
           source = { kind: "upload", id: fileId, name: name ?? "Your video" };
