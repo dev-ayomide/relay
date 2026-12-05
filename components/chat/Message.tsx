@@ -1,9 +1,12 @@
 "use client";
 
 import { motion } from "motion/react";
-import { FileVideo, Copy, ThumbsUp, ThumbsDown, RotateCcw } from "lucide-react";
+import { FileVideo, ThumbsUp, ThumbsDown, RotateCcw, AlertCircle, ArrowUpRight } from "lucide-react";
+import { cn } from "@/lib/cn";
+import { CopyButton } from "@/components/ui/CopyButton";
+import { PublishCard } from "@/components/content/PublishCard";
 import type { Msg } from "@/lib/types";
-import { useStore } from "@/lib/store";
+import { handleFor, useStore } from "@/lib/store";
 import { Slot } from "@/components/lab/Slot";
 import { THINKING_VARIANTS } from "@/components/agent/Thinking";
 import { TOOL_VARIANTS } from "@/components/agent/ToolCalls";
@@ -21,11 +24,12 @@ function Rich({ text }: { text: string }) {
   return <>{parts.map((p, i) => (p.startsWith("**") ? <strong key={i} className="font-semibold">{p.slice(2, -2)}</strong> : p))}</>;
 }
 
-function Actions() {
+
+function Actions({ text }: { text: string }) {
   const b = "grid size-6 place-items-center rounded-md text-faint transition-colors hover:bg-surface-2 hover:text-ink";
   return (
     <div className="mt-1 flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-      <button className={b} aria-label="Copy"><Copy className="size-3" /></button>
+      <CopyButton text={text} className={b} />
       <button className={b} aria-label="Good response"><ThumbsUp className="size-3" /></button>
       <button className={b} aria-label="Bad response"><ThumbsDown className="size-3" /></button>
       <button className={b} aria-label="Retry"><RotateCcw className="size-3" /></button>
@@ -33,8 +37,22 @@ function Actions() {
   );
 }
 
+
+/** "Saved to …" line under a card, with a button that opens the matching Studio tab. */
+function CardFooter({ label, action, onClick, bare }: { label: string; action: string; onClick: () => void; bare?: boolean }) {
+  return (
+    <div className={cn("flex items-center justify-between gap-2 text-[12px] text-muted", bare ? "mt-1.5 px-0.5" : "border-t border-line px-3 py-2")}>
+      <span className="min-w-0 truncate">{label}</span>
+      <button onClick={onClick} className="flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-medium text-ink ring-1 ring-line hover:bg-surface">
+        {action}
+        <ArrowUpRight className="size-3" />
+      </button>
+    </div>
+  );
+}
+
 export function Message({ m }: { m: Msg }) {
-  const { project, connect, approve, focus } = useStore();
+  const { connected, connect, approve, focus, retry, chat, openStudio, state } = useStore();
   const enter = { initial: { opacity: 0, y: 8, filter: "blur(4px)" }, animate: { opacity: 1, y: 0, filter: "blur(0px)" }, transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] as const } };
 
   switch (m.kind) {
@@ -57,7 +75,7 @@ export function Message({ m }: { m: Msg }) {
       return (
         <motion.div {...enter} className="group text-[14px] leading-relaxed text-ink">
           <Rich text={m.text} />
-          <Actions />
+          <Actions text={m.text} />
         </motion.div>
       );
     case "list":
@@ -68,9 +86,10 @@ export function Message({ m }: { m: Msg }) {
             <motion.div key={it} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.06 }} className="group flex items-center gap-3 border-b border-line px-3 py-2.5 text-[13.5px] last:border-0 hover:bg-surface">
               <span className="w-4 font-mono text-[11px] text-faint">{i + 1}</span>
               <span className="flex-1">{it}</span>
-              <button className="text-faint opacity-0 transition-opacity group-hover:opacity-100 hover:text-ink" aria-label="Copy"><Copy className="size-3.5" /></button>
+              <CopyButton text={it} className="opacity-0 group-hover:opacity-100 focus:opacity-100" />
             </motion.div>
           ))}
+          {m.library && <CardFooter label="Saved to Hooks" action="Open Hooks" onClick={() => openStudio("copy")} />}
         </motion.div>
       );
     case "thinking":
@@ -94,19 +113,30 @@ export function Message({ m }: { m: Msg }) {
     case "connect":
       return (
         <motion.div {...enter}>
-          <Slot id="connect" variants={CONNECT_VARIANTS} props={{ connected: project.connected, onConnect: connect }} />
+          <Slot id="connect" variants={CONNECT_VARIANTS} props={{ connected, onConnect: connect }} />
         </motion.div>
       );
     case "niche":
       return (
         <motion.div {...enter}>
-          <Slot id="niche" variants={NICHE_VARIANTS} props={{}} />
+          {m.patterns?.length ? (
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {m.patterns.map((p) => (
+                <span key={p.name} title={p.why} className="rounded-full bg-accent-soft px-2.5 py-1 text-[11.5px] text-accent">
+                  {p.name} <span className="opacity-60">· {Math.round(p.share)}%</span>
+                </span>
+              ))}
+            </div>
+          ) : null}
+          <Slot id="niche" variants={NICHE_VARIANTS} props={{ posts: m.posts }} />
+          {m.posts && <CardFooter label={`${m.posts.length} posts · saved to Research`} action="Open Research" onClick={() => openStudio("research")} bare />}
         </motion.div>
       );
     case "plan":
       return (
         <motion.div {...enter}>
-          <PlanBoard />
+          <PlanBoard items={m.items} readOnly={!!m.items} />
+          {m.items && <CardFooter label="This week is in your calendar" action="Edit in calendar" onClick={() => openStudio("calendar")} bare />}
         </motion.div>
       );
     case "video":
@@ -139,6 +169,25 @@ export function Message({ m }: { m: Msg }) {
               onReject={() => approve(m.id, "Not yet")}
             />
           )}
+        </motion.div>
+      );
+    case "error":
+      return (
+        <motion.div {...enter} role="alert" className="flex items-start gap-2.5 rounded-2xl bg-danger-soft px-3.5 py-3 text-[13.5px] text-danger-ink ring-1 ring-danger-line">
+          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+          <div className="flex-1">{m.text}</div>
+          {m.retryable && (
+            <button onClick={() => retry(m.id)} disabled={chat.busy} className="flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[12px] font-medium text-ink ring-1 ring-danger-line hover:bg-surface disabled:opacity-50">
+              <RotateCcw className="size-3" />
+              Retry
+            </button>
+          )}
+        </motion.div>
+      );
+    case "publish":
+      return (
+        <motion.div {...enter}>
+          <PublishCard m={m} handle={handleFor(state.social, m.input.platform)} onAnswer={(a) => m.approvalId && approve(m.approvalId, a)} />
         </motion.div>
       );
     case "posted":

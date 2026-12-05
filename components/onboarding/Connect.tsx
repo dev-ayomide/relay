@@ -8,15 +8,20 @@ import { PLATFORMS, PLATFORM_META, PlatformIcon, RelayMark, type Platform } from
 
 export type ConnectProps = { connected: Platform[]; onConnect: (p: Platform) => Promise<void> | void };
 
-/** Shared fake OAuth: ~1.2s "authorizing" before the platform counts as connected. */
+/**
+ * Shared connect state. `onConnect` runs the real flow (it opens a popup), so it's called straight
+ * from the click: any delay first and browsers block the popup.
+ */
 function useAuth({ connected, onConnect }: ConnectProps) {
   const [pending, setPending] = useState<Platform | null>(null);
   const go = async (p: Platform) => {
     if (pending || connected.includes(p)) return;
     setPending(p);
-    await new Promise((r) => setTimeout(r, 1200));
-    setPending(null);
-    onConnect(p);
+    try {
+      await onConnect(p);
+    } finally {
+      setPending(null);
+    }
   };
   return { pending, go };
 }

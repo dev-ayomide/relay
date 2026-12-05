@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -29,8 +29,11 @@ import { Slot } from "@/components/lab/Slot";
 import { RelayMark } from "@/components/icons/brands";
 import { AccountStack } from "@/components/accounts/Accounts";
 import { LightboxProvider } from "@/components/content/Lightbox";
-import { ACTION_META } from "@/components/canvas/nodes";
+import { StudioButtons, StudioPanel, STUDIO_WIDTH } from "@/components/studio/Studio";
+import { ACTION_META } from "@/components/icons/actions";
 import type { Chat, Project } from "@/lib/types";
+import type { BrandProfile } from "@/lib/agent/schemas";
+import { AgentError, readSite } from "@/lib/client/agent-transport";
 import { PRODUCT } from "@/lib/brand";
 
 /* ------------------------------------------------------------------ */
@@ -388,26 +391,44 @@ function NewProjectModal({
 function NewProjectBody({ onClose }: { onClose: () => void }) {
   const { newProject } = useStore();
   const [url, setUrl] = useState("");
-  const [phase, setPhase] = useState<"idle" | "reading">("idle");
-  const [lines, setLines] = useState(0);
+  const [phase, setPhase] = useState<"idle" | "reading" | "failed">("idle");
+  const [error, setError] = useState("");
+  const reading = useRef<AbortController | null>(null);
 
-  const go = () => {
-    const clean = url
-      .trim()
-      .replace(/^https?:\/\//, "")
-      .replace(/\/.*$/, "");
-    if (!clean) return;
+  // Closing the modal cancels a read in flight.
+  useEffect(() => () => reading.current?.abort(), []);
+
+  const host = (raw: string) => raw.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+
+  const create = (name: string, site: string, profile?: BrandProfile) => {
+    newProject({ name, url: site, color: SWATCH[site.length % SWATCH.length], profile, tagline: profile?.tagline });
+    onClose();
+  };
+
+  /** Read the real site into a brand profile, then create the project from it. */
+  const go = async () => {
+    const site = host(url);
+    if (!site) return;
+    reading.current?.abort();
+    const ctrl = new AbortController();
+    reading.current = ctrl;
     setPhase("reading");
-    [1, 2, 3].forEach((i) => setTimeout(() => setLines(i), i * 450));
-    setTimeout(() => {
-      const base = clean.split(".")[0];
-      newProject({
-        name: base.charAt(0).toUpperCase() + base.slice(1),
-        url: clean,
-        color: SWATCH[clean.length % SWATCH.length],
-      });
-      onClose();
-    }, 1800);
+    setError("");
+    try {
+      const { profile } = await readSite(url, ctrl.signal);
+      create(profile.name, site, profile);
+    } catch (e) {
+      if (ctrl.signal.aborted) return;
+      setError(e instanceof AgentError ? e.message : "Couldn't read that site.");
+      setPhase("failed");
+    }
+  };
+
+  /** Fallback when the site can't be read: the agent will read it on the first request. */
+  const createAnyway = () => {
+    const site = host(url);
+    const base = site.split(".")[0];
+    create(base.charAt(0).toUpperCase() + base.slice(1), site);
   };
 
   return (
@@ -457,6 +478,7 @@ function NewProjectBody({ onClose }: { onClose: () => void }) {
             disabled={phase === "reading"}
             className="h-9 flex-1 bg-transparent text-[14px] outline-none"
             placeholder="yourproduct.com"
+            aria-label="Website"
           />
           <button
             disabled={!url.trim() || phase === "reading"}
@@ -465,34 +487,40 @@ function NewProjectBody({ onClose }: { onClose: () => void }) {
             {phase === "reading" ? (
               <Loader2 className="size-3.5 animate-spin" />
             ) : null}
-            Read site
+            {phase === "failed" ? "Try again" : "Read site"}
           </button>
         </form>
-        <AnimatePresence>
+        <AnimatePresence mode="wait">
           {phase === "reading" && (
             <motion.div
+              key="reading"
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
-              className="mt-4 space-y-1.5 overflow-hidden"
+              exit={{ opacity: 0, height: 0 }}
+              className="mt-4 flex items-center gap-2 overflow-hidden text-[12.5px]"
             >
-              {[
-                "Reading pages and pricing",
-                "Working out who it's for",
-                "Learning the tone of voice",
-              ].map((l, i) => (
-                <div key={l} className="flex items-center gap-2 text-[12.5px]">
-                  {lines > i ? (
-                    <span className="grid size-4 place-items-center rounded-full bg-mint text-white">
-                      <Check className="size-2.5" strokeWidth={3} />
-                    </span>
-                  ) : (
-                    <Loader2 className="size-4 animate-spin text-faint" />
-                  )}
-                  <span className={lines > i ? "text-ink" : "shimmer-text"}>
-                    {l}
-                  </span>
-                </div>
-              ))}
+              <Loader2 className="size-4 animate-spin text-faint" />
+              <span className="shimmer-text">
+                Reading {host(url)} and working out who it’s for… (about 10 seconds)
+              </span>
+            </motion.div>
+          )}
+          {phase === "failed" && (
+            <motion.div
+              key="failed"
+              role="alert"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="mt-4 overflow-hidden rounded-2xl bg-danger-soft px-3.5 py-3 text-[12.5px] text-danger-ink"
+            >
+              {error}
+              <button
+                onClick={createAnyway}
+                className="mt-2 block font-medium text-ink underline underline-offset-2"
+              >
+                Create the project anyway
+              </button>
             </motion.div>
           )}
         </AnimatePresence>
@@ -505,10 +533,14 @@ function NewProjectBody({ onClose }: { onClose: () => void }) {
 /* Top bar + chat chrome                                               */
 /* ------------------------------------------------------------------ */
 
+/** How much of the canvas the Studio panel covers on the right (0 when closed). */
+const StudioOffset = createContext(0);
+
 function TopRight() {
   const { autoplay, chat } = useStore();
   return (
     <div className="pointer-events-auto flex items-center gap-2">
+      {chat.messages.length > 0 && <StudioButtons />}
       <AccountStack />
       <button
         onClick={autoplay}
@@ -516,7 +548,7 @@ function TopRight() {
         className="flex h-9 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[12.5px] font-medium text-white shadow-float transition-opacity disabled:opacity-40"
       >
         <Play className="size-3 fill-current" />
-        Play demo
+        <span className="hidden sm:inline">Play demo</span>
       </button>
     </div>
   );
@@ -602,10 +634,14 @@ function LayoutFloating() {
   const [open, setOpen] = useState(true);
   const [wide, setWide] = useState(false);
   const [ref, w] = useWidth();
-  const dockW = wide ? Math.min(760, w - 340) : 420;
+  const right = useContext(StudioOffset);
+  // Small screens: the dock takes the full width under the top bar (hide it to see the canvas).
+  // Otherwise never let the dock and the Studio panel overlap: the dock gives way.
+  const small = w < 720;
+  const dockW = small ? w - 24 : Math.max(340, Math.min(wide ? 760 : 420, w - right - 300));
   return (
     <div ref={ref} className="relative h-full overflow-hidden">
-      <FlowCanvas offsetX={open ? dockW + 24 : 0} />
+      <FlowCanvas offsetX={open ? dockW + 24 : 0} offsetRight={right} />
       <div className="absolute inset-x-0 top-0 z-10 pt-2">
         <TopBar floating />
       </div>
@@ -617,7 +653,8 @@ function LayoutFloating() {
             animate={{ x: 0, opacity: 1, width: dockW }}
             exit={{ x: -440, opacity: 0 }}
             transition={{ type: "spring", bounce: 0.1, duration: 0.5 }}
-            className="absolute top-3 bottom-3 left-3 z-10 flex flex-col overflow-hidden rounded-[26px] bg-white/94 shadow-float ring-1 ring-black/[0.06] backdrop-blur-xl"
+            style={{ top: small ? 60 : 12 }}
+            className="absolute bottom-3 left-3 z-10 flex flex-col overflow-hidden rounded-[26px] bg-white/94 shadow-float ring-1 ring-black/[0.06] backdrop-blur-xl"
           >
             <ChatHeader
               expanded={wide}
@@ -647,6 +684,7 @@ function LayoutFloating() {
 /* B — split: conversation column + canvas */
 function LayoutSplit() {
   const [wide, setWide] = useState(false);
+  const right = useContext(StudioOffset);
   return (
     <div className="flex h-full">
       <motion.div
@@ -659,7 +697,7 @@ function LayoutSplit() {
         <Composer className="px-5 pb-5" />
       </motion.div>
       <div className="relative min-w-0 flex-1 bg-surface">
-        <FlowCanvas />
+        <FlowCanvas offsetRight={right} />
         <div className="absolute inset-x-0 top-0 z-10 pt-2">
           <TopBar floating />
         </div>
@@ -673,9 +711,10 @@ function LayoutCommand() {
   const { chat } = useStore();
   const [open, setOpen] = useState(true);
   const [wide, setWide] = useState(false);
+  const right = useContext(StudioOffset);
   return (
     <div className="relative h-full overflow-hidden">
-      <FlowCanvas offsetY={open ? (wide ? 520 : 340) : 110} />
+      <FlowCanvas offsetY={open ? (wide ? 520 : 340) : 110} offsetRight={right} />
       <div className="absolute inset-x-0 top-0 z-10 pt-2">
         <TopBar floating />
       </div>
@@ -722,11 +761,14 @@ function LayoutCommand() {
 /* ------------------------------------------------------------------ */
 
 function Main() {
-  const { chat, project, send } = useStore();
+  const { chat, project, send, state } = useStore();
   const empty = chat.messages.length === 0;
+  const [studioWide, setStudioWide] = useState(false);
+  const offset = state.studio && !empty ? (studioWide ? STUDIO_WIDTH.wide : STUDIO_WIDTH.normal) + 24 : 0;
   return (
     <LightboxProvider onAction={send}>
-      <main className="relative min-w-0 flex-1">
+      <StudioOffset.Provider value={offset}>
+      <main className="relative min-w-0 flex-1 overflow-hidden">
         <AnimatePresence mode="wait" initial={false}>
           {empty ? (
             <motion.div
@@ -759,14 +801,20 @@ function Main() {
             </motion.div>
           )}
         </AnimatePresence>
+        {!empty && <StudioPanel wide={studioWide} onWide={() => setStudioWide((v) => !v)} />}
       </main>
+      </StudioOffset.Provider>
     </LightboxProvider>
   );
 }
 
 function Shell() {
-  const [collapsed, setCollapsed] = useState(false);
-  const { state } = useStore();
+  const { state, chat } = useStore();
+  // The sidebar steps aside while you work in a chat; opening it yourself sticks for that chat.
+  const [override, setOverride] = useState<{ chat: string; collapsed: boolean } | null>(null);
+  const working = chat.messages.length > 0;
+  const collapsed = override?.chat === chat.id ? override.collapsed : working;
+  const setCollapsed = (fn: (v: boolean) => boolean) => setOverride({ chat: chat.id, collapsed: fn(collapsed) });
   return (
     <div
       className={cn(
@@ -776,7 +824,38 @@ function Shell() {
     >
       <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((v) => !v)} />
       <Main />
+      <Toast />
     </div>
+  );
+}
+
+/** One short notice at a time (connection problems and the like); dismisses itself. */
+function Toast() {
+  const { state, dismissToast } = useStore();
+  const t = state.toast;
+  useEffect(() => {
+    if (!t) return;
+    const timer = setTimeout(dismissToast, 6000);
+    return () => clearTimeout(timer);
+  }, [t, dismissToast]);
+  return (
+    <AnimatePresence>
+      {t && (
+        <motion.div
+          key={t.id}
+          role="status"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 12 }}
+          className="fixed bottom-6 left-1/2 z-[80] flex max-w-[min(520px,90vw)] -translate-x-1/2 items-center gap-3 rounded-full bg-ink px-4 py-2.5 text-[13px] text-white shadow-float"
+        >
+          {t.text}
+          <button onClick={dismissToast} aria-label="Dismiss" className="grid size-6 shrink-0 place-items-center rounded-full text-white/70 hover:bg-white/10 hover:text-white">
+            <X className="size-3.5" />
+          </button>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

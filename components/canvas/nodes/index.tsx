@@ -1,9 +1,9 @@
 "use client";
 
-import { type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
 import { motion } from "motion/react";
-import { Globe, Radar, CalendarRange, Clapperboard, Send, Gauge, PenLine, TrendingUp, MessageCircle, Check, Play, Hourglass, type LucideIcon } from "lucide-react";
+import { Globe, Check, Play, Hourglass, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { PLATFORM_META, PlatformIcon, RelayMark, type Platform } from "@/components/icons/brands";
 import { Slot } from "@/components/lab/Slot";
@@ -12,21 +12,13 @@ import { PRODUCT } from "@/lib/brand";
 import { useStore, handleFor } from "@/lib/store";
 import { FakeFrame, usePlayback } from "@/components/content/FakeVideo";
 import { useLightbox } from "@/components/content/Lightbox";
-import type { ActionKind, CanvasNode } from "@/lib/types";
+import type { CanvasNode } from "@/lib/types";
+import { ACTION_META } from "@/components/icons/actions";
+import type { NichePost } from "@/lib/agent/schemas";
 
 export type NodeData = CanvasNode & { working?: boolean; status_line?: string };
 export type RelayNodeT = Node<NodeData>;
 
-export const ACTION_META: Record<ActionKind, { icon: LucideIcon; tint: string; tint2: string }> = {
-  scout: { icon: Radar, tint: "#19C29B", tint2: "#0EA5E9" },
-  plan: { icon: CalendarRange, tint: "#5B5BF6", tint2: "#A35BF6" },
-  create: { icon: Clapperboard, tint: "#F25CA2", tint2: "#FFB547" },
-  publish: { icon: Send, tint: "#FF6B3D", tint2: "#F25CA2" },
-  critique: { icon: Gauge, tint: "#FFB547", tint2: "#FF6B3D" },
-  captions: { icon: PenLine, tint: "#A35BF6", tint2: "#F25CA2" },
-  report: { icon: TrendingUp, tint: "#0EA5E9", tint2: "#19C29B" },
-  answer: { icon: MessageCircle, tint: "#0B0B0C", tint2: "#5B5BF6" },
-};
 
 function Handles() {
   return (
@@ -118,6 +110,7 @@ type AProps = { node: NodeData };
 function StatusDot({ status }: { status?: string }) {
   if (status === "done") return <span className="grid size-4 place-items-center rounded-full bg-mint text-white"><Check className="size-2.5" strokeWidth={3} /></span>;
   if (status === "waiting") return <span className="grid size-4 place-items-center rounded-full bg-amber/15 text-amber"><Hourglass className="size-2.5" /></span>;
+  if (status === "error") return <span className="grid size-4 place-items-center rounded-full bg-danger text-white" title="Failed"><X className="size-2.5" strokeWidth={3} /></span>;
   return <span className="relative grid size-4 place-items-center"><span className="absolute size-2 animate-ping rounded-full bg-accent/40" /><span className="size-1.5 rounded-full bg-accent" /></span>;
 }
 
@@ -132,7 +125,7 @@ function ActionHead({ node, compact }: AProps & { compact?: boolean }) {
       </span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-[12.5px] leading-tight font-semibold">{node.title}</div>
-        <div className={cn("truncate text-[11px] leading-tight", live && node.status === "running" ? "shimmer-text" : "text-muted")}>{node.detail}</div>
+        <div className={cn("truncate text-[11px] leading-tight", live && node.status === "running" ? "shimmer-text" : node.status === "error" ? "text-danger" : "text-muted")} title={node.detail}>{node.detail}</div>
       </div>
       <StatusDot status={node.status} />
     </div>
@@ -149,34 +142,26 @@ function Progress({ p }: { p?: number }) {
 }
 
 function Preview({ node }: AProps) {
-  const lb = useLightbox();
+  const { openStudio, project } = useStore();
   if (node.status !== "done" && node.action !== "create") return null;
   switch (node.action) {
     case "scout":
-      return (
-        <div className="grid grid-cols-3 gap-1.5 px-3 pb-3">
-          {NICHE.slice(0, 3).map((n, i) => (
-            <button key={n.id} onClick={() => lb.open({ kind: "niche", index: i })} className="nodrag group relative aspect-[9/14] overflow-hidden rounded-lg" style={{ background: `linear-gradient(160deg, ${n.bg[0]}, ${n.bg[1]})` }}>
-              <div className="absolute inset-x-1 bottom-1 line-clamp-3 text-left text-[7.5px] leading-[1.15] font-semibold text-black/70">{n.hook}</div>
-              <div className="absolute top-1 left-1 rounded bg-black/40 px-1 text-[7px] font-medium text-white">{n.views}</div>
-              <span className="absolute inset-0 grid place-items-center bg-black/0 opacity-0 transition-all group-hover:bg-black/20 group-hover:opacity-100"><Play className="size-4 fill-white text-white" /></span>
-            </button>
-          ))}
-        </div>
-      );
+      return <ScoutPreview posts={node.data?.posts ?? NICHE} />;
     case "plan": {
+      // The calendar is the live version of the plan (the user may have moved posts since).
+      const plan = project.calendar?.length ? project.calendar : node.data?.plan ?? PLAN;
       const color: Record<string, string> = { tiktok: "#0B0B0C", instagram: "#FF0069", facebook: "#0866FF" };
       return (
-        <div className="grid grid-cols-7 gap-1 px-3 pb-3">
+        <button onClick={() => openStudio("calendar")} title="Edit in the calendar" className="nodrag grid w-full grid-cols-7 gap-1 rounded-lg px-3 pb-3 text-left">
           {PLAN_DAYS.map((d) => (
             <div key={d} className="flex flex-col items-center gap-1">
               <div className="text-[9px] text-faint">{d[0]}</div>
-              <div className="flex h-11 w-full flex-col gap-0.5 rounded-md bg-surface p-0.5">
-                {PLAN.filter((p) => p.day === d).map((p) => <span key={p.id} className="h-2.5 rounded-[3px]" style={{ background: color[p.platform] }} />)}
+              <div className="flex h-11 w-full flex-col gap-0.5 overflow-hidden rounded-md bg-surface p-0.5">
+                {plan.filter((p) => p.day === d).map((p, i) => <span key={i} className="h-2.5 shrink-0 rounded-[3px]" style={{ background: color[p.platform] }} />)}
               </div>
             </div>
           ))}
-        </div>
+        </button>
       );
     }
     case "create":
@@ -197,9 +182,9 @@ function Preview({ node }: AProps) {
     }
     case "captions":
       return (
-        <div className="space-y-1 px-3 pb-3">
-          {["I worked 8 hours. Real focus: 47 minutes.", "POV: your timer saw you open Instagram."].map((h) => <div key={h} className="truncate rounded-lg bg-surface px-2 py-1 text-[11px] text-ink-2">“{h}”</div>)}
-        </div>
+        <button onClick={() => openStudio("copy")} title="Open in Hooks" className="nodrag block w-full space-y-1 px-3 pb-3 text-left">
+          {(node.data?.hooks ?? ["I worked 8 hours. Real focus: 47 minutes.", "POV: your timer saw you open Instagram."]).slice(0, 2).map((h) => <div key={h} className="truncate rounded-lg bg-surface px-2 py-1 text-[11px] text-ink-2">“{h}”</div>)}
+        </button>
       );
     case "report":
       return (
@@ -212,6 +197,47 @@ function Preview({ node }: AProps) {
     default:
       return null;
   }
+}
+
+/** A remote cover image (TikTok CDN). No referrer, so hotlink checks pass; hides itself if it fails. */
+function Cover({ src }: { src: string }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" referrerPolicy="no-referrer" loading="lazy" className="absolute inset-0 size-full object-cover" onError={(e) => (e.currentTarget.style.display = "none")} />
+  );
+}
+
+/**
+ * The research node's posts: three up front; "See all" opens every post in a scrollable grid inside
+ * the node (nowheel/nodrag so scrolling the grid doesn't pan or zoom the canvas).
+ */
+function ScoutPreview({ posts }: { posts: NichePost[] }) {
+  const lb = useLightbox();
+  const { openStudio } = useStore();
+  const [all, setAll] = useState(false);
+  const shown = all ? posts : posts.slice(0, 3);
+  return (
+    <div className="px-3 pb-3">
+      <div className={cn("grid grid-cols-3 gap-1.5", all && "nowheel nodrag thin-scroll max-h-[300px] overflow-y-auto pr-0.5")}>
+        {shown.map((n, i) => (
+          <button key={n.id} onClick={() => lb.open({ kind: "niche", posts, index: i })} className="nodrag group relative aspect-[9/14] overflow-hidden rounded-lg" style={{ background: `linear-gradient(160deg, ${n.bg[0]}, ${n.bg[1]})` }} aria-label={`Play: ${n.hook}`}>
+            {n.cover && <Cover src={n.cover} />}
+            <div className={cn("absolute inset-x-1 bottom-1 line-clamp-3 text-left text-[7.5px] leading-[1.15] font-semibold", n.cover ? "text-white drop-shadow" : "text-black/70")}>{n.hook}</div>
+            <div className="absolute top-1 left-1 rounded bg-black/40 px-1 text-[7px] font-medium text-white">{n.views}</div>
+            <span className="absolute inset-0 grid place-items-center bg-black/0 opacity-0 transition-all group-hover:bg-black/20 group-hover:opacity-100"><Play className="size-4 fill-white text-white" /></span>
+          </button>
+        ))}
+      </div>
+      {posts.length > 3 && (
+        <div className="mt-2 flex items-center justify-between text-[10.5px]">
+          <button onClick={() => setAll((v) => !v)} className="nodrag rounded-full px-2 py-0.5 font-medium text-ink ring-1 ring-line hover:bg-surface">
+            {all ? "Show fewer" : `See all ${posts.length}`}
+          </button>
+          <button onClick={() => openStudio("research")} className="nodrag text-muted hover:text-ink">Open in Research →</button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function VideoThumb() {
@@ -351,10 +377,10 @@ function PlatformOrbital({ platform, working, detail, handle }: PProps) {
 }
 
 export function PlatformNode({ data }: NodeProps<RelayNodeT>) {
-  const { project } = useStore();
+  const { state } = useStore();
   return (
     <Pop>
-      <Slot id="platformNode" bare variants={[PlatformPill, PlatformCard, PlatformOrbital]} props={{ platform: data.platform!, working: data.status === "running", detail: data.detail, handle: handleFor(project, data.platform!) }} />
+      <Slot id="platformNode" bare variants={[PlatformPill, PlatformCard, PlatformOrbital]} props={{ platform: data.platform!, working: data.status === "running", detail: data.detail, handle: handleFor(state.social, data.platform!) }} />
     </Pop>
   );
 }

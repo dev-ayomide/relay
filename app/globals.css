@@ -20,7 +20,11 @@
   --color-pink: #f25ca2;
   --color-amber: #ffb547;
   --color-mint: #19c29b;
-  --color-danger: #ef4444;
+  /* Errors: the mark (icons, failed status), its soft fill, the text on that fill, and its outline. */
+  --color-danger: #e5484d;
+  --color-danger-soft: #fdecec;
+  --color-danger-ink: #9b1c1f;
+  --color-danger-line: #f5c2c3;
 
   --color-ig: #ff0069;
   --color-fb: #0866ff;

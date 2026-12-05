@@ -2,13 +2,14 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { X, ChevronLeft, ChevronRight, Play, Pause, Volume2, VolumeX, Eye, Heart, Clock, Sparkles, Wand2, Send, RefreshCw, Download, Bookmark } from "lucide-react";
+import { X, ChevronLeft, ChevronRight, Play, Pause, Volume2, VolumeX, Eye, Heart, Clock, Sparkles, Wand2, Send, RefreshCw, Download, Bookmark, ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { NICHE, VIDEO, type NichePost, type Scene } from "@/lib/mock-data";
 import { PlatformIcon, PLATFORM_META, ToolMark, type Platform } from "@/components/icons/brands";
 import { FakeFrame, usePlayback, fmt } from "./FakeVideo";
 
-export type LightboxItem = { kind: "generated" } | { kind: "niche"; index: number };
+/** `posts` defaults to the sample board; research results pass their own. */
+export type LightboxItem = { kind: "generated" } | { kind: "niche"; index: number; posts?: NichePost[] };
 
 type Ctx = { open: (item: LightboxItem) => void };
 const LightboxCtx = createContext<Ctx>({ open: () => {} });
@@ -29,7 +30,12 @@ export function LightboxProvider({ children, onAction }: { children: ReactNode; 
   const open = useCallback((i: LightboxItem) => setItem(i), []);
   const value = useMemo(() => ({ open }), [open]);
   const close = () => setItem(null);
-  const step = (d: number) => setItem((i) => (i?.kind === "niche" ? { kind: "niche", index: (i.index + d + NICHE.length) % NICHE.length } : i));
+  const step = (d: number) =>
+    setItem((i) => {
+      if (i?.kind !== "niche") return i;
+      const n = (i.posts ?? NICHE).length;
+      return { ...i, index: (i.index + d + n) % n };
+    });
 
   useEffect(() => {
     if (!item) return;
@@ -57,7 +63,7 @@ export function LightboxProvider({ children, onAction }: { children: ReactNode; 
               className="relative flex max-h-full items-stretch gap-4"
             >
               {item.kind === "niche" ? (
-                <NicheView key={item.index} post={NICHE[item.index]} onAction={(t) => { close(); onAction?.(t); }} />
+                <NicheView key={item.index} post={(item.posts ?? NICHE)[item.index]} onAction={(t) => { close(); onAction?.(t); }} />
               ) : (
                 <GeneratedView onAction={(t) => { close(); onAction?.(t); }} />
               )}
@@ -148,7 +154,7 @@ function Player({ scenes, duration, aspect = "9/16", platform, handle, caption }
 }
 
 function Side({ children }: { children: ReactNode }) {
-  return <div className="thin-scroll flex w-[320px] flex-col overflow-y-auto rounded-[24px] bg-white p-5 shadow-float">{children}</div>;
+  return <div className="thin-scroll hidden w-[min(320px,38vw)] flex-col overflow-y-auto rounded-[24px] bg-white p-5 shadow-float md:flex">{children}</div>;
 }
 
 function Stat({ icon: I, label, value }: { icon: typeof Eye; label: string; value: string }) {
@@ -160,10 +166,63 @@ function Stat({ icon: I, label, value }: { icon: typeof Eye; label: string; valu
   );
 }
 
+/**
+ * A real TikTok post. Opens on our own poster (the real cover, with play and open buttons) and only
+ * loads TikTok's embed player when asked: the embed brings TikTok's cookie prompt and, in some
+ * browsers, an "open in the app" screen, which shouldn't greet someone just browsing the board.
+ * https://developers.tiktok.com/doc/embed-player
+ */
+function TikTokPlayer({ post }: { post: NichePost }) {
+  const [play, setPlay] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <div className="relative h-[min(80vh,740px)] max-w-[calc(100vw-420px)] overflow-hidden rounded-[28px] bg-black shadow-[0_30px_80px_-20px_rgba(0,0,0,0.6)] ring-1 ring-white/10" style={{ aspectRatio: "9/16" }}>
+      {post.cover && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={post.cover} alt="" referrerPolicy="no-referrer" className={cn("absolute inset-0 size-full object-cover transition-opacity", play ? "opacity-30" : "opacity-100")} />
+      )}
+      {play ? (
+        <>
+          {!loaded && <div className="absolute inset-0 grid place-items-center text-[12px] text-white/80">Loading TikTok’s player…</div>}
+          <iframe
+            src={`https://www.tiktok.com/player/v1/${encodeURIComponent(post.videoId!)}?autoplay=1&loop=1&rel=0&description=0&music_info=0`}
+            title="TikTok video"
+            allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+            referrerPolicy="strict-origin-when-cross-origin"
+            onLoad={() => setLoaded(true)}
+            className="absolute inset-0 size-full border-0"
+          />
+        </>
+      ) : (
+        <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/80 via-black/10 to-black/30 p-5 text-white">
+          <button onClick={() => setPlay(true)} className="absolute top-1/2 left-1/2 grid size-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white/90 shadow-float backdrop-blur transition-transform hover:scale-105" aria-label="Play here">
+            <Play className="size-6 translate-x-0.5 fill-ink text-ink" />
+          </button>
+          <div className="flex items-center gap-2 text-[12.5px] font-semibold drop-shadow">
+            <span className="grid size-7 place-items-center rounded-full bg-white/90"><PlatformIcon platform={post.platform} size={13} /></span>
+            {post.creator}
+            <span className="ml-auto flex items-center gap-1 rounded-full bg-black/40 px-2 py-0.5 text-[11px] font-medium backdrop-blur"><Eye className="size-3" />{post.views}</span>
+          </div>
+          <div className="mt-2 line-clamp-3 text-[15px] leading-snug font-semibold drop-shadow">“{post.hook}”</div>
+          <div className="mt-4 flex gap-2">
+            <button onClick={() => setPlay(true)} className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-white text-[12.5px] font-medium text-ink"><Play className="size-3.5 fill-current" />Play here</button>
+            {post.url && (
+              <a href={post.url} target="_blank" rel="noopener noreferrer" className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-white/15 text-[12.5px] font-medium backdrop-blur hover:bg-white/25">
+                Open on TikTok<ArrowUpRight className="size-3.5" />
+              </a>
+            )}
+          </div>
+          <div className="mt-2 text-center text-[10.5px] text-white/60">Playing here loads TikTok’s player, which may ask about cookies.</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function NicheView({ post, onAction }: { post: NichePost; onAction: (t: string) => void }) {
   return (
     <>
-      <Player scenes={nicheScenes(post)} duration={seconds(post.length)} platform={post.platform} handle={post.creator} caption={`“${post.hook}”`} />
+      {post.videoId ? <TikTokPlayer post={post} /> : <Player scenes={nicheScenes(post)} duration={seconds(post.length)} platform={post.platform} handle={post.creator} caption={`“${post.hook}”`} />}
       <Side>
         <div className="flex items-center gap-2 text-[12px] text-muted"><PlatformIcon platform={post.platform} size={12} />{PLATFORM_META[post.platform].name} · {post.creator}</div>
         <h3 className="mt-2 font-serif text-[26px] leading-[1.08] tracking-tight">“{post.hook}”</h3>
@@ -176,7 +235,11 @@ function NicheView({ post, onAction }: { post: NichePost; onAction: (t: string) 
         <div className="mt-2 flex flex-wrap gap-1.5">
           {post.why.map((w) => <span key={w} className="rounded-full bg-accent-soft px-2.5 py-1 text-[12px] text-accent">{w}</span>)}
         </div>
-        <p className="mt-3 text-[12.5px] leading-relaxed text-muted">The hook names a specific, slightly embarrassing number in the first second. Viewers stay to see whether theirs is worse.</p>
+        {post.url ? (
+          <a href={post.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1 text-[12.5px] text-muted underline-offset-2 hover:text-ink hover:underline">Open on {PLATFORM_META[post.platform].name}<ArrowUpRight className="size-3.5" /></a>
+        ) : (
+          <p className="mt-3 text-[12.5px] leading-relaxed text-muted">The hook names a specific, slightly embarrassing number in the first second. Viewers stay to see whether theirs is worse.</p>
+        )}
         <div className="mt-auto flex flex-col gap-2 pt-6">
           <button onClick={() => onAction(`Make a video like “${post.hook}” for us`)} className="flex h-10 items-center justify-center gap-2 rounded-full bg-ink text-[13px] font-medium text-white"><Wand2 className="size-4" />Make one like this</button>
           <button className="flex h-10 items-center justify-center gap-2 rounded-full text-[13px] ring-1 ring-line hover:bg-surface"><Bookmark className="size-4" />Save to inspiration</button>

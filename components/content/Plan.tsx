@@ -7,8 +7,12 @@ import { cn } from "@/lib/cn";
 import { PLAN, PLAN_DAYS, type PlanItem } from "@/lib/mock-data";
 import { PlatformIcon, PLATFORM_META } from "@/components/icons/brands";
 
-export function PlanBoard() {
-  const [items, setItems] = useState<PlanItem[]>(PLAN);
+/**
+ * The week as columns. `items` defaults to the sample week. In the chat it's a read-only snapshot
+ * (`readOnly`): the editable calendar lives in the Studio panel, so there's one source of truth.
+ */
+export function PlanBoard({ items: initialItems = PLAN, readOnly }: { items?: PlanItem[]; readOnly?: boolean }) {
+  const [items, setItems] = useState<PlanItem[]>(initialItems);
   const [over, setOver] = useState<string | null>(null);
   return (
     <div className="thin-scroll -mx-1 overflow-x-auto px-1 pb-2">
@@ -38,14 +42,14 @@ export function PlanBoard() {
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: i * 0.04 }}
-                  draggable
+                  draggable={!readOnly}
                   onDragStart={(e) => (e as unknown as React.DragEvent).dataTransfer.setData("text/plain", x.id)}
-                  className="group cursor-grab rounded-xl bg-white p-2 shadow-soft ring-1 ring-black/5 active:cursor-grabbing"
+                  className={cn("group rounded-xl bg-white p-2 shadow-soft ring-1 ring-black/5", !readOnly && "cursor-grab active:cursor-grabbing")}
                 >
                   <div className="flex items-center gap-1.5">
                     <PlatformIcon platform={x.platform} size={10} mode="tile" />
                     <span className="font-mono text-[10px] text-muted">{x.time}</span>
-                    <GripVertical className="ml-auto size-3 text-faint opacity-0 group-hover:opacity-100" />
+                    {!readOnly && <GripVertical className="ml-auto size-3 text-faint opacity-0 group-hover:opacity-100" />}
                   </div>
                   <div className="mt-1.5 text-[12px] leading-snug font-medium">{x.title}</div>
                   <div className="mt-1 flex items-center justify-between text-[10.5px] text-muted">

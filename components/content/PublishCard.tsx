@@ -1,0 +1,65 @@
+"use client";
+
+import { AlertCircle, ArrowUpRight, Ban, Check, Globe, Loader2, Lock } from "lucide-react";
+import { cn } from "@/lib/cn";
+import type { Msg } from "@/lib/types";
+import { PLATFORM_META, PlatformIcon } from "@/components/icons/brands";
+import { SAMPLE_REEL_URL } from "@/lib/agent/sample";
+
+/**
+ * A real post. Asks for the go-ahead (nothing is sent before it), then shows the outcome. The
+ * caption and visibility are what the agent proposed; to change them, say so in the chat.
+ */
+export function PublishCard({ m, handle, onAnswer }: { m: Extract<Msg, { kind: "publish" }>; handle: string; onAnswer: (answer: "approve" | "deny") => void }) {
+  const { platform, caption, visibility } = m.input;
+  const draft = platform === "facebook" && visibility === "private";
+  const name = PLATFORM_META[platform].name;
+  return (
+    <div data-card="publish" className="overflow-hidden rounded-2xl bg-white ring-1 ring-line">
+      <div className="flex items-center gap-2 border-b border-line px-3 py-2 text-[12px]">
+        <PlatformIcon platform={platform} size={11} mode="tile" />
+        <span className="shrink-0 font-medium">{name}</span>
+        <span className="min-w-0 truncate text-muted">· {handle}</span>
+      </div>
+      <div className="flex gap-3 p-3">
+        <video src={SAMPLE_REEL_URL} muted loop autoPlay playsInline className="aspect-[9/16] w-[72px] shrink-0 rounded-lg bg-surface-2 object-cover" aria-label="The video to post" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[13.5px] leading-snug">{caption}</p>
+          <span className={cn("mt-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] whitespace-nowrap", draft ? "bg-surface-2 text-ink-2" : "bg-accent-soft text-accent")}>
+            {draft ? <Lock className="size-3" /> : <Globe className="size-3" />}
+            {draft ? "Private draft" : "Public post"}
+          </span>
+          <p className="mt-1.5 text-[11.5px] leading-snug text-faint">
+            {draft ? "Only Page admins can see it. " : ""}Sample reel until real renders ship.
+          </p>
+        </div>
+      </div>
+      <div className="border-t border-line px-3 py-2.5 text-[12.5px]">
+        {m.state === "asking" && (
+          // The note takes what's left and wraps above the buttons on a narrow dock; buttons never wrap.
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="min-w-[140px] flex-1 text-[12px] leading-snug text-muted">Nothing is posted until you approve.</span>
+            <div className="ml-auto flex shrink-0 gap-2">
+              <button onClick={() => onAnswer("deny")} className="h-8 rounded-full px-3 whitespace-nowrap text-ink-2 ring-1 ring-line transition-colors hover:bg-surface hover:text-ink">Don’t post</button>
+              <button onClick={() => onAnswer("approve")} className="h-8 rounded-full bg-ink px-3.5 font-medium whitespace-nowrap text-white transition-opacity hover:opacity-90">{draft ? "Save draft" : `Post to ${name}`}</button>
+            </div>
+          </div>
+        )}
+        {(m.state === "checking" || m.state === "posting") && (
+          <span className="flex items-center gap-1.5 text-muted"><Loader2 className="size-3.5 animate-spin" />{m.state === "checking" ? "Checking the account…" : draft ? "Uploading and saving the draft…" : "Uploading and posting…"}</span>
+        )}
+        {m.state === "done" && m.result && (
+          <span className="flex items-center gap-1.5">
+            <span className="grid size-4 place-items-center rounded-full bg-mint text-white"><Check className="size-2.5" strokeWidth={3} /></span>
+            {m.result.status === "draft" ? `Saved as a private draft on ${handle}` : m.result.status === "published" ? `Live on ${handle}` : "Uploaded; Facebook is still processing it"}
+            {m.result.url && (
+              <a href={m.result.url} target="_blank" rel="noopener noreferrer" className="ml-auto flex items-center gap-1 font-medium text-ink hover:underline">Open<ArrowUpRight className="size-3" /></a>
+            )}
+          </span>
+        )}
+        {m.state === "declined" && <span className="flex items-center gap-1.5 text-muted"><Ban className="size-3.5" />{m.byUser ? "Not posted. You chose not to post it." : `Not posted.${m.reason ? ` ${m.reason}` : ""}`}</span>}
+        {m.state === "failed" && <span role="alert" className="flex items-start gap-1.5 text-danger-ink"><AlertCircle className="mt-0.5 size-3.5 shrink-0" />{m.reason ?? "Posting failed."}</span>}
+      </div>
+    </div>
+  );
+}

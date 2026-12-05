@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Paperclip, Square, Sparkles, ChevronDown, Radar, CalendarRange, Clapperboard, PenLine } from "lucide-react";
+import { ArrowUp, Paperclip, Square, Sparkles, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { useStore, suggestionsFor } from "@/lib/store";
+import { useStore, suggestionsFor, STARTERS } from "@/lib/store";
+import { ACTION_META } from "@/components/icons/actions";
 import { Message } from "./Message";
 import { RelayMark } from "@/components/icons/brands";
 import { ConnectRow } from "@/components/accounts/Accounts";
@@ -30,20 +31,14 @@ export function Messages({ className, compact }: { className?: string; compact?:
   }, []);
 
   return (
-    <div ref={box} className={cn("thin-scroll overflow-y-auto", className)}>
-      <div className={cn("mx-auto flex max-w-[760px] flex-col gap-5", compact ? "px-4 py-4" : "px-6 py-6")}>
+    // overflow-x-hidden + min-w-0 children: a wide card scrolls inside itself, never the whole thread.
+    <div ref={box} className={cn("thin-scroll overflow-x-hidden overflow-y-auto", className)}>
+      <div className={cn("mx-auto flex max-w-[760px] min-w-0 flex-col gap-5 [&>*]:min-w-0", compact ? "px-4 py-4" : "px-6 py-6")}>
         {chat.messages.map((m) => <Message key={m.id} m={m} />)}
       </div>
     </div>
   );
 }
-
-const STARTERS = [
-  { icon: Radar, text: "What's working in my niche right now?" },
-  { icon: CalendarRange, text: "Plan my content for next week" },
-  { icon: Clapperboard, text: "Make a video about our best feature" },
-  { icon: PenLine, text: "Write 5 hooks for TikTok" },
-];
 
 /** First thing a person sees in a new chat: the agent, centred, with accounts to link right above the box. */
 export function FirstRun() {
@@ -59,18 +54,21 @@ export function FirstRun() {
             <RelayMark size={44} className="relative" />
           </div>
         </div>
-        <h1 className="text-center font-serif text-[44px] leading-[1.02] tracking-tight">
+        <h1 className="text-center font-serif text-[34px] leading-[1.02] tracking-tight sm:text-[44px]">
           What should <span className="italic">{project.name}</span>
           <br />
           <span className="text-muted">be known for?</span>
         </h1>
         <p className="mx-auto mt-3 max-w-[460px] text-center text-[14px] text-muted">
-          I’ve read <span className="text-ink">{project.url}</span>. Ask me anything — research, plans, videos, posting. Link the accounts I can post to:
+          {project.profile ? "I’ve read " : "I’ll start by reading "}
+          <span className="text-ink">{project.url}</span>. Ask me anything — research, plans, videos, posting. Link the accounts I can post to:
         </p>
         <ConnectRow className="mt-6 mb-3" />
         <Composer floating big />
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          {STARTERS.map(({ icon: I, text }, i) => (
+        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {STARTERS.map(({ action, text }, i) => {
+            const I = ACTION_META[action].icon;
+            return (
             <motion.button
               key={text}
               initial={{ opacity: 0, y: 6 }}
@@ -82,7 +80,8 @@ export function FirstRun() {
               <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-surface ring-1 ring-line transition-colors group-hover:bg-ink group-hover:text-white"><I className="size-3.5" /></span>
               <span className="text-[13px] text-ink-2">{text}</span>
             </motion.button>
-          ))}
+            );
+          })}
         </div>
       </motion.div>
     </div>
@@ -108,12 +107,23 @@ export function Composer({ className, floating, big }: { className?: string; flo
     <div className={cn("flex flex-col gap-2", className)}>
       <AnimatePresence initial={false}>
         {!busy && chips.length > 0 && chat.messages.length > 0 && (
-          <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 6 }} className="scrollbar-none flex gap-1.5 overflow-x-auto">
-            {chips.map((c) => (
-              <button key={c} onClick={() => send(c)} className="flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-white px-2.5 text-[12px] text-ink-2 ring-1 ring-line transition-colors hover:bg-surface hover:text-ink">
-                <Sparkles className="size-3 text-accent" />{c}
-              </button>
-            ))}
+          <motion.div
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 6 }}
+            // Scrolls sideways when the chips don't fit; the right edge fades instead of cutting a word.
+            className="scrollbar-none flex gap-1.5 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)]"
+            aria-label="Suggestions"
+          >
+            {chips.map(({ text, action }) => {
+              const I = ACTION_META[action].icon;
+              return (
+                <button key={text} onClick={() => send(text)} className="group flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-white pr-3 pl-2 text-[12px] text-ink-2 ring-1 ring-line transition-colors hover:bg-surface hover:text-ink">
+                  <I className="size-3.5 text-faint transition-colors group-hover:text-ink" strokeWidth={1.75} aria-hidden />
+                  {text}
+                </button>
+              );
+            })}
           </motion.div>
         )}
       </AnimatePresence>

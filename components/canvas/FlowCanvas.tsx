@@ -7,13 +7,15 @@ import { useStore } from "@/lib/store";
 import { useLab } from "@/components/lab/VariantProvider";
 import { layoutTree, estimate, type Size } from "@/lib/layout";
 import { PLATFORM_META } from "@/components/icons/brands";
-import { nodeTypes, ACTION_META, type RelayNodeT } from "./nodes";
+import { nodeTypes, type RelayNodeT } from "./nodes";
+import { ACTION_META } from "@/components/icons/actions";
 import { RelayEdge, type RelayEdgeT } from "./edges/RelayEdge";
 
 const edgeTypes = { relay: RelayEdge };
 type XY = { x: number; y: number };
 
-function Inner({ offsetX = 0, offsetY = 0 }: { offsetX?: number; offsetY?: number }) {
+/** offsetX / offsetRight / offsetY: space covered by the chat dock, the Studio panel and the command bar. */
+function Inner({ offsetX = 0, offsetY = 0, offsetRight = 0 }: { offsetX?: number; offsetY?: number; offsetRight?: number }) {
   const { chat } = useStore();
   const { register } = useLab();
   const rf = useReactFlow();
@@ -100,11 +102,11 @@ function Inner({ offsetX = 0, offsetY = 0 }: { offsetX?: number; offsetY?: numbe
         y0 = Math.min(y0, p.y - s.h / 2);
         y1 = Math.max(y1, p.y + s.h / 2);
       });
-      const aw = el.clientWidth - offsetX, ah = el.clientHeight - offsetY;
+      const aw = el.clientWidth - offsetX - offsetRight, ah = el.clientHeight - offsetY;
       const zoom = Math.max(0.35, Math.min(1, (aw - 120) / (x1 - x0), (ah - 160) / (y1 - y0)));
-      rf.setCenter((x0 + x1) / 2 - offsetX / 2 / zoom, (y0 + y1) / 2 + offsetY / 2 / zoom, { zoom, duration });
+      rf.setCenter((x0 + x1) / 2 - (offsetX - offsetRight) / 2 / zoom, (y0 + y1) / 2 + offsetY / 2 / zoom, { zoom, duration });
     },
-    [chat.nodes, offsetX, offsetY, rf],
+    [chat.nodes, offsetX, offsetY, offsetRight, rf],
   );
 
   // Camera follows the agent: glide to whatever it's working on, keeping the step before it in view.
@@ -114,10 +116,10 @@ function Inner({ offsetX = 0, offsetY = 0 }: { offsetX?: number; offsetY?: numbe
       const p = target.current[chat.focus!.id];
       if (!p) return;
       const zoom = 0.9;
-      rf.setCenter(p.x - 110 - offsetX / 2 / zoom, p.y + offsetY / 2 / zoom, { zoom, duration: 1000 });
+      rf.setCenter(p.x - 110 - (offsetX - offsetRight) / 2 / zoom, p.y + offsetY / 2 / zoom, { zoom, duration: 1000 });
     }, 140);
     return () => clearTimeout(t);
-  }, [chat.focus, rf, offsetX, offsetY]);
+  }, [chat.focus, rf, offsetX, offsetY, offsetRight]);
 
   // On open (and when the dock resizes), frame the whole workflow.
   const frameRef = useRef(frame);
@@ -127,7 +129,7 @@ function Inner({ offsetX = 0, offsetY = 0 }: { offsetX?: number; offsetY?: numbe
   useEffect(() => {
     const t = setTimeout(() => frameRef.current(450), 80);
     return () => clearTimeout(t);
-  }, [offsetX, offsetY]);
+  }, [offsetX, offsetY, offsetRight]);
 
   return (
     <div ref={box} className="absolute inset-0">
@@ -147,17 +149,17 @@ function Inner({ offsetX = 0, offsetY = 0 }: { offsetX?: number; offsetY?: numbe
         selectionOnDrag={false}
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.3} color="#DADAD6" />
-        <CanvasControls onFit={() => frame()} offsetX={offsetX} offsetY={offsetY} />
+        <CanvasControls onFit={() => frame()} offsetX={offsetX} offsetY={offsetY} offsetRight={offsetRight} />
       </ReactFlow>
     </div>
   );
 }
 
-function CanvasControls({ onFit, offsetX, offsetY }: { onFit: () => void; offsetX: number; offsetY: number }) {
+function CanvasControls({ onFit, offsetX, offsetY, offsetRight }: { onFit: () => void; offsetX: number; offsetY: number; offsetRight: number }) {
   const rf = useReactFlow();
   const btn = "grid size-8 place-items-center rounded-full text-muted transition-colors hover:bg-black/5 hover:text-ink";
   return (
-    <div className="absolute right-4 bottom-4 z-10 flex flex-col gap-0.5 rounded-full bg-white/90 p-1 shadow-float ring-1 ring-black/5 backdrop-blur">
+    <div style={{ right: offsetRight + 16 }} className="absolute bottom-4 z-10 flex flex-col gap-0.5 rounded-full bg-white/90 p-1 shadow-float ring-1 ring-black/5 backdrop-blur transition-[right] duration-300">
       <button className={btn} aria-label="Zoom in" onClick={() => rf.zoomIn({ duration: 250 })}><Plus className="size-4" /></button>
       <button className={btn} aria-label="Zoom out" onClick={() => rf.zoomOut({ duration: 250 })}><Minus className="size-4" /></button>
       <button className={btn} aria-label="Fit workflow" onClick={onFit}><Maximize2 className="size-3.5" /></button>
@@ -167,12 +169,12 @@ function CanvasControls({ onFit, offsetX, offsetY }: { onFit: () => void; offset
 }
 
 /** One canvas per chat — keyed by chat id so switching chats swaps the whole workflow. */
-export function FlowCanvas({ offsetX = 0, offsetY = 0 }: { offsetX?: number; offsetY?: number }) {
+export function FlowCanvas({ offsetX = 0, offsetY = 0, offsetRight = 0 }: { offsetX?: number; offsetY?: number; offsetRight?: number }) {
   const { chat } = useStore();
   return (
     <ReactFlowProvider key={chat.id}>
       <div className="absolute inset-0 bg-white">
-        <Inner offsetX={offsetX} offsetY={offsetY} />
+        <Inner offsetX={offsetX} offsetY={offsetY} offsetRight={offsetRight} />
       </div>
     </ReactFlowProvider>
   );

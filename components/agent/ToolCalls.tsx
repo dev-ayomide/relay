@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, ChevronRight, Loader2, Globe, ArrowUpRight, Wrench } from "lucide-react";
+import { Check, ChevronRight, Loader2, Globe, ArrowUpRight, Wrench, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import type { ToolCall } from "@/lib/types";
 import { PlatformIcon, ToolMark, RelayMark, TOOL_META, PLATFORM_META, type Platform, type ToolId } from "@/components/icons/brands";
@@ -26,7 +26,11 @@ const dur = (c: ToolCall) => (c.endedAt ? `${((c.endedAt - c.startedAt) / 1000).
 function Status({ c, size = 14 }: { c: ToolCall; size?: number }) {
   return (
     <AnimatePresence mode="wait" initial={false}>
-      {c.status === "running" ? (
+      {c.status === "error" ? (
+        <motion.span key="e" initial={{ opacity: 0, scale: 0.4 }} animate={{ opacity: 1, scale: 1 }} className="grid place-items-center rounded-full bg-danger text-white" style={{ width: size, height: size }}>
+          <X style={{ width: size * 0.6, height: size * 0.6 }} strokeWidth={3} />
+        </motion.span>
+      ) : c.status === "running" ? (
         <motion.span key="r" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.6, filter: "blur(2px)" }}>
           <Loader2 className="animate-spin text-accent" style={{ width: size, height: size }} />
         </motion.span>
@@ -55,9 +59,9 @@ export function ToolRows({ calls }: ToolCallsProps) {
       {calls.map((c) => (
         <motion.div key={c.id} layout initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-2.5 py-0.5 text-[13px]">
           <ViaIcon via={c.via} size={18} />
-          <span className={cn("shrink-0", c.status === "running" ? "shimmer-text" : "text-ink-2")}>{c.title}</span>
+          <span title={c.title} className={cn("max-w-[65%] min-w-0 shrink truncate", c.status === "running" ? "shimmer-text" : "text-ink-2")}>{c.title}</span>
           <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-faint">
-            {c.status === "done" ? `→ ${c.result}` : c.progress !== undefined ? `${Math.round(c.progress * 100)}%` : Object.values(c.args).join(" · ")}
+            {c.status === "error" ? `✕ ${c.result ?? "Failed"}` : c.status === "done" ? (c.result ? `→ ${c.result}` : "") : c.progress !== undefined ? `${Math.round(c.progress * 100)}%` : Object.values(c.args).join(" · ")}
           </span>
           <span className="font-mono text-[10.5px] text-faint tabular-nums">{dur(c)}</span>
           <Status c={c} />
@@ -82,8 +86,8 @@ export function ToolCards({ calls }: ToolCallsProps) {
                 <div className="truncate text-[13px] font-medium">{c.title}</div>
                 <div className="font-mono text-[10.5px] text-muted">{c.fn} · {viaName(c.via)}</div>
               </div>
-              <span className={cn("rounded-full px-2 py-0.5 text-[10.5px] font-medium", c.status === "running" ? "bg-accent-soft text-accent" : "bg-mint/10 text-mint")}>
-                {c.status === "running" ? (c.progress !== undefined ? `${Math.round(c.progress * 100)}%` : "Running") : `Done · ${dur(c)}`}
+              <span className={cn("rounded-full px-2 py-0.5 text-[10.5px] font-medium", c.status === "running" ? "bg-accent-soft text-accent" : c.status === "error" ? "bg-danger-soft text-danger-ink" : "bg-mint/10 text-mint")}>
+                {c.status === "running" ? (c.progress !== undefined ? `${Math.round(c.progress * 100)}%` : "Running") : c.status === "error" ? "Failed" : `Done · ${dur(c)}`}
               </span>
               <ChevronRight className={cn("size-3.5 text-faint transition-transform", isOpen && "rotate-90")} />
             </button>
@@ -98,7 +102,7 @@ export function ToolCards({ calls }: ToolCallsProps) {
                     </div>
                     <div>
                       <div className="mb-1 text-[10px] tracking-wider text-faint uppercase">Output</div>
-                      <pre className="rounded-lg bg-white p-2 whitespace-pre-wrap text-ink-2 ring-1 ring-line">{c.result && c.status === "done" ? c.result : "…"}</pre>
+                      <pre className="rounded-lg bg-white p-2 whitespace-pre-wrap text-ink-2 ring-1 ring-line">{c.result && c.status !== "running" ? c.result : "…"}</pre>
                     </div>
                   </div>
                 </motion.div>
@@ -165,7 +169,7 @@ export function ToolCanvasLinks({ calls, onFocus }: ToolCallsProps) {
             />
           )}
           <span className="relative"><ViaIcon via={c.via} size={20} /></span>
-          <span className="relative">{c.status === "done" ? c.result : c.title}</span>
+          <span className="relative">{c.status !== "running" && c.result ? c.result : c.title}</span>
           <span className="relative"><Status c={c} size={13} /></span>
           {c.node && <ArrowUpRight className="relative size-3 text-faint opacity-0 transition-opacity group-hover:opacity-100" />}
         </motion.button>

@@ -14,7 +14,13 @@ export type NicheProps = { posts?: NichePost[] };
 function Thumb({ n, className, big, height, onClick }: { n: NichePost; className?: string; big?: boolean; height?: number; onClick?: () => void }) {
   return (
     <div onClick={onClick} className={cn("relative overflow-hidden", className)} style={{ height, background: `linear-gradient(160deg, ${n.bg[0]}, ${n.bg[1]})` }}>
-      <div className="absolute -top-1/4 -right-1/4 size-3/4 rounded-full bg-white/30 blur-2xl" />
+      {n.cover ? (
+        // Remote TikTok cover: no referrer so the CDN serves it; hidden if it fails, leaving the gradient.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={n.cover} alt="" referrerPolicy="no-referrer" loading="lazy" className="absolute inset-0 size-full object-cover" onError={(e) => (e.currentTarget.style.display = "none")} />
+      ) : (
+        <div className="absolute -top-1/4 -right-1/4 size-3/4 rounded-full bg-white/30 blur-2xl" />
+      )}
       <div className={cn("absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/50 to-transparent", big ? "p-4 pt-16" : "p-2.5 pt-10")}>
         <div className={cn("leading-[1.15] font-semibold tracking-tight text-white", big ? "text-[19px]" : "text-[12.5px]")}>“{n.hook}”</div>
       </div>
@@ -34,7 +40,7 @@ export function NicheMasonry({ posts = NICHE }: NicheProps) {
     <div className="columns-2 gap-2 [column-fill:_balance] sm:columns-3">
       {posts.map((n, i) => (
         <motion.div key={n.id} initial={{ opacity: 0, y: 10, filter: "blur(4px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ delay: i * 0.06 }} className="group mb-2 break-inside-avoid">
-          <div className="cursor-pointer overflow-hidden rounded-xl ring-1 ring-black/5" onClick={() => lb.open({ kind: "niche", index: i })}>
+          <div className="cursor-pointer overflow-hidden rounded-xl ring-1 ring-black/5" onClick={() => lb.open({ kind: "niche", posts, index: i })}>
             <Thumb n={n} className="w-full transition-transform duration-500 group-hover:scale-[1.02]" height={Math.round(n.h * 0.66)} />
           </div>
           <div className="mt-1 flex items-center justify-between px-0.5 text-[11px] text-muted">
@@ -58,7 +64,7 @@ export function NicheRanked({ posts = NICHE }: NicheProps) {
         <span>views / followers</span>
       </div>
       {posts.map((n, i) => (
-        <motion.div key={n.id} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05 }} onClick={() => lb.open({ kind: "niche", index: i })} className="group flex cursor-pointer items-center gap-3 border-b border-line px-3 py-2.5 last:border-0 hover:bg-surface">
+        <motion.div key={n.id} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.05 }} onClick={() => lb.open({ kind: "niche", posts, index: i })} className="group flex cursor-pointer items-center gap-3 border-b border-line px-3 py-2.5 last:border-0 hover:bg-surface">
           <span className="w-4 text-center font-mono text-[12px] text-faint">{i + 1}</span>
           <Thumb n={n} className="aspect-[9/14] w-10 shrink-0 rounded-lg [&>div:nth-child(2)]:hidden [&>div:nth-child(3)]:hidden" />
           <div className="min-w-0 flex-1">
@@ -85,6 +91,7 @@ export function NicheRanked({ posts = NICHE }: NicheProps) {
 
 /* C — swipe deck: keep what inspires you, skip the rest */
 export function NicheDeck({ posts = NICHE }: NicheProps) {
+  const lb = useLightbox();
   const [i, setI] = useState(0);
   const [saved, setSaved] = useState<string[]>([]);
   const next = (keep: boolean) => {
@@ -97,7 +104,7 @@ export function NicheDeck({ posts = NICHE }: NicheProps) {
         <AnimatePresence>
           {[2, 1, 0].map((k) => {
             const n = posts[(i + k) % posts.length];
-            return <DeckCard key={`${n.id}-${i + k}`} n={n} depth={k} onSwipe={next} />;
+            return <DeckCard key={`${n.id}-${i + k}`} n={n} depth={k} onSwipe={next} onOpen={() => lb.open({ kind: "niche", posts, index: (i + k) % posts.length })} />;
           })}
         </AnimatePresence>
       </div>
@@ -121,8 +128,7 @@ export function NicheDeck({ posts = NICHE }: NicheProps) {
   );
 }
 
-function DeckCard({ n, depth, onSwipe }: { n: NichePost; depth: number; onSwipe: (keep: boolean) => void }) {
-  const lb = useLightbox();
+function DeckCard({ n, depth, onSwipe, onOpen }: { n: NichePost; depth: number; onSwipe: (keep: boolean) => void; onOpen: () => void }) {
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-150, 150], [-12, 12]);
   return (
@@ -138,7 +144,7 @@ function DeckCard({ n, depth, onSwipe }: { n: NichePost; depth: number; onSwipe:
         if (Math.abs(info.offset.x) > 90) onSwipe(info.offset.x > 0);
       }}
     >
-      <Thumb n={n} big onClick={() => lb.open({ kind: "niche", index: NICHE.indexOf(n) })} className="group size-full cursor-grab rounded-2xl shadow-float ring-1 ring-black/5 active:cursor-grabbing" />
+      <Thumb n={n} big onClick={onOpen} className="group size-full cursor-grab rounded-2xl shadow-float ring-1 ring-black/5 active:cursor-grabbing" />
     </motion.div>
   );
 }

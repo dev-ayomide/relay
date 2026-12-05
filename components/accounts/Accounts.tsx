@@ -7,25 +7,33 @@ import { cn } from "@/lib/cn";
 import { useStore, handleFor } from "@/lib/store";
 import { PLATFORMS, PLATFORM_META, PlatformIcon, type Platform } from "@/components/icons/brands";
 
-/** Mock OAuth: a short "authorising" beat, then the account is linked to the open project. */
+/**
+ * Linking accounts: a popup runs Facebook Login (or, in development, links the test account from
+ * .env), and the account then counts for the open project. TikTok shows as not set up until its
+ * app keys exist.
+ */
 export function useConnectFlow() {
-  const { project, connect, disconnect } = useStore();
+  const { state, connected, connect, disconnect } = useStore();
   const [pending, setPending] = useState<Platform | null>(null);
-  const go = (p: Platform) => {
-    if (pending || project.connected.includes(p)) return;
+  const social = state.social;
+  const go = async (p: Platform) => {
+    if (pending || connected.includes(p)) return;
     setPending(p);
-    setTimeout(() => {
-      connect(p);
+    try {
+      await connect(p);
+    } finally {
       setPending(null);
-    }, 900);
+    }
   };
-  return { connected: project.connected, pending, go, disconnect, handle: (p: Platform) => handleFor(project, p) };
+  const available = (p: Platform) => !!social?.available[p];
+  const canPublish = (p: Platform) => !!social?.canPublish[p];
+  return { connected, pending, go, disconnect, available, canPublish, testMode: !!social?.testMode, handle: (p: Platform) => handleFor(social, p) };
 }
 
 /* ---------------- Top‑right stack ---------------- */
 
 export function AccountStack() {
-  const { connected, pending, go, disconnect, handle } = useConnectFlow();
+  const { connected, pending, go, disconnect, handle, available, canPublish, testMode } = useConnectFlow();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -61,7 +69,7 @@ export function AccountStack() {
             </motion.span>
           )}
         </div>
-        <span className="pr-1.5 text-[12px] text-ink-2">{connected.length ? `${connected.length} linked` : "Link accounts"}</span>
+        <span className="hidden pr-1.5 text-[12px] text-ink-2 sm:inline">{connected.length ? `${connected.length} linked` : "Link accounts"}</span>
       </button>
 
       <AnimatePresence>
@@ -82,21 +90,23 @@ export function AccountStack() {
                   <PlatformIcon platform={p} size={13} mode="tile" />
                   <div className="min-w-0 flex-1">
                     <div className="text-[13px] leading-tight font-medium">{m.name}</div>
-                    <div className="truncate text-[11.5px] leading-tight text-muted">{on ? `${handle(p)} · ${m.followers}` : "Not linked"}</div>
+                    <div className="truncate text-[11.5px] leading-tight text-muted">
+                      {on ? `${handle(p)}${canPublish(p) ? "" : " · posting off"}` : available(p) ? "Not linked" : "Not set up yet"}
+                    </div>
                   </div>
                   {on ? (
                     <button onClick={() => disconnect(p)} className="flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] text-muted ring-1 ring-line transition-colors hover:bg-white hover:text-danger hover:ring-danger/30">
                       <Unplug className="size-3" />Disconnect
                     </button>
                   ) : (
-                    <button onClick={() => go(p)} className="flex h-7 items-center gap-1 rounded-full bg-ink px-2.5 text-[11.5px] font-medium text-white">
+                    <button onClick={() => go(p)} disabled={!available(p) || pending !== null} className="flex h-7 items-center gap-1 rounded-full bg-ink px-2.5 text-[11.5px] font-medium text-white disabled:bg-surface-2 disabled:text-faint">
                       {pending === p ? <Loader2 className="size-3 animate-spin" /> : <Plus className="size-3" />}Connect
                     </button>
                   )}
                 </div>
               );
             })}
-            <div className="mt-1 flex items-center gap-1.5 border-t border-line px-2 pt-2 pb-1 text-[11px] text-faint"><ShieldCheck className="size-3" />Read insights + publish only. Never DMs.</div>
+            <div className="mt-1 flex items-center gap-1.5 border-t border-line px-2 pt-2 pb-1 text-[11px] text-faint"><ShieldCheck className="size-3" />{testMode ? "Dev mode: links the test accounts from .env." : "Publish only, and only after you approve. Never DMs."}</div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -107,7 +117,7 @@ export function AccountStack() {
 /* ---------------- Row above the composer (first run) ---------------- */
 
 export function ConnectRow({ className }: { className?: string }) {
-  const { connected, pending, go, handle } = useConnectFlow();
+  const { connected, pending, go, handle, available } = useConnectFlow();
   return (
     <div className={cn("flex flex-wrap items-center justify-center gap-2", className)}>
       {PLATFORMS.map((p, i) => {
@@ -121,8 +131,10 @@ export function ConnectRow({ className }: { className?: string }) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 + i * 0.06, layout: { type: "spring", bounce: 0.2 } }}
             onClick={() => go(p)}
+            disabled={!on && !available(p)}
+            title={!on && !available(p) ? `${m.name} isn't set up on this server yet` : undefined}
             className={cn(
-              "flex h-9 items-center gap-2 rounded-full pr-3.5 pl-1.5 text-[12.5px] transition-all",
+              "flex h-9 items-center gap-2 rounded-full pr-3.5 pl-1.5 text-[12.5px] transition-all disabled:opacity-45",
               on ? "bg-white text-ink shadow-soft ring-1 ring-mint/40" : "bg-white text-ink-2 ring-1 ring-line hover:shadow-soft hover:ring-line-2",
             )}
           >
