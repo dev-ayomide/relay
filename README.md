@@ -89,7 +89,7 @@ sequenceDiagram
   M->>T: scout_niche → plan_week (one at a time)
   T-->>B: data-node parts (canvas updates as they happen)
   T-->>M: results (posts, patterns, plan)
-  M-->>B: short reply; tool outputs → cards + Studio
+  M-->>B: short reply, tool outputs → cards + Studio
   Note over B: browser tools (make_video…) run here,<br/>their result is sent back and the run continues
 ```
 
