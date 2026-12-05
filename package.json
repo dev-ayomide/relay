@@ -13,6 +13,10 @@
   "dependencies": {
     "@ai-sdk/openai": "^4.0.130",
     "@ai-sdk/react": "^4.0.196",
+    "@remotion/media": "^4.0.548",
+    "@remotion/player": "^4.0.548",
+    "@remotion/transitions": "^4.0.548",
+    "@remotion/web-renderer": "^4.0.548",
     "@vercel/blob": "^2.9.0",
     "@xyflow/react": "^13.0.3",
     "ai": "^7.1.1",
@@ -22,7 +26,9 @@
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "remotion": "^4.0.548",
     "server-only": "^0.0.1",
+    "sharp": "^0.35.6",
     "simple-icons": "^16.39.0",
     "tailwind-merge": "^3.7.3",
     "zod": "^4.6.7"

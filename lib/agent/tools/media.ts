@@ -1,70 +1,45 @@
 import "server-only";
-import { generateText, Output, tool } from "ai";
+import { tool } from "ai";
 import { z } from "zod";
 import { canvasNode, runOnNode } from "../canvas";
-import { brandBrief } from "../instructions";
-import { CALL, modelFor, sparkModelId } from "../models";
+import { sparkModelId } from "../models";
 import { reviewSchema, type RenderedVideo, type Review } from "../schemas";
 import type { ToolContext } from "./context";
 import { RelayError } from "@/lib/errors";
 import { isBlobVideoUrl } from "@/lib/media/uploads";
-import { getRender, startAnimation, VIDEO_SIZE, waitForRender } from "@/lib/media/deapi";
-import { generateImage, trackObject, watchVideo, type Tracking, type VideoSource } from "@/lib/media/meta-media";
+import { getRender } from "@/lib/media/deapi";
+import { makeStory, storySeconds, waitForReel } from "@/lib/video/make-story";
+import { isStoryId } from "@/lib/video/story";
+import { trackObject, watchVideo, type Tracking, type VideoSource } from "@/lib/media/meta-media";
 
 /* ------------------------------------------------------------------ */
 /* make_video                                                          */
 /* ------------------------------------------------------------------ */
 
-const shot = z.object({
-  title: z.string().max(120).describe("Working title, under 8 words"),
-  caption: z.string().max(1000).describe("The post caption in the brand's voice: a hook line, one line of value, 2-4 niche hashtags"),
-  imagePrompt: z.string().max(1500).describe("The opening frame as a photograph: subject, setting, light, lens. Vertical 9:16. No text, logos or UI copy in the image."),
-  motionPrompt: z.string().max(800).describe("What moves during the shot: one continuous camera move and subject motion. No cuts."),
-});
-
-/** How long the tool waits for a render before handing back a job id the browser keeps checking. */
-const RENDER_WAIT_MS = 150_000;
-
 export const makeVideo = ({ writer, project }: ToolContext) =>
   tool({
     description:
-      "Make a short vertical video (one continuous shot, 3-10 s) from an idea: writes the shot and caption, draws the first frame, " +
-      "then animates it. Takes about a minute and a half. Returns a jobId: pass it to publish or critique_video.",
+      "Make a short vertical video (9:16, 10-20 s) from an idea: writes a 3-4 scene storyboard, draws each scene, records a voiceover " +
+      "with word-timed captions, and ends on a branded card. Takes about 30 seconds. Returns a jobId: pass it to publish or critique_video.",
     inputSchema: z.object({
       idea: z.string().max(500).describe("The hook or idea the video is built on"),
-      seconds: z.number().int().min(3).max(10).default(5),
+      seconds: z.number().int().min(8).max(25).default(14),
     }),
     execute: async ({ idea, seconds }, { toolCallId, abortSignal }) => {
       const node = canvasNode(writer, { action: "create", title: "Make a video", call: toolCallId });
-      node.start("Writing the shot");
+      node.start("Writing the storyboard");
 
       return runOnNode(node, async (): Promise<RenderedVideo & { summary: string }> => {
-        const { output: s } = await generateText({
-          ...CALL,
-          model: modelFor("subtask"),
-          abortSignal,
-          output: Output.object({ schema: shot }),
-          system: `You direct short vertical social videos for this brand.\n${brandBrief(project)}\nOne shot that earns attention in the first second. Real, specific scenes; no stock-photo clichés.`,
-          prompt: `Idea: ${idea}\nLength: ${seconds} seconds.`,
-        });
-
-        node.step("Drawing the first frame", 0.15);
-        const frame = await generateImage(`${s.imagePrompt}\nPhotorealistic, vertical 9:16 composition, no text.`, { size: `${VIDEO_SIZE.width}x${VIDEO_SIZE.height}`, signal: abortSignal });
-
-        node.step("Starting the render", 0.3);
-        const jobId = await startAnimation({ image: frame, prompt: s.motionPrompt, seconds, signal: abortSignal });
-        const job = await waitForRender(jobId, { maxMs: RENDER_WAIT_MS, signal: abortSignal, onProgress: (pct) => node.step(`Rendering ${seconds}s · ${pct}%`, 0.3 + (pct / 100) * 0.65) });
-
-        if (job.status === "error") throw new RelayError("upstream", `The render failed (${job.error}).`, { retryable: job.retryable ?? true });
-        const status = job.status === "done" ? "done" : "rendering";
-        node.done(status === "done" ? `${s.title} · 0:${String(seconds).padStart(2, "0")}` : "Still rendering", { video: { jobId } });
+        const story = await makeStory({ idea, seconds, project, signal: abortSignal, onStep: node.step });
+        const length = storySeconds(story);
+        node.done(`${story.title} · 0:${String(length).padStart(2, "0")}`, { video: { jobId: story.id } });
         return {
-          summary: status === "done" ? `Made "${s.title}" (${seconds}s, 9:16). Caption drafted.` : `"${s.title}" is still rendering; it will appear when ready.`,
-          jobId,
-          title: s.title,
-          caption: s.caption,
-          seconds,
-          status,
+          summary: `Made "${story.title}" (${length}s, ${story.scenes.length} scenes${story.voice ? ", voiceover and captions" : ", captions"}). Caption drafted. The MP4 finishes rendering in the user's browser in under a minute.`,
+          jobId: story.id,
+          title: story.title,
+          caption: story.caption,
+          seconds: length,
+          status: "done",
         };
       });
     },
@@ -103,9 +78,10 @@ const SPARK_REVIEW = {
   },
 } as const;
 
-const FPS = 24;
+/** Frames per second of the source, for turning SAM's frame numbers into seconds. */
+const fpsOf = (source: Review["source"]) => (source.kind === "render" && !isStoryId(source.id) ? 24 : 30);
 
-function measurements(t: Tracking): Review["tracking"] {
+function measurements(t: Tracking, FPS: number): Review["tracking"] {
   return {
     concept: t.concept,
     firstSeenSec: t.firstFrame === null ? null : Math.round((t.firstFrame / FPS) * 10) / 10,
@@ -144,7 +120,10 @@ export const critiqueVideo = ({ writer, project }: ToolContext) =>
       return runOnNode(node, async (): Promise<Review> => {
         let video: VideoSource;
         let source: Review["source"];
-        if (jobId) {
+        if (jobId && isStoryId(jobId)) {
+          video = { url: await waitForReel(jobId, { maxMs: 90_000, signal: abortSignal, onWait: () => node.step("Waiting for the MP4 from your browser", 0.15) }) };
+          source = { kind: "render", id: jobId, name: name ?? "Relay's video" };
+        } else if (jobId) {
           const job = await getRender(jobId, abortSignal);
           if (!job.url) throw new RelayError("bad_request", job.status === "error" ? "That video failed to render." : "That video is still rendering. Try again in a moment.", { retryable: job.status !== "error" });
           video = { url: job.url };
@@ -162,7 +141,7 @@ export const critiqueVideo = ({ writer, project }: ToolContext) =>
         // Measure first, so the critique can't contradict what's actually on screen.
         node.step(`Tracking "${subject}" frame by frame`, 0.25);
         const tracking = await trackObject({ video, concept: subject, signal: abortSignal })
-          .then(measurements)
+          .then((t) => measurements(t, fpsOf(source)))
           .catch((e) => {
             if (abortSignal?.aborted) throw e;
             console.warn("[relay] SAM tracking failed; reviewing without it", e);

@@ -7,6 +7,7 @@ import { cn } from "@/lib/cn";
 import { NICHE, VIDEO, type NichePost, type Scene } from "@/lib/mock-data";
 import type { RenderedVideo } from "@/lib/agent/schemas";
 import { useRender } from "@/lib/client/use-render";
+import { ReelMedia } from "./ReelMedia";
 import { PlatformIcon, PLATFORM_META, ToolMark, type Platform } from "@/components/icons/brands";
 import { FakeFrame, usePlayback, fmt } from "./FakeVideo";
 
@@ -42,7 +43,10 @@ export function LightboxProvider({ children, onAction }: { children: ReactNode; 
   useEffect(() => {
     if (!item) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
+      if (e.key === "Escape") {
+        e.preventDefault(); // so the panel underneath stays open
+        close();
+      }
       if (e.key === "ArrowRight") step(1);
       if (e.key === "ArrowLeft") step(-1);
     };
@@ -55,7 +59,7 @@ export function LightboxProvider({ children, onAction }: { children: ReactNode; 
       {children}
       <AnimatePresence>
         {item && (
-          <motion.div key="lb" className="fixed inset-0 z-[60] flex items-center justify-center p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <motion.div key="lb" role="dialog" aria-modal="true" className="fixed inset-0 z-[60] flex items-center justify-center p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <div className="absolute inset-0 bg-[#0b0b0c]/70 backdrop-blur-md" onClick={close} />
             <motion.div
               initial={{ y: 24, scale: 0.97, opacity: 0 }}
@@ -260,14 +264,10 @@ function RenderView({ video, onAction }: { video: RenderedVideo; onAction: (t: s
   return (
     <>
       <div className="relative h-[min(80vh,740px)] max-w-[calc(100vw-420px)] overflow-hidden rounded-[28px] bg-black shadow-[0_30px_80px_-20px_rgba(0,0,0,0.6)] ring-1 ring-white/10" style={{ aspectRatio: "9/16" }}>
-        {r.url ? (
-          <video src={r.url} autoPlay loop playsInline controls onError={r.refresh} className="size-full object-cover" />
-        ) : (
-          <div className="grid size-full place-items-center text-[12px] text-white/70">{r.status === "error" ? r.error : "Loading the video…"}</div>
-        )}
+        <ReelMedia r={r} full />
       </div>
       <Side>
-        <div className="flex items-center gap-2 text-[12px] text-muted">Made by Relay · Muse Image + LTX‑2.5 · 0:{String(video.seconds).padStart(2, "0")}</div>
+        <div className="flex items-center gap-2 text-[12px] text-muted">Made by Relay · {r.story ? `Muse Image${r.story.voice ? " · ElevenLabs voice" : ""} · Remotion` : "Muse Image + LTX‑2.5"} · 0:{String(video.seconds).padStart(2, "0")}</div>
         <h3 className="mt-2 font-serif text-[26px] leading-[1.08] tracking-tight">{video.title}</h3>
         <div className="mt-4 text-[12px] font-medium">Caption</div>
         <p className="mt-1 text-[13px] leading-relaxed whitespace-pre-wrap text-ink-2">{video.caption}</p>

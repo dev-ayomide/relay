@@ -9,6 +9,7 @@ export type ErrorCode =
   | "upstream" // a provider failed or returned something unusable
   | "timeout"
   | "blocked_url" // SSRF guard
+  | "not_found"
   | "not_configured"; // a feature whose key is missing
 
 const STATUS: Record<ErrorCode, number> = {
@@ -18,6 +19,7 @@ const STATUS: Record<ErrorCode, number> = {
   upstream: 502,
   timeout: 504,
   blocked_url: 400,
+  not_found: 404,
   not_configured: 503,
 };
 

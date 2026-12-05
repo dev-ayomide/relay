@@ -20,6 +20,9 @@ export const env = {
   jinaKey: read("JINA_API_KEY"),
   /** deAPI: image-to-video rendering. */
   deapiKey: read("DEAPI") ?? read("DEAPI_API_KEY"),
+  /** ElevenLabs text-to-speech (voiceovers with word timings). */
+  elevenlabsKey: read("ELEVENLABS_API_KEY") ?? read("ELEVENLABS_API_KEY_BACKUP"),
+  elevenlabsVoice: read("ELEVENLABS_VOICE_ID") ?? "JBFqnCBsd6RMkjVDRZzb",
   /** Vercel Blob: lets the browser upload review videos directly (past the 4.5 MB function body limit). */
   blobToken: read("BLOB_READ_WRITE_TOKEN"),
   apifyToken: read("APIFY_TOKEN"),
@@ -42,6 +45,8 @@ export const env = {
    * Platforms allowed to really publish. Empty by default: nothing posts until you opt in,
    * e.g. PUBLISH_ALLOW=facebook. A platform not listed is refused before the user is even asked.
    */
+  /** TikTok Login Kit + Content Posting API (developers.tiktok.com). */
+  tiktok: { clientKey: read("TIKTOK_CLIENT_KEY"), clientSecret: read("TIKTOK_CLIENT_SECRET"), scopes: read("TIKTOK_SCOPES") ?? "user.info.basic,video.publish" },
   publishAllow: new Set((read("PUBLISH_ALLOW") ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean)),
 
   /**
