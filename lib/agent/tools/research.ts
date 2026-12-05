@@ -7,6 +7,7 @@ import { CALL, modelFor } from "../models";
 import { nichePatternSchema, type NichePost } from "../schemas";
 import type { ToolContext } from "./context";
 import { topTikToks, type TikTokPost } from "@/lib/research/tiktok";
+import { lastScrape, saveScrape } from "@/lib/research/cache";
 import { RelayError } from "@/lib/errors";
 
 /* ------------------------------------------------------------------ */
@@ -79,7 +80,20 @@ export const scoutNiche = ({ writer, project }: ToolContext) =>
 
       return runOnNode(node, async () => {
         if (!tags.length) throw new RelayError("bad_request", "No hashtags to search. Read the site first or give me some.", { retryable: false });
-        const all = await topTikToks(tags, { perTag: 12, signal: abortSignal });
+        // Live scrape; if the scraper fails, fall back to the last good one for these hashtags (and say so).
+        let cachedAt: string | undefined;
+        const all = await topTikToks(tags, { perTag: 12, signal: abortSignal }).then(
+          async (posts) => (await saveScrape(tags, posts), posts),
+          async (e) => {
+            if (abortSignal?.aborted) throw e;
+            const snap = await lastScrape(tags);
+            if (!snap) throw e;
+            console.warn("[relay] live research failed; using the cached scrape", e);
+            cachedAt = snap.at;
+            node.step(`Live search failed; using research from ${ago(snap.at)}`, 0.4);
+            return snap.posts;
+          },
+        );
         const creators = new Set(all.map((p) => p.author)).size;
         node.step(`Read ${all.length} posts from ${creators} creators`, 0.6);
 
@@ -120,10 +134,21 @@ export const scoutNiche = ({ writer, project }: ToolContext) =>
         node.done(`${output.patterns.length} patterns · ${lead ? `${lead.name} leads` : `${posts.length} posts`}`, {
           posts,
         });
-        return { summary: output.summary, hashtags: tags, patterns: output.patterns, posts };
+        return {
+          summary: output.summary,
+          hashtags: tags,
+          patterns: output.patterns,
+          posts,
+          ...(cachedAt ? { note: `Live TikTok search failed, so this uses the last research for these hashtags, from ${ago(cachedAt)}. Tell the user.` } : {}),
+        };
       });
     },
   });
+
+function ago(iso: string) {
+  const h = Math.round((Date.now() - Date.parse(iso)) / 3_600_000);
+  return h < 1 ? "the last hour" : h < 48 ? `${h} hour${h === 1 ? "" : "s"} ago` : `${Math.round(h / 24)} days ago`;
+}
 
 function line(p: TikTokPost) {
   return `- id=${p.id} @${p.author} (${compact(p.followers ?? 0)} followers) ${compact(p.views)} views, ${engagement(p).toFixed(1)}% eng, ${Math.round(p.seconds)}s: "${p.caption.replace(/\s+/g, " ").slice(0, 220)}"`;
