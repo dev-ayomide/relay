@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Paperclip, Square, Sparkles, ChevronDown } from "lucide-react";
+import { ArrowUp, Paperclip, Square, Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useStore, suggestionsFor, STARTERS } from "@/lib/store";
+import { AgentError, uploadMedia } from "@/lib/client/agent-transport";
 import { ACTION_META } from "@/components/icons/actions";
 import { Message } from "./Message";
 import { RelayMark } from "@/components/icons/brands";
@@ -88,12 +89,11 @@ export function FirstRun() {
   );
 }
 
-const MODELS = ["Auto", "Veo 3", "Kling 2.1", "Runway Gen‑4"];
 
 export function Composer({ className, floating, big }: { className?: string; floating?: boolean; big?: boolean }) {
   const { chat, send, stop } = useStore();
   const [text, setText] = useState("");
-  const [model, setModel] = useState(0);
+  const { input: fileInput, uploading, pick } = useAttach();
   const busy = chat.busy;
   const chips = big ? [] : suggestionsFor(chat);
 
@@ -148,16 +148,15 @@ export function Composer({ className, floating, big }: { className?: string; flo
             className={cn("block max-h-40 w-full resize-none bg-transparent px-4 pt-3.5 pb-1 outline-none placeholder:text-faint", big ? "min-h-[64px] text-[15px]" : "min-h-[48px] text-[14px]")}
           />
           <div className="flex items-center gap-1 px-2 pb-2">
+            <input ref={fileInput} type="file" accept="video/mp4,video/quicktime" hidden onChange={(e) => pick(e, text.trim())} />
             <button
-              onClick={() => !busy && send("Can you review this video before I post it?", { name: "launch-teaser-v3.mp4", size: "18.2 MB", duration: "0:34" })}
-              title="Attach a video for review"
-              className="grid size-8 place-items-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+              onClick={() => !busy && !uploading && fileInput.current?.click()}
+              disabled={busy || uploading}
+              title="Attach a video for review (MP4 or MOV)"
+              className="flex h-8 items-center gap-1.5 rounded-full px-2 text-[12px] text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-60"
               aria-label="Attach a video"
             >
-              <Paperclip className="size-4" />
-            </button>
-            <button onClick={() => setModel((m) => (m + 1) % MODELS.length)} className="flex h-8 items-center gap-1 rounded-full px-2.5 text-[12px] text-muted transition-colors hover:bg-surface-2 hover:text-ink" title="Video model">
-              <Sparkles className="size-3.5" />{MODELS[model]}<ChevronDown className="size-3" />
+              {uploading ? <><Loader2 className="size-4 animate-spin" />Uploading…</> : <Paperclip className="size-4" />}
             </button>
             <div className="ml-auto flex items-center gap-1">
               {busy ? (
@@ -173,4 +172,48 @@ export function Composer({ className, floating, big }: { className?: string; flo
       </div>
     </div>
   );
+}
+
+/** Hosting caps request bodies (Vercel: ~4.5 MB), so check before uploading. */
+const MAX_UPLOAD_BYTES = Number(process.env.NEXT_PUBLIC_MAX_UPLOAD_MB ?? 4.5) * 1024 * 1024;
+const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
+
+/** How long a local video is, read from its metadata (no upload needed). */
+function videoLength(file: File): Promise<string> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const v = document.createElement("video");
+    const done = (s: number) => {
+      URL.revokeObjectURL(url);
+      resolve(Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "?");
+    };
+    v.preload = "metadata";
+    v.onloadedmetadata = () => done(v.duration);
+    v.onerror = () => done(NaN);
+    v.src = url;
+  });
+}
+
+/** Attach a video: check it, upload it for review, then send it with whatever's typed (or a default ask). */
+function useAttach() {
+  const { send, notify } = useStore();
+  const input = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const pick = async (e: React.ChangeEvent<HTMLInputElement>, typed: string) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // picking the same file again should still trigger
+    if (!file) return;
+    if (!/^video\/(mp4|quicktime)$/.test(file.type)) return notify("Attach an MP4 or MOV video.");
+    if (file.size > MAX_UPLOAD_BYTES) return notify(`That video is ${mb(file.size)}; the limit here is ${mb(MAX_UPLOAD_BYTES)}. Try a shorter or lighter export.`);
+    setUploading(true);
+    try {
+      const [duration, uploaded] = await Promise.all([videoLength(file), uploadMedia(file)]);
+      send(typed || "Can you review this video before I post it?", { name: uploaded.name, size: mb(file.size), duration, fileId: uploaded.fileId });
+    } catch (err) {
+      notify(err instanceof AgentError ? err.message : "Couldn't upload the video.");
+    } finally {
+      setUploading(false);
+    }
+  };
+  return { input, uploading, pick };
 }

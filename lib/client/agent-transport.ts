@@ -64,6 +64,14 @@ export async function* streamAgent(opts: {
   if (streamError) throw new AgentError("upstream", streamError, true);
 }
 
+/** POST /api/media: upload a video for review; returns its id in Meta's Files API. */
+export async function uploadMedia(file: File): Promise<{ fileId: string; name: string }> {
+  const form = new FormData();
+  form.set("file", file, file.name);
+  const res = await checkedFetch("/api/media", { method: "POST", body: form });
+  return (await res.json()) as { fileId: string; name: string };
+}
+
 /** POST /api/site: read a site into a brand profile (onboarding, New project). */
 export async function readSite(url: string, signal?: AbortSignal) {
   const res = await checkedFetch("/api/site", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }), signal });

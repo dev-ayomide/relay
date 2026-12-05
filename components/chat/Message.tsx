@@ -5,6 +5,8 @@ import { FileVideo, ThumbsUp, ThumbsDown, RotateCcw, AlertCircle, ArrowUpRight }
 import { cn } from "@/lib/cn";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { PublishCard } from "@/components/content/PublishCard";
+import { RenderCard } from "@/components/content/RenderCard";
+import { ReviewCard } from "@/components/content/ReviewCard";
 import type { Msg } from "@/lib/types";
 import { handleFor, useStore } from "@/lib/store";
 import { Slot } from "@/components/lab/Slot";
@@ -182,6 +184,18 @@ export function Message({ m }: { m: Msg }) {
               Retry
             </button>
           )}
+        </motion.div>
+      );
+    case "render":
+      return (
+        <motion.div {...enter}>
+          <RenderCard video={m.video} />
+        </motion.div>
+      );
+    case "review":
+      return (
+        <motion.div {...enter}>
+          <ReviewCard review={m.review} />
         </motion.div>
       );
     case "publish":

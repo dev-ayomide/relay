@@ -1,6 +1,6 @@
 import type { Platform, ToolId } from "@/components/icons/brands";
 import type { AgentRun } from "@/components/vendor/aicss/agent-runs/AgentRuns";
-import type { BrandProfile, NichePattern, NichePost, NodePart, PlanItem } from "./agent/schemas";
+import type { BrandProfile, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review } from "./agent/schemas";
 import type { RelayUIMessage } from "./agent/ui-types";
 
 export type CallStatus = "running" | "done" | "error";
@@ -37,12 +37,16 @@ export type Msg =
   | { kind: "niche"; id: string; posts?: NichePost[]; patterns?: NichePattern[] }
   | { kind: "plan"; id: string; items?: PlanItem[] }
   | { kind: "error"; id: string; text: string; retryable: boolean }
+  /** A video Relay rendered (make_video). */
+  | { kind: "render"; id: string; video: RenderedVideo }
+  /** A review of a video (critique_video). */
+  | { kind: "review"; id: string; review: Review }
   /** A real post: asks for approval, then shows the outcome. */
   | {
       kind: "publish";
       id: string;
       toolCallId: string;
-      input: { platform: "facebook" | "instagram"; caption: string; visibility: "private" | "public" };
+      input: { platform: "facebook" | "instagram"; caption: string; visibility: "private" | "public"; jobId?: string };
       state: "checking" | "asking" | "posting" | "done" | "failed" | "declined";
       approvalId?: string;
       /** Why it wasn't posted, when the server's policy refused it. */

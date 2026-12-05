@@ -49,8 +49,8 @@ describe("project (stream → view)", () => {
   });
 
   it("lists browser tools that still need an answer, and hides them from the tool rows", () => {
-    const v = project(msg([{ type: "tool-make_video", toolCallId: "c4", state: "input-available", input: { idea: "x" } }]), new Map(), 1);
-    expect(v.browserCalls).toEqual([{ toolCallId: "c4", name: "make_video", input: { idea: "x" } }]);
+    const v = project(msg([{ type: "tool-request_connection", toolCallId: "c4", state: "input-available", input: { reason: "x" } }]), new Map(), 1);
+    expect(v.browserCalls).toEqual([{ toolCallId: "c4", name: "request_connection", input: { reason: "x" } }]);
     expect(v.msgs).toEqual([]);
   });
 
@@ -72,7 +72,7 @@ describe("project (stream → view)", () => {
 describe("withToolOutput", () => {
   it("answers only the matching pending call", () => {
     const m = msg([
-      { type: "tool-make_video", toolCallId: "a", state: "input-available", input: {} },
+      { type: "tool-request_connection", toolCallId: "a", state: "input-available", input: {} },
       { type: "tool-critique_video", toolCallId: "b", state: "input-available", input: {} },
     ]);
     const next = withToolOutput(m, "a", { summary: "done" });

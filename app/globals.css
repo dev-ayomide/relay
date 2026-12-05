@@ -19,6 +19,8 @@
   --color-accent-soft: #eeeeff;
   --color-pink: #f25ca2;
   --color-amber: #ffb547;
+  /* Text on an amber fill (readable contrast). */
+  --color-amber-ink: #8a5a00;
   --color-mint: #19c29b;
   /* Errors: the mark (icons, failed status), its soft fill, the text on that fill, and its outline. */
   --color-danger: #e5484d;

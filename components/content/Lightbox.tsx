@@ -5,11 +5,13 @@ import { AnimatePresence, motion } from "motion/react";
 import { X, ChevronLeft, ChevronRight, Play, Pause, Volume2, VolumeX, Eye, Heart, Clock, Sparkles, Wand2, Send, RefreshCw, Download, Bookmark, ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { NICHE, VIDEO, type NichePost, type Scene } from "@/lib/mock-data";
+import type { RenderedVideo } from "@/lib/agent/schemas";
+import { useRender } from "@/lib/client/use-render";
 import { PlatformIcon, PLATFORM_META, ToolMark, type Platform } from "@/components/icons/brands";
 import { FakeFrame, usePlayback, fmt } from "./FakeVideo";
 
 /** `posts` defaults to the sample board; research results pass their own. */
-export type LightboxItem = { kind: "generated" } | { kind: "niche"; index: number; posts?: NichePost[] };
+export type LightboxItem = { kind: "generated" } | { kind: "niche"; index: number; posts?: NichePost[] } | { kind: "render"; video: RenderedVideo };
 
 type Ctx = { open: (item: LightboxItem) => void };
 const LightboxCtx = createContext<Ctx>({ open: () => {} });
@@ -64,6 +66,8 @@ export function LightboxProvider({ children, onAction }: { children: ReactNode; 
             >
               {item.kind === "niche" ? (
                 <NicheView key={item.index} post={(item.posts ?? NICHE)[item.index]} onAction={(t) => { close(); onAction?.(t); }} />
+              ) : item.kind === "render" ? (
+                <RenderView video={item.video} onAction={(t) => { close(); onAction?.(t); }} />
               ) : (
                 <GeneratedView onAction={(t) => { close(); onAction?.(t); }} />
               )}
@@ -244,6 +248,35 @@ function NicheView({ post, onAction }: { post: NichePost; onAction: (t: string) 
           <button onClick={() => onAction(`Make a video like “${post.hook}” for us`)} className="flex h-10 items-center justify-center gap-2 rounded-full bg-ink text-[13px] font-medium text-white"><Wand2 className="size-4" />Make one like this</button>
           <button className="flex h-10 items-center justify-center gap-2 rounded-full text-[13px] ring-1 ring-line hover:bg-surface"><Bookmark className="size-4" />Save to inspiration</button>
           <div className="text-center text-[11px] text-faint">← → to browse · space to pause · esc to close</div>
+        </div>
+      </Side>
+    </>
+  );
+}
+
+/** A video Relay made, with the real file and native controls. */
+function RenderView({ video, onAction }: { video: RenderedVideo; onAction: (t: string) => void }) {
+  const r = useRender(video.jobId);
+  return (
+    <>
+      <div className="relative h-[min(80vh,740px)] max-w-[calc(100vw-420px)] overflow-hidden rounded-[28px] bg-black shadow-[0_30px_80px_-20px_rgba(0,0,0,0.6)] ring-1 ring-white/10" style={{ aspectRatio: "9/16" }}>
+        {r.url ? (
+          <video src={r.url} autoPlay loop playsInline controls onError={r.refresh} className="size-full object-cover" />
+        ) : (
+          <div className="grid size-full place-items-center text-[12px] text-white/70">{r.status === "error" ? r.error : "Loading the video…"}</div>
+        )}
+      </div>
+      <Side>
+        <div className="flex items-center gap-2 text-[12px] text-muted">Made by Relay · Muse Image + LTX‑2.5 · 0:{String(video.seconds).padStart(2, "0")}</div>
+        <h3 className="mt-2 font-serif text-[26px] leading-[1.08] tracking-tight">{video.title}</h3>
+        <div className="mt-4 text-[12px] font-medium">Caption</div>
+        <p className="mt-1 text-[13px] leading-relaxed whitespace-pre-wrap text-ink-2">{video.caption}</p>
+        <div className="mt-auto flex flex-col gap-2 pt-6">
+          <button onClick={() => onAction(`Post the video "${video.title}" to Facebook, privately`)} className="flex h-10 items-center justify-center gap-2 rounded-full bg-ink text-[13px] font-medium text-white"><Send className="size-4" />Post it</button>
+          <button onClick={() => onAction(`Review the video "${video.title}"`)} className="flex h-9 items-center justify-center gap-1.5 rounded-full text-[12.5px] ring-1 ring-line hover:bg-surface"><RefreshCw className="size-3.5" />Review it</button>
+          {r.url && (
+            <a href={r.url} download target="_blank" rel="noopener noreferrer" className="flex h-9 items-center justify-center gap-1.5 rounded-full text-[12.5px] ring-1 ring-line hover:bg-surface"><Download className="size-3.5" />Download</a>
+          )}
         </div>
       </Side>
     </>

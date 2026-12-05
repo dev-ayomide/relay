@@ -1,5 +1,5 @@
 import { BROWSER_TOOL_NAMES, type BrowserToolName } from "@/lib/agent/tools/browser";
-import type { BrandProfile, NodePart } from "@/lib/agent/schemas";
+import type { BrandProfile, NodePart, RenderedVideo, Review } from "@/lib/agent/schemas";
 import type { RelayPart, RelayUIMessage } from "@/lib/agent/ui-types";
 import type { Msg, ToolCall } from "@/lib/types";
 
@@ -30,7 +30,7 @@ export type View = {
 /** When each tool call started and ended, kept by the caller across chunks (parts carry no times). */
 export type Clock = Map<string, { start: number; end?: number }>;
 
-export type ServerTool = "read_site" | "scout_niche" | "plan_week" | "write_copy";
+export type ServerTool = "read_site" | "scout_niche" | "plan_week" | "write_copy" | "make_video" | "critique_video";
 export type ToolOutput = { toolCallId: string; name: ServerTool; output: unknown };
 type ToolPart = Extract<RelayPart, { toolCallId: string }>;
 
@@ -38,6 +38,8 @@ const isBrowserTool = (n: string): n is BrowserToolName => (BROWSER_TOOL_NAMES a
 
 const ROW: Record<ServerTool, { via: ToolCall["via"]; action: NodePart["action"]; label: (input: Record<string, unknown>) => string }> = {
   read_site: { via: "site", action: "read", label: (i) => `Reading ${String(i.url ?? "the site")}` },
+  make_video: { via: "core", action: "create", label: (i) => `Making a ${Number(i.seconds ?? 5)}s video` },
+  critique_video: { via: "core", action: "critique", label: (i) => (i.subject ? `Reviewing the video (tracking “${String(i.subject)}”)` : "Reviewing the video") },
   scout_niche: {
     via: "scraper",
     action: "scout",
@@ -100,6 +102,10 @@ function card(p: ToolPart, name: ServerTool, id: string): Msg | null {
       const o = p.output as { title: string; items: string[] };
       return { kind: "list", id, title: o.title, items: o.items, library: true };
     }
+    case "make_video":
+      return { kind: "render", id, video: p.output as RenderedVideo };
+    case "critique_video":
+      return { kind: "review", id, review: p.output as Review };
     case "read_site": {
       const b = (p.output as { profile: BrandProfile }).profile;
       return {

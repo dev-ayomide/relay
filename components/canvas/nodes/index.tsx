@@ -14,6 +14,7 @@ import { FakeFrame, usePlayback } from "@/components/content/FakeVideo";
 import { useLightbox } from "@/components/content/Lightbox";
 import type { CanvasNode } from "@/lib/types";
 import { ACTION_META } from "@/components/icons/actions";
+import { useRender } from "@/lib/client/use-render";
 import type { NichePost } from "@/lib/agent/schemas";
 
 export type NodeData = CanvasNode & { working?: boolean; status_line?: string };
@@ -165,17 +166,21 @@ function Preview({ node }: AProps) {
       );
     }
     case "create":
-      return node.status === "running" ? null : <VideoThumb />;
+      if (node.status === "running") return null;
+      return node.data?.video ? <RenderThumb jobId={node.data.video.jobId} /> : <VideoThumb />;
     case "critique": {
       const r = 15, c = 2 * Math.PI * r;
+      const real = node.data?.review;
       return (
         <div className="flex items-center gap-2 px-3 pb-3">
           <svg width="38" height="38" viewBox="0 0 38 38" className="-rotate-90">
             <circle cx="19" cy="19" r={r} fill="none" stroke="#F4F4F2" strokeWidth="4" />
-            <circle cx="19" cy="19" r={r} fill="none" stroke="#FFB547" strokeWidth="4" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - CRITIQUE.score / 100)} />
+            <circle cx="19" cy="19" r={r} fill="none" stroke="#FFB547" strokeWidth="4" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - (real?.score ?? CRITIQUE.score) / 100)} />
           </svg>
           <div className="flex flex-wrap gap-1">
-            {CRITIQUE.rubric.slice(0, 3).map((x) => <span key={x.label} className="rounded-full bg-surface px-1.5 py-0.5 text-[10px] text-ink-2">{x.label.split(" ")[0]} {x.grade}</span>)}
+            {real
+              ? real.rubric.slice(0, 3).map((x) => <span key={x.label} className="rounded-full bg-surface px-1.5 py-0.5 text-[10px] text-ink-2">{x.label.split(" ")[0]} {Math.round(x.score)}</span>)
+              : CRITIQUE.rubric.slice(0, 3).map((x) => <span key={x.label} className="rounded-full bg-surface px-1.5 py-0.5 text-[10px] text-ink-2">{x.label.split(" ")[0]} {x.grade}</span>)}
           </div>
         </div>
       );
@@ -236,6 +241,18 @@ function ScoutPreview({ posts }: { posts: NichePost[] }) {
           <button onClick={() => openStudio("research")} className="nodrag text-muted hover:text-ink">Open in Research →</button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** A real render on the canvas: plays muted, loops. */
+function RenderThumb({ jobId }: { jobId: string }) {
+  const r = useRender(jobId);
+  return (
+    <div className="px-2 pb-2">
+      <div className="relative aspect-[9/14] w-full overflow-hidden rounded-xl bg-ink">
+        {r.url ? <video src={r.url} muted loop autoPlay playsInline onError={r.refresh} className="size-full object-cover" /> : <span className="grid size-full place-items-center text-[10px] text-white/70">{r.status === "error" ? "Unavailable" : `Rendering ${r.progress}%`}</span>}
+      </div>
     </div>
   );
 }

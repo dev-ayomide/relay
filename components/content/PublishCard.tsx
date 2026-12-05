@@ -5,6 +5,7 @@ import { cn } from "@/lib/cn";
 import type { Msg } from "@/lib/types";
 import { PLATFORM_META, PlatformIcon } from "@/components/icons/brands";
 import { SAMPLE_REEL_URL } from "@/lib/agent/sample";
+import { useRender } from "@/lib/client/use-render";
 
 /**
  * A real post. Asks for the go-ahead (nothing is sent before it), then shows the outcome. The
@@ -22,7 +23,7 @@ export function PublishCard({ m, handle, onAnswer }: { m: Extract<Msg, { kind: "
         <span className="min-w-0 truncate text-muted">· {handle}</span>
       </div>
       <div className="flex gap-3 p-3">
-        <video src={SAMPLE_REEL_URL} muted loop autoPlay playsInline className="aspect-[9/16] w-[72px] shrink-0 rounded-lg bg-surface-2 object-cover" aria-label="The video to post" />
+        <PostVideo jobId={m.input.jobId} />
         <div className="min-w-0 flex-1">
           <p className="text-[13.5px] leading-snug">{caption}</p>
           <span className={cn("mt-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] whitespace-nowrap", draft ? "bg-surface-2 text-ink-2" : "bg-accent-soft text-accent")}>
@@ -30,7 +31,7 @@ export function PublishCard({ m, handle, onAnswer }: { m: Extract<Msg, { kind: "
             {draft ? "Private draft" : "Public post"}
           </span>
           <p className="mt-1.5 text-[11.5px] leading-snug text-faint">
-            {draft ? "Only Page admins can see it. " : ""}Sample reel until real renders ship.
+            {draft ? "Only Page admins can see it." : "Visible to everyone who follows the account."}{m.input.jobId ? "" : " (Sample reel: no video was made in this chat.)"}
           </p>
         </div>
       </div>
@@ -62,4 +63,13 @@ export function PublishCard({ m, handle, onAnswer }: { m: Extract<Msg, { kind: "
       </div>
     </div>
   );
+}
+
+/** The video that will be posted: the chat's render, or the sample reel when none was made. */
+function PostVideo({ jobId }: { jobId?: string }) {
+  const r = useRender(jobId);
+  const src = jobId ? r.url : SAMPLE_REEL_URL;
+  const cls = "aspect-[9/16] w-[72px] shrink-0 rounded-lg bg-surface-2 object-cover";
+  if (!src) return <span className={`${cls} grid place-items-center text-[10px] text-faint`}>{r.status === "error" ? "Unavailable" : "Loading…"}</span>;
+  return <video src={src} muted loop autoPlay playsInline onError={jobId ? r.refresh : undefined} className={cls} aria-label="The video to post" />;
 }
