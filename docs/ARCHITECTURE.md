@@ -1,230 +1,325 @@
-# Relay — architecture
+# How Relay works
 
-Relay is an AI agent that handles distribution for a product. You give it your site. It learns the product and links your Instagram, TikTok and Facebook accounts. From then on you ask it for anything in a chat: research the niche, plan a week, make a video, post it, review a cut. Each chat has its own **workflow canvas**, which shows the agent's actions as they happen.
+This is the deep dive behind the [README](../README.md). It covers the agent first, then the models, the whole app, and each feature's pipeline. Every claim points at the file that implements it. There's also a visual version: [`architecture.html`](architecture.html).
 
-Visual version: [`docs/architecture.html`](architecture.html).
-
-## Ground rules for the hackathon build
-- **Next.js only.** One Next.js app on Vercel: the UI plus route handlers. No database, Redis, queue or separate worker.
-- **No accounts.** Nobody logs in. The browser holds each visitor's data.
-- **The agent is built on the Vercel AI SDK.** `ToolLoopAgent` runs the loop, `tool()` defines tools, provider packages make it model-agnostic, `toolApproval` gates publishing, and the UI message stream feeds the chat and the canvas.
-- **The server keeps no state.** Every request carries what it needs; secrets stay in environment variables.
+**In one line:** the browser keeps the data, the server keeps the secrets, and each request carries everything the agent needs.
 
 ---
 
-## 1. Where each piece lives
+## 1. The agent
+
+Relay's agent is a Vercel AI SDK [`ToolLoopAgent`](../lib/agent/agent.ts), built fresh for every request. The SDK runs the loop: model step, validate the tool input with Zod, check approval, run the tool, repeat. Our code is the tools, the approval policy, and what the tools draw on the canvas.
 
 ```mermaid
 flowchart LR
-  subgraph Browser["Browser (source of truth)"]
-    UI["Workspace UI<br/>chat · canvas · player"]
-    Chat["agent turn (one per chat)"]
+  subgraph Browser
+    Msg["Your message"]
+    Ctx["Project context<br/>brand profile · linked accounts<br/>calendar · goals"]
+  end
+
+  subgraph Server["POST /api/agent"]
+    Inst["Instructions<br/>rebuilt per request"]
+    Loop{{"ToolLoopAgent<br/>max 8 steps<br/>one tool per step"}}
+    Policy["toolApproval<br/>(publish only)"]
+    Tools["Tools<br/>Zod input → execute"]
+  end
+
+  Msg & Ctx --> Inst --> Loop
+  Loop -- "tool call" --> Policy
+  Policy -- "allowed / approved" --> Tools
+  Policy -- "needs your yes" --> Stop(["run pauses:<br/>approval-requested"])
+  Tools -- "result" --> Loop
+  Tools -. "data-node parts<br/>(canvas, live)" .-> Browser
+  Loop -- "text + tool parts" --> Browser
+```
+
+**Settings** ([`lib/agent/agent.ts`](../lib/agent/agent.ts)):
+
+| Setting | Value | Why |
+|---|---|---|
+| `model` | `modelFor("orchestrate")`: Muse Spark, then Ember | See §2 |
+| `instructions` | [`agentInstructions(project)`](../lib/agent/instructions.ts) | The brand profile, goals, linked accounts and the calendar *as the user edited it*, so "write hooks for Tuesday" means their Tuesday |
+| `stopWhen` | `isStepCount(8)` | A step is a model call plus maybe a tool (research takes about 40 s), so 8 steps fit inside Vercel's 300 s limit |
+| `parallelToolCalls` | `false` | One tool per step keeps the canvas in the order the user asked for things |
+| `toolApproval` | `{ publish: publishApproval(ctx) }` | Posting is refused or waits for the user (§6) |
+| `experimental_toolApprovalSecret` | `APPROVAL_SECRET` | Approvals are signed, so a browser can't forge a "yes" |
+
+### The tools
+
+Each tool is a `tool({ description, inputSchema, execute })` in [`lib/agent/tools/`](../lib/agent/tools). Structured results come from `Output.object` with Zod schemas, so nothing parses free text.
+
+| Tool | What it does | Built on |
+|---|---|---|
+| `read_site` | Site → brand profile (audience, voice, pillars, hashtags) | Jina Reader + Muse Ember |
+| `scout_niche` | Top recent TikToks for the niche, ranked and grouped into hook patterns | Apify + Ember |
+| `plan_week` | A week's calendar (count defaults to the user's posts-per-week goal) | Ember |
+| `write_copy` | Hooks, captions, hashtag sets or script beats | Ember |
+| `make_video` | A video *story*: scenes, voiceover, captions, end card (§4) | Ember, Muse Image, ElevenLabs, Jina |
+| `critique_video` | An editor's review grounded in measurements (§5) | SAM 3.1 + Muse Spark |
+| `publish` | Posts to Facebook, Instagram or TikTok, only with approval (§6) | Graph API, TikTok API |
+| `get_insights` | Real numbers from linked accounts or a public TikTok profile (§7) | Graph, TikTok, Apify + Ember |
+| `request_connection` | Shows the account-linking card | Runs in the browser |
+
+### How a turn runs across browser and server
+
+The browser drives each turn ([`lib/runtime/agent-turn.ts`](../lib/runtime/agent-turn.ts)) instead of `useChat`, so several chats can run at once while you switch between them. Each streamed chunk goes through a pure function, [`project()`](../lib/client/view.ts), that turns AI SDK message parts into chat cards and canvas nodes.
+
+```mermaid
+sequenceDiagram
+  participant U as You
+  participant B as Browser (agent turn)
+  participant A as POST /api/agent
+  participant M as Muse Spark
+  participant T as Tools
+
+  U->>B: "Make a video, then post it to Facebook"
+  B->>A: messages + project context
+  A->>M: instructions + tools
+  M->>T: make_video
+  T-->>B: data-node parts (canvas updates live)
+  T-->>M: story id + caption
+  M->>T: publish (needs approval)
+  A-->>B: stream ends with approval-requested
+  B->>U: approval card with the real video
+  U->>B: "Save draft"
+  B->>A: same history + signed approval answer
+  A->>T: publish runs (signature verified)
+  T-->>B: "Saved as a private draft" + link
+```
+
+A turn makes at most 4 rounds like this. One round ends when the run stops for an approval or a browser tool, and the next round resends the history with the answer added.
+
+### The canvas is drawn by the tools
+
+[`canvasNode()`](../lib/agent/canvas.ts) writes `data-node` parts with a stable id (`<action>-<toolCallId>`), so start, progress and done update one node in place. [`runOnNode()`](../lib/agent/canvas.ts) wraps every tool body: a failure turns the node red with a readable reason and reaches the model as the same safe message.
+
+---
+
+## 2. Models: model-agnostic by task
+
+Tools never name a provider. They ask for a **task**, and [`lib/agent/models.ts`](../lib/agent/models.ts) maps it to an ordered chain:
+
+```ts
+export const ROUTES = {
+  orchestrate: [`meta:${spark}`, "meta:muse-ember-1.0"],  // the agent loop
+  subtask:     ["meta:muse-ember-1.0", `meta:${spark}`],  // structured jobs inside tools
+};
+```
+
+```mermaid
+flowchart LR
+  Tool["tool / agent<br/>modelFor(task)"] --> Chain["chain for the task<br/>(models without a key are skipped)"]
+  Chain --> First["first model"]
+  First -- "429, 5xx or network<br/>before any output" --> Next["same call replayed<br/>on the next model"]
+  First -- "ok" --> Out["result"]
+  Next --> Out
+```
+
+- **Meta's Model API is OpenAI-compatible**, so it runs through `@ai-sdk/openai` with Meta's base URL. Adding Claude or Gemini is one entry in `PROVIDERS` plus the chains.
+- **Failover** is a `wrapLanguageModel` middleware. It replays the call on the next model only if the failure happened *before* any output. Errors after streaming has started aren't retried, because the user has already seen partial output.
+- **Reasoning effort** (`low` for Spark, `minimal` for Ember) is injected into the request body, because the SDK only sends it for OpenAI's own model ids. Muse defaults to `high`, which adds several seconds per step.
+- **Video understanding and SAM 3.1** use direct `fetch` calls, because the SDK has no shape for them ([`lib/media/meta-media.ts`](../lib/media/meta-media.ts)).
+
+---
+
+## 3. The whole app: one Next.js app, no database
+
+```mermaid
+flowchart LR
+  subgraph Browser["Browser: source of truth"]
+    UI["Workspace<br/>chat · canvas · Studio"]
+    Turn["Agent turn loop"]
     LS[("localStorage<br/>projects · chats · messages")]
-    IDB[("IndexedDB<br/>videos · frames · research cache")]
-    UI <--> Chat
-    Chat <--> LS
-    UI <--> IDB
+    Render["Remotion web renderer<br/>(MP4 in the tab)"]
+    UI <--> Turn <--> LS
   end
 
-  subgraph Next["Next.js route handlers (stateless)"]
-    Agent["POST /api/agent<br/>ToolLoopAgent → UI message stream"]
-    Jobs["GET /api/jobs/:id<br/>checks a provider job"]
-    Connect["/api/connect/:platform<br/>OAuth start + callback"]
-    Upload["POST /api/media<br/>video → Meta /v1/files"]
+  subgraph Next["Next.js route handlers: stateless"]
+    Agent["/api/agent"]
+    Site["/api/site"]
+    Jobs["/api/jobs/:id"]
+    Upload["/api/media/upload<br/>Blob upload tokens"]
+    Connect["/api/connect/:platform"]
   end
 
-  subgraph Ext["Providers (keys in env)"]
-    Models["Meta Model API<br/>Muse Spark · Ember · Image · SAM 3.1<br/>(fallback: Claude · Gemini)"]
-    Media["ElevenLabs voice · Vercel Blob"]
-    Research["Jina · Firecrawl · Apify"]
-    Social["Meta Graph · TikTok"]
+  subgraph Providers["Providers (keys in env only)"]
+    Meta["Meta Model API<br/>Spark · Ember · Image · SAM 3.1"]
+    Research["Jina · Apify"]
+    Voice["ElevenLabs"]
+    Blob[("Vercel Blob")]
+    Social["Graph API · TikTok API"]
   end
 
-  Chat -- "messages + project context" --> Agent
-  Agent -- "UI message stream:<br/>text · tool parts · data-* parts" --> Chat
-  UI -- "job id saved on the node" --> Jobs
-  UI --> Connect
-  Connect -- "encrypted httpOnly cookie" --> UI
-  Agent --> Models & Research & Media & Social
-  Jobs --> Media & Social
+  Turn --> Agent
+  UI --> Site & Jobs & Connect
+  Render -- "token" --> Upload
+  Render -- "reel.mp4" --> Blob
+  Agent --> Meta & Research & Voice & Blob & Social
+  Site --> Research & Meta
+  Connect --> Social
 ```
 
 | Data | Lives in | Why |
 |---|---|---|
-| Projects, chats, messages (`UIMessage[]`), canvas nodes | `localStorage` | Small JSON. Survives reloads. |
-| Uploaded and rendered videos, frames, niche research cache | IndexedDB | Blobs, too big for localStorage. |
-| API keys | Server env only | Never sent to the browser. |
-| OAuth tokens per platform | Encrypted httpOnly cookie (`SESSION_SECRET`) | No store needed, and page scripts can't read it. |
-| Pending approvals | Inside the chat's message history, signed with `experimental_toolApprovalSecret` | The browser can't forge "approved". |
-| Videos (stories and MP4s) | Vercel Blob under `stories/<id>/`. The story id sits on the canvas node in localStorage. | A reload asks `GET /api/jobs/:id`; if the MP4 is missing, the browser renders it again. |
+| Projects, chats, AI SDK messages, canvas, calendar, hooks, research | `localStorage` (export/import as JSON) | No accounts and no database. It survives reloads. |
+| Videos | Vercel Blob `stories/<id>/`: story.json, scenes, voice, site screenshot, reel.mp4 | The browser renders the MP4, and the server only stores files |
+| Uploaded videos for review | Vercel Blob `uploads/`, deleted after a day | Sent straight from the browser, up to 100 MB |
+| Last good research per hashtag set | Blob `research/` | Fallback when the scraper fails |
+| Social tokens | AES-256-GCM encrypted httpOnly cookie ([`session.ts`](../lib/security/session.ts)) | No store needed, and page scripts can't read it |
+| Approvals | In the message history, HMAC-signed | The browser can't forge one |
+| Usage cap | Signed cookie (80 runs/day) + in-memory burst limit (12/min) ([`usage.ts`](../lib/security/usage.ts)) | Protects the keys on a public URL |
+
+**First visit.** The workspace sends new visitors to [onboarding](../app/onboarding/page.tsx): site read → accounts → goals. Onboarding hands the project over once, through `sessionStorage`, with a stable id so it can't be added twice ([`handoff.ts`](../lib/client/handoff.ts)). Goals and posts per week reach the agent's instructions and the planner.
 
 ---
 
-## 2. The agent
+## 4. Video: a story rendered in the browser
+
+A video is **data**, not pixels ([`lib/video/story.ts`](../lib/video/story.ts)). The server writes the story. The browser plays it and turns it into an MP4.
 
 ```mermaid
-flowchart TB
-  Req["POST /api/agent<br/>{ messages, project }"] --> Ctx["instructions + project context<br/>(brand · accounts · goals)"]
-  Ctx --> Loop
-  subgraph Loop["ToolLoopAgent"]
-    direction LR
-    Step["model step"] --> Calls{"tool calls?"}
-    Calls -- "toolApproval says user-approval" --> Pause["approval-requested<br/>(run ends, browser answers)"]
-    Calls -- "approved / not needed" --> Exec["execute(input, { abortSignal })"]
-    Exec --> Step
-    Calls -- "no / stopWhen hit" --> Done["final text"]
-  end
-  Loop --> Model["model from the registry<br/>+ fallback wrapper"]
-  Exec --> Writer["writer.write({ type: 'data-node', id, data })<br/>canvas updates"]
-  Loop --> Stream["createUIMessageStream → createUIMessageStreamResponse"]
-  Writer --> Stream
+flowchart LR
+  Idea["make_video(idea)"] --> Board["Ember: storyboard<br/>hook · 3-4 scenes · voiceover · CTA"]
+  Board --> Scenes["Muse Image<br/>each scene, 9:16 → sharp → JPEG"]
+  Board --> Voice["ElevenLabs<br/>voice + character timings"]
+  Board --> Shot["Jina<br/>screenshot of the product's site"]
+  Scenes & Voice & Shot --> Story[("story.json<br/>Blob stories/&lt;id&gt;/")]
+  Story --> Player["Remotion Player<br/>plays immediately"]
+  Story --> Web["Remotion web renderer<br/>H.264 + AAC in the tab, ~15 s"]
+  Web --> MP4[("reel.mp4<br/>Blob")]
+  MP4 --> Use["critique_video · publish"]
 ```
 
-### 2.1 Pieces
-| Concern | AI SDK piece | Relay's own code |
-|---|---|---|
-| Loop | `new ToolLoopAgent({ model, instructions, tools, stopWhen, toolApproval })` | `instructions` built from the project the browser sends |
-| Stop rules | `stopWhen: [isStepCount(12), hasToolCall("request_connection")]` | step budget sized to stay under Vercel Hobby's 300 s |
-| Tools | `tool({ description, inputSchema: z.object(...), execute })` | one file per tool in `lib/agent/tools/` |
-| Approval before posting | `toolApproval: { publish: "user-approval", schedule: "user-approval" }` + `experimental_toolApprovalSecret` | the existing approval card renders `approval-requested` parts and calls `addToolApprovalResponse` |
-| Structured results | `output: Output.object({ schema })` on the plan, hooks and critique tools' inner calls | the Zod schemas for plan, hooks, critique and brand profile |
-| Canvas updates | `createUIMessageStream({ execute: ({ writer }) => … })`, `writer.write({ type: "data-node", id, data })` with a stable `id` so updates replace the earlier part; `writer.merge(...)` for the agent's stream | the `data-node` shape = today's `CanvasNode` |
-| Client | `DefaultChatTransport` + `readUIMessageStream` (see §2.6) | `lib/client/view.ts` turns `message.parts` into chat cards and canvas nodes |
+- **Making the story** ([`make-story.ts`](../lib/video/make-story.ts)) takes about 40 s. Scenes, voice and the site screenshot run in parallel. If the voiceover or the screenshot fails, the video is made without it.
+- **The composition** ([`components/reel/Reel.tsx`](../components/reel/Reel.tsx)) has slow camera moves, crossfades, a hook title, three-word captions timed to the voice with the current word highlighted, and an end card showing the real site in a browser window. [`timeline()`](../lib/video/story.ts) stretches the scenes to cover the voiceover. Caption colours fall back to a readable yellow when the brand colour is too dark.
+- **The MP4** is rendered by a queue in the tab ([`render-reel.ts`](../lib/client/render-reel.ts)). It's uploaded with a Blob client token that only allows `stories/<id>/reel.mp4` for a story that exists ([`upload/route.ts`](../app/api/media/upload/route.ts)).
+- **Review and posting** wait up to 90 s for the MP4 ([`waitForReel`](../lib/video/make-story.ts)). If the tab closed early, the next visit renders it again.
 
-### 2.2 Tools
-| Group | Tools | Notes |
-|---|---|---|
-| Research | `read_site`, `scout_niche`, `web_search` | Jina/Firecrawl and Apify. `scout_niche` has Spark watch the top videos and SAM measure them (§2.4). Results cached in IndexedDB on the client (sent back as context). |
-| Create | `write_copy`, `plan_week`, `make_image`, `make_video`, `critique_video` | `make_image` is Muse Image. `make_video` makes a story (scenes, voiceover, site screenshot) and the browser renders it with Remotion (§2.8). `critique_video` is Spark + SAM 3.1 on an uploaded file (§2.4). |
-| Distribute | `publish`, `schedule`, `get_insights` | `publish` and `schedule` always need approval. `schedule` only on Facebook, which schedules natively (see §4). |
-| Human | `request_connection` | No `execute` on the server. The browser shows the connect card and returns the result. |
-
-Each tool writes `data-node` parts as it starts, progresses and finishes, and returns a small result (ids and short summaries). Raw scrape data and media never go back into the model's context.
-
-### 2.3 Models: Meta Model API first, still model-agnostic
-
-Meta's Model API (`https://api.meta.ai/v1`) is OpenAI-compatible (Responses and Chat Completions), so it plugs into the AI SDK through `@ai-sdk/openai` with a custom `baseURL`. No Meta-specific SDK is needed.
-
-```ts
-// lib/agent/models.ts
-import { createProviderRegistry } from "ai";
-import { createOpenAI } from "@ai-sdk/openai";
-import { anthropic } from "@ai-sdk/anthropic";
-import { google } from "@ai-sdk/google";
-
-const meta = createOpenAI({ name: "meta", baseURL: "https://api.meta.ai/v1", apiKey: process.env.META_MUSE_API_KEY });
-export const registry = createProviderRegistry({ meta, anthropic, google });
-
-const spark = process.env.MUSE_CONTRIBUTOR === "false" ? "muse-spark-1.3" : "muse-spark-1.3-contributor";
-
-// Per task, an ordered chain. Only providers with a key in env are kept.
-export const routes = {
-  orchestrate: [`meta:${spark}`, "meta:muse-ember-1.0", "anthropic:claude-opus-5-5", "google:<gemini>"],
-  subtask:     ["meta:muse-ember-1.0", `meta:${spark}`],          // captions, hooks, extraction, routing
-  watch:       [`meta:${spark}`, "meta:muse-ember-1.0"],          // reads video + audio directly (input_video)
-} as const;
-```
-
-| Job | Model | Why | Price (per 1M tokens, in / out) |
-|---|---|---|---|
-| Orchestration while building and testing | `muse-spark-1.3-contributor` | Same model as Spark 1.3, about 12× cheaper. Meta may train on what you send, so use test data. 150 RPM. | $0.10 / $0.20 |
-| Orchestration for the judged demo | `muse-spark-1.3` | Standard terms: inputs are not used for training. Switch with `MUSE_CONTRIBUTOR=false`. | $1.25 / $4.25 |
-| Sub-tasks: captions, hooks, brand extraction, classifying scraped posts | `muse-ember-1.0` | Fast, cheap, tool calls and JSON schema. 3,000 RPM. No contributor variant. | $0.10 / $0.50 (≤200K input) |
-| Watching a video: critique, "what does this competitor video do" | Spark (or Ember for bulk) with `input_video` | Reads frames and the audio track together, so no separate transcript step. MP4, ≤50 MB inline, ≤1 GiB via `/v1/files`. | as above |
-| Object tracking in a video | `sam-3.1` | Measures, not opinions: where the product appears, from which frame, how big. See §2.4. | $0.20 per 1,000 frames (min 50) |
-| Images: thumbnails, slides, first frame for image-to-video | `muse-image-1.0` | `/v1/images/generations` and `/edits`. Edits keep the product looking the same across shots. | $0.01 per image |
-| Fallbacks | Claude, Gemini, then the scripted demo | The registry keeps any provider whose key is set. | — |
-
-- **Router.** `pickModel(task)` returns the first model in the chain whose provider has a key.
-- **Failover.** Our own middleware (`wrapLanguageModel`) moves to the next model on 429, 5xx or a refusal. The contributor model's 150 RPM is the likeliest 429, and Ember is next in the chain.
-- **Provider-only settings** go in `providerOptions` via `defaultSettingsMiddleware`, e.g. Muse `reasoning.effort` (`"minimal"`…`"max"`, default `"high"`; `"max"` isn't available on the contributor model). The loop and tools never mention a provider.
-- **Calls the AI SDK doesn't cover** (SAM's streamed mask format, video file uploads) go straight to `fetch` against the same base URL, inside the tool's `execute`. Check whether `@ai-sdk/openai` passes video file parts through to the Responses API; if it doesn't, `critique_video` uses `fetch` too.
-
-### 2.4 Video understanding: Muse Spark + SAM 3.1
-
-The two jobs are different. Spark gives judgement, SAM gives measurements. `critique_video` and `scout_niche` use both:
-
-1. Upload the MP4 once: `POST /v1/files` (`purpose: "user_data"`) → `file-…` id, reused by both calls.
-2. **SAM 3.1** (`/v1/responses`, `model: "sam-3.1"`, `input_video` + one short noun phrase such as `"red water bottle"` or `"person"`, `stream: true`) returns a box and mask per object per frame. We parse it with `@meta-sam/parser` and keep only numbers:
-   - first frame the product appears (→ seconds, using the video's fps);
-   - share of frames that show it, and its average size on screen;
-   - whether a person or face is on screen in the first 2 seconds.
-3. **Spark** watches the same file and returns the critique rubric (`Output.object`): hook, pacing, captions, call to action. The SAM numbers go into its prompt so it can't claim "the product shows up early" when it doesn't.
-4. The canvas shows both: the rubric, and a strip of SAM boxes on a few keyframes.
-
-**Upload size.** Vercel caps a function's request body at about 4.5 MB. Generated videos never pass through it: the browser uploads the MP4 it rendered straight to Blob, and the server hands platforms that URL (or fetches it for TikTok's upload). A video the user uploads goes from the browser straight to Vercel Blob (client upload: `/api/media/upload` issues a 10-minute token for one MP4/MOV ≤100 MB, kept for one day), and Spark and SAM read it by URL. Without a Blob store, uploads fall back to `/api/media` → Meta's Files API, which Vercel caps at 4.5 MB.
-
-SAM limits: MP4/MOV (H.264/H.265), up to 15,000 frames (~10 min), 16 objects, one concept per request. No timestamps come back, only frame indexes.
-
-### 2.5 Video generation: deAPI (original plan, replaced in §2.8)
-
-`make_video` uses deAPI (`https://api.deapi.ai/api/v2`, `Authorization: Bearer $DEAPI`):
-
-1. The agent writes a shot list (Ember, `Output.object`).
-2. Muse Image draws the first frame of each shot (product + scene), so the product looks right.
-3. `POST /videos/animations` (image-to-video, multipart, `first_frame_image`) with `Ltx2_5_22B_Dist_INT8`, 768×1344 (9:16), 24 fps, 72–241 frames (3–10 s). Returns `request_id`.
-4. The browser polls `GET /api/jobs/:id`, which reads `GET /api/v2/jobs/{request_id}` (`pending` → `processing` → `done`/`error`, `retryable`). Webhooks would need a store, so we poll.
-5. `result_url` is pre-signed and **expires**. The browser downloads it into IndexedDB straight away, and the server re-reads the job to get a fresh URL when it's time to publish.
-
-Voiceover: ElevenLabs, then the backup key, then deAPI TTS (`Kokoro`). Free deAPI accounts are limited to **1 video per minute and 15 per day** per model, so the demo video is pre-rendered and live runs are a bonus. The $5 bonus unlocks after a card check (accounts made on or after 3 Dec 2026).
+There's no render server, no queue and no extra service. A server renderer (`@remotion/renderer` on a container host) could take over the MP4 step later without changing the story format.
 
 ---
 
-### 2.6 What was built differently from this plan (Phases 0-2)
-- **No `useChat` in the browser.** Chats can keep running while you switch to another chat, and the existing store already owns what the screen shows. So `lib/runtime/agent-turn.ts` drives each run itself: the AI SDK's `DefaultChatTransport` sends it and `readUIMessageStream` reads it. A pure function (`lib/client/view.ts`) turns each chunk into chat cards and canvas nodes. The protocol is still the AI SDK's own UI message stream.
-- **Browser tools instead of approval parts, for now.** Video, posting, critique and insights are tools with no `execute`. The run stops there, the browser runs the scripted card (including the approval card), adds the tool result and sends the history back. `toolApproval` becomes relevant when `publish` becomes a real server tool (Phase 3).
-- **Only Meta is configured.** The registry and failover chain are the same, but the chains hold Muse models only, because no other provider has a key. Adding Claude or Gemini is one entry in `PROVIDERS` and the chains.
+## 5. Review: measured, then judged
 
-### 2.7 Video, as built (Phase 4)
-- One continuous shot per video (Muse Image first frame → LTX-2.5), not the multi-shot + voiceover pipeline in §2.5. That needs a render step we don't have without a worker.
-- No IndexedDB: renders are referenced by deAPI's request id and uploads by Meta's file id; links are fetched fresh via `GET /api/jobs/:id`.
-- `make_video` waits for the render inside the agent run (≈90 s, well under 300 s) and only hands back a "still rendering" id past 150 s; the card then keeps checking.
-- `critique_video` runs SAM before Spark so the review is grounded in measurements.
+[`critique_video`](../lib/agent/tools/media.ts) reviews a Relay video or an uploaded one.
 
-### 2.8 Video, as built now: stories rendered in the browser
-deAPI's free limits (1 render a minute, 15 a day) and the lack of a render server led to a different design: a video is **data** (`lib/video/story.ts`), and the browser turns it into pixels.
-
-1. `make_video` → `makeStory` (`lib/video/make-story.ts`): Ember writes the board (title, caption, 25-40 word voiceover ending on the product, CTA, accent, 3-4 scenes with an image prompt, on-screen text and a camera move). In parallel: Muse Image draws each scene (768×1344 → sharp → 720×1280 JPEG), ElevenLabs reads the voiceover with character timings (turned into word timings), and Jina screenshots the product's site. Everything goes to Blob under `stories/<id>/`, ending with `story.json`. About 40 s.
-2. The chat card plays the story at once in the **Remotion Player** (`components/reel/Reel.tsx`: Ken Burns scenes, crossfades, a hook title, three-word captions timed to the voice with the current word highlighted, an end card with the site in a browser window).
-3. `lib/client/render-reel.ts` queues a **Remotion web render** in the same tab (WebCodecs, H.264 + AAC, about 15 s) and uploads the MP4 to `stories/<id>/reel.mp4` through a Blob client-upload token that only allows that path for a story that exists.
-4. `GET /api/jobs/:id` reports `rendering` until the MP4 exists, then its URL. `critique_video` and `publish` wait for it (up to 90 s) and use it like any other MP4.
-
-No server renderer, no queue, no extra service. If the tab closes before the MP4 exists, the next visit renders it again. A Fly.io (or similar) worker running `@remotion/renderer` can take step 3 over later without changing the story format.
-
-## 3. One request, end to end
-1. The agent turn sends the chat's `UIMessage[]` plus `project` (brand profile, linked platforms, cached research summary) to `POST /api/agent`.
-2. The route checks the visitor's signed usage cookie (daily cap), builds `instructions` and runs the agent.
-3. Text, tool parts and `data-node` parts stream back. The client reducer updates the chat and canvas, then saves the messages to localStorage.
-4. `make_video` makes the story and returns its id; the browser plays it and renders the MP4 (§2.8).
-5. The agent proposes `publish`. Approval is required, so the stream ends with an `approval-requested` part. The user approves; `useChat` re-sends the messages (`sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses`) and the server verifies the signed approval before posting.
-6. Posting reads the platform token from the encrypted cookie, uploads, and writes `data-node` parts for each platform.
-
----
-
-## 4. What being storeless costs, and how we handle it
-| Concern | Without a store | Handled by |
-|---|---|---|
-| Scheduled posts at a future time | Nothing is awake to post later | "Post now" on Instagram and TikTok. "Schedule" uses Facebook's native `scheduled_publish_time`. Real scheduling is listed as future work. |
-| Someone draining the API keys on the public URL | No shared counter | Signed usage cookie (HMAC) with a daily cap on runs and renders, an in-memory per-instance limit as a backstop, and provider-side spend caps. Rotate keys after judging. |
-| Closing the tab during a render | Can't notify the visitor | The provider keeps the job. The id is saved on the node, and the job is checked again when the app reopens. |
-| Different device or browser | Data doesn't follow the visitor | Export/import a workspace as JSON. Documented in the README. |
-| Agent run longer than 300 s (Vercel Hobby) | The function is killed | Step budget via `stopWhen`. Renders return job ids instead of waiting. A run that needs more ends with a "continue" part, and the client starts the next run. |
-
-The storage layer sits behind one small interface (`loadChat`, `saveMessages`, `putBlob`, `getBlob`). Moving to Postgres + object storage later is a new adapter, not a UI change.
-
----
-
-## 5. Repo layout (target)
+```mermaid
+flowchart LR
+  V["the video"] --> SAM["SAM 3.1<br/>track the product frame by frame"]
+  SAM --> Facts["facts: first seen at Ns,<br/>on screen N% of frames, size"]
+  V --> Spark["Muse Spark watches<br/>picture + sound"]
+  Facts -- "in the prompt" --> Spark
+  Spark --> Card["score · rubric · timestamped fixes"]
 ```
-app/api/agent/route.ts          POST → createUIMessageStream + ToolLoopAgent
-app/api/jobs/[id]/route.ts      GET  → a story's status and MP4 link (or an uploaded file's)
-app/api/connect/[platform]/     OAuth start + callback → encrypted cookie
-app/api/media/route.ts          POST → upload a video to Meta /v1/files for critique
-lib/agent/agent.ts              ToolLoopAgent config, instructions, toolApproval
-lib/agent/models.ts             registry, routes, failover middleware
-lib/agent/tools/*.ts            one tool per file (tool({ inputSchema, execute }))
-lib/agent/ui-types.ts           RelayUIMessage = UIMessage<meta, { node: CanvasNode; ... }>
-lib/storage/{local,idb}.ts      browser storage adapter
-lib/security/{usage,session}.ts signed usage cookie, encrypted token cookie
-components/…                    unchanged UI; Message.tsx renders tool and data parts
+
+SAM's output is parsed into numbers ([`parseTracking`](../lib/media/meta-media.ts)), and those numbers go into Spark's prompt as facts. So the review can't claim "the product shows up early" when it doesn't. Rubric scores are normalised to 0-100 even when the model answers out of 10.
+
+---
+
+## 6. Posting: approval that can't be skipped or faked
+
+[`publishApproval`](../lib/agent/tools/publish.ts) runs before you're asked:
+
+```mermaid
+flowchart TD
+  Call["publish(platform, video, caption)"] --> Allowed{"platform in<br/>PUBLISH_ALLOW?"}
+  Allowed -- no --> Deny["refused with a reason<br/>(you're never asked)"]
+  Allowed -- yes --> Linked{"account linked?"}
+  Linked -- no --> Deny
+  Linked -- yes --> TT{"visibility the platform<br/>can't do? (public TikTok,<br/>private Instagram)"}
+  TT -- yes --> Deny
+  TT -- no --> Ask["approval card<br/>signed request"]
+  Ask -- "Don't post" --> No["declined"]
+  Ask -- "Approve" --> Verify["server verifies the signature"] --> Post["post"]
+```
+
+| Platform | How it posts | Default |
+|---|---|---|
+| Facebook Page | `video_reels`: start → upload → finish, then wait for processing | **Private draft** (`video_state=DRAFT`) |
+| Instagram | Reel container from the MP4's URL → publish | Public (the API has no private option) |
+| TikTok | Direct Post with `FILE_UPLOAD`, single chunk | **Only me**, with comments, Duet and Stitch off, until TikTok audits the app |
+
+**Linking accounts** opens a login popup with a state cookie. Facebook stores the Page token, which doesn't expire. TikTok tokens last a day and are refreshed automatically ([`tiktok.ts`](../lib/social/tiktok.ts)). The browser only ever sees account names.
+
+---
+
+## 7. Insights: real numbers, maths in code
+
+[`get_insights`](../lib/agent/tools/insights.ts) reads every linked account and any public TikTok handle, in parallel:
+
+```mermaid
+flowchart LR
+  FB["Facebook Page posts<br/>reactions · comments · shares"] --> A
+  IG["Instagram media<br/>likes · comments"] --> A
+  TTL["Linked TikTok<br/>views (video.list)"] --> A
+  TTP["Public TikTok profile<br/>via Apify"] --> A
+  A["analyze()<br/>pure functions"] --> N["vs niche median<br/>(cached research)"]
+  N --> E["Ember writes advice<br/>from the numbers only"]
+  E --> Card["insights card + canvas node"]
+```
+
+- **The maths is plain code** ([`lib/insights/analyze.ts`](../lib/insights/analyze.ts)): posts per week over 28 days, median views and interactions, engagement per 100 views, the last 7 days against the weeks before, best and worst posts, and ratios against the niche. The model only writes the advice, and it's told to use only those numbers.
+- **One failure doesn't sink the report.** An account that can't be read (expired login, missing scope, private profile) is listed in `skipped`, and the others are still analysed.
+- **Profile reads keep branded posts and drop pinned ones.** The scraper flags most of a brand's own posts as ads, and pinned posts are old hits that would skew the "recent" numbers.
+
+---
+
+## 8. Research
+
+- **Site → profile** ([`brand.ts`](../lib/agent/brand.ts)): [Jina Reader](../lib/research/jina.ts) returns the page as markdown, and Ember extracts the profile. URLs pass through an SSRF guard ([`url.ts`](../lib/research/url.ts)) that refuses internal and private addresses.
+- **Niche** ([`research.ts`](../lib/agent/tools/research.ts)): Apify returns the top recent TikToks for up to 3 hashtags. Each post is ranked by `views / √(followers + 5000)`, so a small account's breakout beats a big account's average post. Ember groups the hooks into patterns. If the scraper fails, the last good scrape for those hashtags is used, and the card says so ([`cache.ts`](../lib/research/cache.ts)).
+
+---
+
+## 9. Failures, limits and edge cases
+
+| Situation | What happens |
+|---|---|
+| A model is rate-limited or down | The same call is replayed on the next model in the chain (§2) |
+| A tool fails | Its node turns red with a readable reason, and the model gets the same message and can explain or retry |
+| Any error reaches the user | [`RelayError`](../lib/errors.ts) codes map to safe messages and HTTP statuses. Stack traces and provider internals stay in server logs |
+| Oversized or malformed request | A capped JSON reader ([`http.ts`](../lib/http.ts)) and Zod schemas on every route. Chat history is validated with `safeValidateUIMessages` |
+| Public URL abuse | Signed daily cap plus a per-IP burst limit |
+| TikTok permission missing | The error names the missing scope ("didn't grant permission to list your videos"), instead of "login expired" |
+| Voiceover or site screenshot fails | The video is made without it |
+| Scraper down | Cached research, labelled as such |
+| Tab closed before the MP4 finished | Rendered again on the next visit |
+| Agent run would pass 300 s | The step cap (8) and one tool per step keep it inside the limit |
+
+**What being storeless costs:** data is per browser (export/import moves it), scheduled posting would need something awake later, and the MP4 needs an open tab. Each of these is a new adapter (a database, a scheduler, a render worker), not a UI rewrite.
+
+---
+
+## 10. Tests
+
+`npm test` runs 96 unit tests with Vitest. Nothing touches the network: providers are mocked at `fetch` or module level.
+
+| Area | File |
+|---|---|
+| Stream → chat cards and canvas nodes | [`view.test.ts`](../lib/client/view.test.ts) |
+| Approval policy | [`publish.test.ts`](../lib/agent/tools/publish.test.ts) |
+| Insights maths; the insights tool's failure handling | [`analyze.test.ts`](../lib/insights/analyze.test.ts), [`insights.test.ts`](../lib/agent/tools/insights.test.ts) |
+| Video timeline, captions, ids and paths | [`story.test.ts`](../lib/video/story.test.ts) |
+| SAM parsing, score normalisation | [`media.test.ts`](../lib/agent/tools/media.test.ts) |
+| Scraper parsing (ads, pinned, malformed output) | [`tiktok.test.ts`](../lib/research/tiktok.test.ts) |
+| TikTok handles and permission errors | [`social/tiktok.test.ts`](../lib/social/tiktok.test.ts) |
+| Onboarding handoff (including blocked storage) | [`handoff.test.ts`](../lib/client/handoff.test.ts) |
+| Encrypted cookies, SSRF guard, errors, JSON limits, uploads, workspace files | `session`, `url`, `errors`, `http`, `uploads`, `workspace-file` tests |
+
+---
+
+## Folder map
+
+```
+app/            pages (workspace, onboarding) and API routes (agent, site, jobs, media, connect)
+lib/agent/      the agent: config, models, instructions, schemas, canvas writer, tools/
+lib/video/      the story format and timeline (shared), the story maker (server)
+lib/insights/   insights maths (pure)
+lib/media/      Muse Image, ElevenLabs, SAM 3.1, Spark video review, Blob uploads
+lib/research/   Jina Reader, Apify scraper, research cache, SSRF guard
+lib/social/     Graph API and TikTok clients, connect flow
+lib/security/   encrypted accounts cookie, signed usage cap
+lib/client/     browser: transport, stream → view, MP4 render queue, onboarding handoff
+lib/runtime/    browser: agent turn loop, chat runner, filing results
+components/     workspace, chat, canvas, Studio, cards, the Remotion composition (reel/)
 ```
