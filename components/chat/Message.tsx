@@ -7,6 +7,7 @@ import { CopyButton } from "@/components/ui/CopyButton";
 import { PublishCard } from "@/components/content/PublishCard";
 import { RenderCard } from "@/components/content/RenderCard";
 import { ReviewCard } from "@/components/content/ReviewCard";
+import { InsightsCard } from "@/components/content/InsightsCard";
 import type { Msg } from "@/lib/types";
 import { handleFor, useStore } from "@/lib/store";
 import { ThinkingFold } from "@/components/agent/Thinking";
@@ -195,6 +196,12 @@ export function Message({ m }: { m: Msg }) {
       return (
         <motion.div {...enter}>
           <ReviewCard review={m.review} />
+        </motion.div>
+      );
+    case "insights":
+      return (
+        <motion.div {...enter}>
+          <InsightsCard insights={m.insights} />
         </motion.div>
       );
     case "publish":

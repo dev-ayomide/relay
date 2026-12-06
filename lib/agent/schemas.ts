@@ -137,6 +137,10 @@ export const nodeDataSchema = z.object({
   hooks: z.array(z.string()).max(5).optional(),
   video: z.object({ jobId: z.string() }).optional(),
   review: z.object({ score: z.number(), rubric: z.array(z.object({ label: z.string(), score: z.number() })).max(4) }).optional(),
+  insights: z
+    .array(z.object({ platform: PLATFORM, handle: z.string(), followers: z.number().optional(), views: z.number().optional(), interactions: z.number(), trend: z.number().optional() }))
+    .max(3)
+    .optional(),
 });
 
 /** One canvas node, streamed as a `data-node` part. A later part with the same id replaces it. */

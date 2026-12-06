@@ -190,14 +190,23 @@ function Preview({ node }: AProps) {
           {(node.data?.hooks ?? ["I worked 8 hours. Real focus: 47 minutes.", "POV: your timer saw you open Instagram."]).slice(0, 2).map((h) => <div key={h} className="truncate rounded-lg bg-surface px-2 py-1 text-[11px] text-ink-2">“{h}”</div>)}
         </button>
       );
-    case "report":
+    case "report": {
+      const rows = node.data?.insights;
+      if (!rows?.length) return null;
+      const n = (x: number) => (x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1e3 ? `${(x / 1e3).toFixed(1)}k` : String(Math.round(x)));
       return (
-        <div className="grid grid-cols-3 gap-1.5 px-3 pb-3">
-          {[["Reach", "+38%"], ["Watch", "+9%"], ["Saves", "+21%"]].map(([k, v]) => (
-            <div key={k} className="rounded-lg bg-surface px-2 py-1.5"><div className="text-[9.5px] text-muted">{k}</div><div className="text-[13px] font-semibold text-mint">{v}</div></div>
+        <div className="space-y-1 px-3 pb-3">
+          {rows.map((r) => (
+            <div key={`${r.platform}-${r.handle}`} className="flex items-center gap-1.5 rounded-lg bg-surface px-2 py-1.5 text-[11px]">
+              <PlatformIcon platform={r.platform} size={9} mode="tile" />
+              <span className="min-w-0 flex-1 truncate font-medium">{r.handle}</span>
+              <span className="text-muted tabular-nums">{r.views !== undefined ? `${n(r.views)} views` : `${n(r.interactions)} int.`}</span>
+              {r.trend !== undefined && <span className={cn("font-medium tabular-nums", r.trend >= 0 ? "text-mint" : "text-danger")}>{r.trend >= 0 ? "+" : ""}{Math.round(r.trend * 100)}%</span>}
+            </div>
           ))}
         </div>
       );
+    }
     default:
       return null;
   }

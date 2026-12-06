@@ -22,7 +22,6 @@ const MAX_ROUNDS = 4;
 
 const BROWSER_STEP: Record<BrowserToolName, string> = {
   request_connection: "Asking you to link an account",
-  get_insights: "Reading your insights (demo)",
 };
 
 export type TurnDeps = {

@@ -2,6 +2,7 @@ import { BROWSER_TOOL_NAMES, type BrowserToolName } from "@/lib/agent/tools/brow
 import type { BrandProfile, NodePart, RenderedVideo, Review } from "@/lib/agent/schemas";
 import type { RelayPart, RelayUIMessage } from "@/lib/agent/ui-types";
 import type { Msg, ToolCall } from "@/lib/types";
+import type { InsightsOutput } from "@/lib/insights/analyze";
 
 /**
  * Pure projection of one assistant message (as the AI SDK streams it) into what Relay draws:
@@ -30,7 +31,7 @@ export type View = {
 /** When each tool call started and ended, kept by the caller across chunks (parts carry no times). */
 export type Clock = Map<string, { start: number; end?: number }>;
 
-export type ServerTool = "read_site" | "scout_niche" | "plan_week" | "write_copy" | "make_video" | "critique_video";
+export type ServerTool = "read_site" | "scout_niche" | "plan_week" | "write_copy" | "make_video" | "critique_video" | "get_insights";
 export type ToolOutput = { toolCallId: string; name: ServerTool; output: unknown };
 type ToolPart = Extract<RelayPart, { toolCallId: string }>;
 
@@ -38,6 +39,7 @@ const isBrowserTool = (n: string): n is BrowserToolName => (BROWSER_TOOL_NAMES a
 
 const ROW: Record<ServerTool, { via: ToolCall["via"]; action: NodePart["action"]; label: (input: Record<string, unknown>) => string }> = {
   read_site: { via: "site", action: "read", label: (i) => `Reading ${String(i.url ?? "the site")}` },
+  get_insights: { via: "analytics", action: "report", label: (i) => (i.handle ? `Reading ${String(i.handle).startsWith("@") ? "" : "@"}${String(i.handle)} and your accounts` : "Reading your accounts") },
   make_video: { via: "core", action: "create", label: (i) => `Making a ${Number(i.seconds ?? 5)}s video` },
   critique_video: { via: "core", action: "critique", label: (i) => (i.subject ? `Reviewing the video (tracking “${String(i.subject)}”)` : "Reviewing the video") },
   scout_niche: {
@@ -106,6 +108,8 @@ function card(p: ToolPart, name: ServerTool, id: string): Msg | null {
       return { kind: "render", id, video: p.output as RenderedVideo };
     case "critique_video":
       return { kind: "review", id, review: p.output as Review };
+    case "get_insights":
+      return { kind: "insights", id, insights: p.output as InsightsOutput };
     case "read_site": {
       const b = (p.output as { profile: BrandProfile }).profile;
       return {

@@ -5,6 +5,7 @@ import { planWeek, writeCopy } from "./create";
 import { readSite, scoutNiche } from "./research";
 import { publish } from "./publish";
 import { critiqueVideo, makeVideo } from "./media";
+import { getInsights } from "./insights";
 
 /** Every tool the agent can call. Server tools are built per request (they need the stream). */
 export function createTools(ctx: ToolContext) {
@@ -16,6 +17,7 @@ export function createTools(ctx: ToolContext) {
     make_video: makeVideo(ctx),
     critique_video: critiqueVideo(ctx),
     publish: publish(ctx),
+    get_insights: getInsights(ctx),
     ...BROWSER_TOOLS,
   };
 }

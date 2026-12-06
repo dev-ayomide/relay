@@ -16,7 +16,7 @@ Every request becomes a row of real actions on a **workflow canvas** beside the 
 
 You write in plain language ("research my niche, then plan the week and write Monday's hooks"); the agent decides which tools to call, in what order, and explains the result in a sentence or two. It's a Vercel AI SDK `ToolLoopAgent` running on Meta's **Muse Spark 1.3**:
 
-- **Tools, not scripts.** `read_site`, `scout_niche`, `plan_week`, `write_copy`, `make_video`, `critique_video`, `publish`, plus two that run in the browser (`request_connection`, `get_insights`). Each is a Zod-typed `tool()` in [`lib/agent/tools/`](lib/agent/tools).
+- **Tools, not scripts.** `read_site`, `scout_niche`, `plan_week`, `write_copy`, `make_video`, `critique_video`, `publish`, `get_insights`, plus `request_connection`, which runs in the browser. Each is a Zod-typed `tool()` in [`lib/agent/tools/`](lib/agent/tools).
 - **Model-agnostic.** Tools ask for a *task* (`orchestrate`, `subtask`), never a provider. [`lib/agent/models.ts`](lib/agent/models.ts) maps each task to an ordered chain (Spark → Ember) and replays a failed call on the next model on 429/5xx. Adding Claude or Gemini is one line.
 - **Grounded in your product.** Every request carries the brand profile, the linked accounts and your edited calendar, so "write hooks for Tuesday" means *your* Tuesday.
 - **Draws as it works.** Tools stream `data-node` parts; the canvas shows each action start, progress and finish, and a failed tool turns its node red with a readable reason.
@@ -27,6 +27,8 @@ You write in plain language ("research my niche, then plan the week and write Mo
 - **What's working right now.** Apify pulls the top recent TikToks for those hashtags; they're ranked by views *relative to the creator's follower count* (so a small account's breakout beats a big account's average post), and Ember groups the hooks into patterns. The board shows real covers; posts open on our own poster with "Play here" / "Open on TikTok".
 
 ### 3. Plans and copy you can edit
+
+**Insights from real numbers.** `get_insights` reads the linked accounts (Facebook Page posts, Instagram media, TikTok videos) and any public TikTok handle through Apify, so it works for a competitor or before anything is linked. Pure functions ([`lib/insights/analyze.ts`](lib/insights/analyze.ts)) measure cadence, median views and engagement, the last week against the weeks before, and best and worst posts, then compare them with the niche research. Ember only writes the advice from those measured facts, and an account that can't be read is reported, not fatal.
 
 `plan_week` drafts a calendar built on the research; `write_copy` writes hooks, captions, hashtag sets or script beats in your voice. Both are structured outputs (`Output.object`) and both land in **Studio**: a Calendar you edit in place (drag between days, change time, platform, status) and a Hooks library (edit, pin, copy). Chat cards stay read-only snapshots, so there's one source of truth.
 
@@ -157,7 +159,7 @@ sequenceDiagram
 ## Limitations, honestly
 
 - **Facebook is the live posting channel.** Instagram posting is built and works through the same approval flow, but it's switched off (`PUBLISH_ALLOW`) until a dedicated test account is linked. TikTok posting works for private posts only until TikTok audits the app ([guide](docs/SOCIAL_SETUP.md)).
-- **`get_insights` is a labelled demo**: real Page insights need the `read_insights` permission.
+- **Insights read public counts.** Facebook gives reactions, comments and shares (views need `read_insights`); Instagram gives likes and comments; TikTok views come from the public profile, or from the linked account when the login grants `video.list`.
 - **Videos are still images in motion**, not generated footage: camera moves, crossfades, captions and a voiceover over Muse Image scenes. It's fast and free to render; a text-to-video model can replace the scenes later without changing the rest.
 - **The MP4 is made in the browser** that asked for the video (Chrome, Edge or Safari with WebCodecs). Close the tab before it finishes and the next visit renders it again.
 - **Data is per browser.** Use Export/Import workspace (sidebar) to move it. Linked accounts must be connected again.
@@ -238,7 +240,7 @@ Open http://localhost:3000, or http://localhost:3000/onboarding to start from yo
 | Script | What it does |
 |---|---|
 | `npm run dev` | Dev server (Turbopack) |
-| `npm test` | Unit tests (Vitest): URL guard, stream projection, approval policy, cookie crypto, SAM parsing, workspace files… |
+| `npm test` | 96 unit tests (Vitest), no network: URL guard, stream projection, approval policy, cookie crypto, SAM parsing, story timeline and captions, onboarding handoff, scraper parsing, TikTok scope errors, insights maths and the insights tool's failure handling (mocked providers)… |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
 | `npm run build` | Production build |

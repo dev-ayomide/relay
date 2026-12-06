@@ -222,7 +222,7 @@ export const ACTIONS: Record<ActionKind | "connect", Action> = {
       (r.getProject().connected.length ? r.getProject().connected : PLATFORMS).map((p, i) => ({ via: p, fn: "get_insights", title: `Reading ${PLATFORM_META[p].name} insights`, args: { window: "7d" }, result: ["+38% reach", "+12% reach", "flat"][i] ?? "ok", ms: 1000 + i * 350, node: a.id })),
     );
     a.done("Reach +38% vs 30‑day average");
-    await r.say("You're ahead of your average this week, mostly from the TikTok confession post. Facebook is flat — I'd move one of its slots to Instagram.");
+    await r.say("Offline mode, sample numbers: you're ahead of your average this week, mostly from the TikTok confession post. Facebook is flat — I'd move one of its slots to Instagram.");
     r.push({ kind: "posted", id: newId("po") });
     return "Demo insights: reach +38% vs the 30-day average, mostly from TikTok; Facebook flat.";
   },
@@ -255,7 +255,6 @@ export const BROWSER_TOOL_HANDLERS: Record<BrowserToolName, (r: Runner, input: u
     r.push({ kind: "connect", id: newId("cn"), reason });
     return { connected: r.getProject().connected };
   },
-  get_insights: async (r) => ({ summary: await ACTIONS.report(r, "") }),
 };
 
 /* ------------------------------------------------------------------ */

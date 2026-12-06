@@ -1,3 +1,4 @@
+import type { InsightsOutput } from "@/lib/insights/analyze";
 import type { Platform, ToolId } from "@/components/icons/brands";
 import type { AgentRun } from "@/components/vendor/aicss/agent-runs/AgentRuns";
 import type { BrandProfile, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review } from "./agent/schemas";
@@ -41,6 +42,8 @@ export type Msg =
   | { kind: "render"; id: string; video: RenderedVideo }
   /** A review of a video (critique_video). */
   | { kind: "review"; id: string; review: Review }
+  /** How posts are really doing (get_insights). */
+  | { kind: "insights"; id: string; insights: InsightsOutput }
   /** A real post: asks for approval, then shows the outcome. */
   | {
       kind: "publish";

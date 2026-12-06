@@ -10,6 +10,15 @@ const node: NodePart = { id: "scout-c1", action: "scout", title: "Scan the niche
 const msg = (parts: unknown[]): RelayUIMessage => ({ id: "m1", role: "assistant", parts: parts as RelayUIMessage["parts"] });
 
 describe("project (stream → view)", () => {
+  it("shows real insights as a card under their tool row", () => {
+    const output = { summary: "Up 20%", headline: "Up 20%", accounts: [], takeaways: ["t"], next: ["n"], skipped: [] };
+    const v = project(msg([{ type: "tool-get_insights", toolCallId: "c9", state: "output-available", input: { handle: "@tempo" }, output }]), new Map(), 1000);
+    expect(v.msgs.map((x) => x.kind)).toEqual(["tools", "insights"]);
+    const row = v.msgs[0];
+    expect(row.kind === "tools" && row.calls[0]).toMatchObject({ fn: "get_insights", title: "Reading @tempo and your accounts", node: "report-c9" });
+    expect(v.browserCalls).toEqual([]);
+  });
+
   it("turns text, a finished server tool and its canvas node into messages and nodes", () => {
     const m = msg([
       { type: "text", text: "On it.", state: "done" },

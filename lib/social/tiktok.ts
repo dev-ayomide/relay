@@ -31,9 +31,10 @@ type TikTokError = { code?: string; message?: string; log_id?: string };
 function tiktokError(e: TikTokError | undefined, status: number, what: string): RelayError {
   console.error(`[relay] TikTok ${what} failed`, { status, code: e?.code, log_id: e?.log_id, message: e?.message });
   const code = e?.code ?? "";
-  if (code === "access_token_invalid" || status === 401) return new RelayError("not_configured", "Your TikTok login has expired. Reconnect TikTok.", { retryable: false });
-  if (code === "scope_not_authorized") return new RelayError("not_configured", "TikTok didn't grant posting permission. Reconnect TikTok and allow posting.", { retryable: false });
+  // The code decides; TikTok answers 401 for both a missing scope and an expired login.
+  if (code === "scope_not_authorized") return new RelayError("not_configured", `TikTok didn't grant permission to ${what}. Reconnect TikTok and allow it.`, { retryable: false });
   if (code === "spam_risk_too_many_posts" || code === "spam_risk_user_banned_from_posting") return new RelayError("upstream", "TikTok won't take more posts from this account right now. Try again later.", { retryable: false });
+  if (code === "access_token_invalid" || status === 401) return new RelayError("not_configured", "Your TikTok login has expired. Reconnect TikTok.", { retryable: false });
   if (code === "unaudited_client_can_only_post_to_private_accounts") return new RelayError("not_configured", "This TikTok app isn't audited yet, so it can only post to a private account. Make the account private in TikTok, then try again.", { retryable: false });
   if (code === "rate_limit_exceeded" || status === 429) return new RelayError("upstream", "TikTok is rate-limiting this account. Try again in a minute.", { retryable: true });
   return new RelayError("upstream", `TikTok couldn't ${what}${e?.message ? `: ${e.message}` : ""}.`, { retryable: status >= 500 });
@@ -145,4 +146,50 @@ export async function publishTikTok(o: { token: string; video: ArrayBuffer; titl
     await pause(3000, o.signal);
   }
   return { id: init.publish_id, status: "processing" };
+}
+
+/* ------------------------------------------------------------------ */
+/* Insights                                                            */
+/* ------------------------------------------------------------------ */
+
+type TikTokVideo = { id: string; title?: string; video_description?: string; create_time?: number; view_count?: number; like_count?: number; comment_count?: number; share_count?: number; share_url?: string; cover_image_url?: string };
+
+/**
+ * The linked account's stats and latest videos. Follower counts need `user.info.stats` and the
+ * video list needs `video.list`; whichever the login didn't grant is reported, not thrown.
+ */
+export async function tiktokPosts(token: string, signal?: AbortSignal) {
+  const missing: string[] = [];
+  const optional = async <T>(scope: string, p: Promise<T>): Promise<T | undefined> => {
+    try {
+      return await p;
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      if (e instanceof RelayError && e.code === "not_configured" && /permission|grant/i.test(e.message)) {
+        missing.push(scope);
+        return undefined;
+      }
+      throw e;
+    }
+  };
+  const [user, videos] = await Promise.all([
+    optional("user.info.stats", call<{ user: { display_name?: string; follower_count?: number } }>("/user/info/?fields=display_name,follower_count", "read your profile", { token, method: "GET", signal })),
+    optional("video.list", call<{ videos: TikTokVideo[] }>("/video/list/?fields=id,title,video_description,create_time,view_count,like_count,comment_count,share_count,share_url,cover_image_url", "list your videos", { token, body: { max_count: 20 }, signal })),
+  ]);
+  return {
+    name: user?.user.display_name,
+    followers: user?.user.follower_count,
+    missing,
+    posts: (videos?.videos ?? []).map((v) => ({
+      id: v.id,
+      caption: v.title || v.video_description || "",
+      at: v.create_time ? new Date(v.create_time * 1000).toISOString() : undefined,
+      url: v.share_url,
+      cover: v.cover_image_url,
+      views: v.view_count ?? 0,
+      likes: v.like_count ?? 0,
+      comments: v.comment_count ?? 0,
+      shares: v.share_count ?? 0,
+    })),
+  };
 }

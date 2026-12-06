@@ -199,3 +199,47 @@ export async function publishInstagramReel(o: { userId: string; token: string; v
   const p = await graph<{ permalink?: string }>(m.id, "get the post link", { params: { fields: "permalink" }, token: o.token, signal: o.signal }).catch(() => ({ permalink: undefined }));
   return { id: m.id, status: "published", url: p.permalink };
 }
+
+/* ------------------------------------------------------------------ */
+/* Insights: recent posts and their public counts                      */
+/* ------------------------------------------------------------------ */
+
+type Counted = { summary?: { total_count?: number } };
+const count = (c?: Counted) => c?.summary?.total_count ?? 0;
+
+/**
+ * A Page's followers and recent posts with reactions, comments and shares. Needs only
+ * pages_read_engagement (in the Facebook login config); views would need read_insights.
+ */
+export async function facebookPosts(pageId: string, token: string, signal?: AbortSignal) {
+  const [page, posts] = await Promise.all([
+    graph<{ name: string; followers_count?: number; fan_count?: number }>(pageId, "read the Page", { params: { fields: "name,followers_count,fan_count" }, token, signal }),
+    graph<{ data: { id: string; message?: string; created_time?: string; permalink_url?: string; full_picture?: string; reactions?: Counted; comments?: Counted; shares?: { count?: number } }[] }>(
+      `${pageId}/posts`,
+      "read the Page's posts",
+      { params: { fields: "id,message,created_time,permalink_url,full_picture,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0),shares", limit: "20" }, token, signal },
+    ),
+  ]);
+  return {
+    name: page.name,
+    followers: page.followers_count ?? page.fan_count,
+    posts: posts.data.map((p) => ({ id: p.id, caption: p.message ?? "", at: p.created_time, url: p.permalink_url, cover: p.full_picture, likes: count(p.reactions), comments: count(p.comments), shares: p.shares?.count ?? 0 })),
+  };
+}
+
+/** An Instagram professional account's followers and recent media with likes and comments (instagram_basic). */
+export async function instagramPosts(userId: string, token: string, signal?: AbortSignal) {
+  const [me, media] = await Promise.all([
+    graph<{ username: string; followers_count?: number }>(userId, "read the Instagram account", { params: { fields: "username,followers_count" }, token, signal }),
+    graph<{ data: { id: string; caption?: string; timestamp?: string; permalink?: string; thumbnail_url?: string; media_url?: string; media_type?: string; like_count?: number; comments_count?: number }[] }>(
+      `${userId}/media`,
+      "read the Instagram posts",
+      { params: { fields: "id,caption,timestamp,permalink,thumbnail_url,media_url,media_type,like_count,comments_count", limit: "20" }, token, signal },
+    ),
+  ]);
+  return {
+    name: `@${me.username}`,
+    followers: me.followers_count,
+    posts: media.data.map((m) => ({ id: m.id, caption: m.caption ?? "", at: m.timestamp, url: m.permalink, cover: m.thumbnail_url ?? (m.media_type === "IMAGE" ? m.media_url : undefined), likes: m.like_count ?? 0, comments: m.comments_count ?? 0, shares: 0 })),
+  };
+}
