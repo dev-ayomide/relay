@@ -40,24 +40,21 @@ async function caption(page, text) {
   await page.waitForURL("http://localhost:3000/");
   await pause(1500);
 
-  step("memory panel");
-  await caption(page, "Phase 2: Relay remembers. The new Memory panel shows what it knows.");
-  await click(memoryTab(), 1500);
-  await pause(1500);
-  await caption(page, "Pinned blocks are in every prompt: brand, voice and goals start from the site read");
-  await pause(3500);
-  await panel.getByText("What Relay knows").scrollIntoViewIfNeeded();
-  await caption(page, "Nothing learned yet");
-  await pause(2200);
-
   step("tell it something");
-  await newChat();
-  await caption(page, "Tell Relay something once…");
+  await caption(page, "Phase 2: Relay remembers. Tell it something once…");
+  await pause(1500);
   await ask("Quick note for the future: I like to post at 6pm, and our audience is mostly in Lagos.");
   await idle();
-  await caption(page, "…it saves each fact separately, in your words, marked as from you");
+  await pause(1200);
+
+  step("memory panel");
+  await caption(page, "The new Memory panel shows what Relay knows, and where each piece came from");
+  await click(memoryTab(), 1500);
+  await caption(page, "Pinned blocks go in every prompt: brand, voice and goals start from the site read");
+  await pause(4000);
   await panel.getByText("Lagos").first().waitFor({ timeout: 30000 });
   await panel.getByText("Lagos").first().scrollIntoViewIfNeeded();
+  await caption(page, "Each fact is saved separately, in your words, marked as from you");
   await pause(4000);
 
   step("recall in another chat");
@@ -75,8 +72,9 @@ async function caption(page, text) {
   await panel.getByText(/8\s?pm/).first().waitFor({ timeout: 30000 });
   await caption(page, "…the new time replaces the old one, and Lagos stays");
   await pause(3000);
-  await click(panel.getByText("History"), 1200);
-  await panel.getByText("History").scrollIntoViewIfNeeded();
+  await click(panel.getByText("History"), 800);
+  await panel.locator("details").evaluate((d) => d.scrollIntoView({ block: "end", behavior: "smooth" }));
+  await pause(800);
   await caption(page, "Nothing is deleted: the 6pm preference is kept as history, with every change logged");
   await pause(4500);
   await click(panel.getByText("History"), 600);
