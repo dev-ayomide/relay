@@ -25,6 +25,16 @@ export type RelayUITools = {
   };
   get_insights: { input: { handle?: string; platforms?: InsightPlatform[] }; output: InsightsOutput };
   request_connection: { input: { reason: string }; output: { connected: string[] } };
+  recall: { input: { query?: string; id?: string; past?: boolean; types?: string[] }; output: RecallOutput };
+  remember: { input: { text: string; kind: "preference" | "fact" | "constraint" | "entity"; replaces?: string }; output: { summary: string; saved: boolean; id?: string } };
+  forget: { input: { id: string }; output: { summary: string; forgotten: boolean } };
+};
+
+/** What `recall` returns: matches with where they came from, or one saved result in full. */
+export type RecallOutput = {
+  summary: string;
+  found: { id: string; kind: string; text: string; source: string; date: string; replaced?: boolean }[];
+  detail?: { id: string; type: string; title: string; date: string; body: unknown };
 };
 
 /** One chat message: text, a typed part per tool call, and `data-node` parts that draw the canvas. */

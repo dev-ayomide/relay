@@ -5,6 +5,7 @@ import { closeDb } from "./db/client";
 import { errorDetails } from "./http/errors";
 import { runHub } from "./modules/agent/hub";
 import { RunRepository } from "./modules/agent/repository";
+import { memoryWorker } from "./modules/memory/background";
 import { optional } from "./utils/attempt";
 
 process.on("uncaughtException", (error) => {
@@ -34,6 +35,8 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
     server.close();
     server.closeIdleConnections();
     await runHub.drain(100_000);
+    // Notes and facts from the last replies; anything unfinished is picked up after the restart.
+    await Promise.race([memoryWorker.idle(), new Promise((r) => setTimeout(r, 15_000))]);
     server.closeAllConnections();
     await closeDb();
     process.exit(0);

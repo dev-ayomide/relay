@@ -23,6 +23,8 @@ export const env = {
   /** Contributor models are much cheaper, but Meta may train on their inputs. */
   museContributor: read("MUSE_CONTRIBUTOR") !== "false",
   jinaKey: read("JINA_API_KEY"),
+  /** Voyage embeddings for memory search. Without it, search is keyword-only. */
+  voyageKey: read("VOYAGE_API_KEY"),
   /** deAPI: image-to-video rendering. */
   deapiKey: read("DEAPI") ?? read("DEAPI_API_KEY"),
   /** ElevenLabs text-to-speech (voiceovers with word timings). */

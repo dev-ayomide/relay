@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { CalendarRange, PenLine, Radar, X, Plus, Trash2, GripVertical, Pin, Maximize2, Minimize2, Sparkles, Eye, RefreshCw } from "lucide-react";
+import { Brain, CalendarRange, PenLine, Radar, X, Plus, Trash2, GripVertical, Pin, Maximize2, Minimize2, Sparkles, Eye, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { useStore } from "@/lib/store";
@@ -10,11 +10,13 @@ import { DAYS, type PlanItem } from "@relay/shared/schemas";
 import type { StudioTab } from "@/lib/types";
 import { PlatformIcon, PLATFORM_META, type Platform } from "@/components/icons/brands";
 import { useLightbox } from "@/components/content/Lightbox";
+import { MemoryTab } from "./MemoryTab";
 
 /**
  * Studio: the project's working material, beside the canvas. Whatever the agent produces lands here
  * (the calendar from plan_week, copy from write_copy, posts from scout_niche) and the user edits it
- * directly instead of asking in chat. The agent sees the edited calendar on its next request.
+ * directly instead of asking in chat. The agent sees the edited calendar on its next request. Memory
+ * shows what Relay knows about the brand, with edit and forget.
  */
 
 export const STUDIO_WIDTH = { normal: 400, wide: 680 } as const;
@@ -23,12 +25,13 @@ const TABS: { id: StudioTab; label: string; icon: typeof CalendarRange }[] = [
   { id: "calendar", label: "Calendar", icon: CalendarRange },
   { id: "copy", label: "Hooks", icon: PenLine },
   { id: "research", label: "Research", icon: Radar },
+  { id: "memory", label: "Memory", icon: Brain },
 ];
 
 /** Opens the panel from the top bar; shows how much is in each tab. */
 export function StudioButtons() {
   const { state, project, openStudio } = useStore();
-  const counts: Record<StudioTab, number> = { calendar: project.calendar?.length ?? 0, copy: project.library?.length ?? 0, research: project.research?.posts.length ?? 0 };
+  const counts: Record<StudioTab, number> = { calendar: project.calendar?.length ?? 0, copy: project.library?.length ?? 0, research: project.research?.posts.length ?? 0, memory: 0 };
   return (
     <div className="flex items-center gap-0.5 rounded-full bg-white p-1 shadow-float ring-1 ring-black/5">
       {TABS.map(({ id, label, icon: I }) => {
@@ -92,6 +95,7 @@ export function StudioPanel({ wide, onWide }: { wide: boolean; onWide: () => voi
             {tab === "calendar" && <CalendarTab wide={wide} />}
             {tab === "copy" && <CopyTab />}
             {tab === "research" && <ResearchTab wide={wide} />}
+            {tab === "memory" && <MemoryTab />}
           </div>
         </motion.aside>
       )}

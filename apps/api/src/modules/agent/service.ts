@@ -1,4 +1,4 @@
-import { convertToModelMessages, createUIMessageStream, generateId, readUIMessageStream, safeValidateUIMessages, toUIMessageStream } from "ai";
+import { createUIMessageStream, generateId, readUIMessageStream, safeValidateUIMessages, toUIMessageStream } from "ai";
 import { BROWSER_TOOL_NAMES, BROWSER_TOOL_OUTPUTS, type BrowserToolName } from "@relay/shared/browser-tools";
 import { titleFrom, withApproval, withToolOutput } from "@relay/shared/messages";
 import { nodePartSchema, type ProjectContext } from "@relay/shared/schemas";
@@ -9,9 +9,14 @@ import { logger } from "@/config/logger";
 import { AppError, errorDetails, reportError } from "@/http";
 import { SocialRepository, type LinkedAccounts } from "@/modules/connect/repository";
 import { ProjectRepository, type ProjectRow } from "@/modules/projects/repository";
+import { memoryWorker } from "@/modules/memory/background";
+import { BUDGETS } from "@/modules/memory/budget";
+import { textOf } from "@/modules/memory/context";
+import { MemoryService } from "@/modules/memory/service";
 import { ThreadRepository } from "@/modules/threads/repository";
 import { optional } from "@/utils/attempt";
 import { createRelayAgent } from "./agent";
+import { agentInstructions } from "./instructions";
 import type { RunBody } from "./dto";
 import { runHub, type Chunk, type LiveRun } from "./hub";
 import { RunRepository } from "./repository";
@@ -28,6 +33,7 @@ export class AgentService {
     private projects = new ProjectRepository(),
     private social = new SocialRepository(),
     private runs = new RunRepository(),
+    private memory = new MemoryService(),
   ) {}
 
   /**
@@ -42,9 +48,11 @@ export class AgentService {
 
     let history = await this.threads.messages(thread.id);
     let base: RelayUIMessage | null = null;
+    let said: RelayUIMessage | undefined;
 
     if ("message" in body) {
       const user: RelayUIMessage = { id: generateId(), role: "user", parts: [{ type: "text", text: body.message.text }] };
+      said = user;
       await this.threads.saveMessage(thread.id, user);
       history = [...history, user];
       await this.threads.touch(thread.id, thread.title === "New chat" ? { title: titleFrom(body.message.text) } : {});
@@ -60,10 +68,13 @@ export class AgentService {
     const accounts = await this.social.forProject(project.id);
     const runId = await this.runs.create(project.id, thread.id);
     const controller = new AbortController();
-    const stream = this.stream(valid.data, project, accounts, runId, controller.signal);
+    const stream = this.stream(valid.data, project, accounts, runId, thread.id, controller.signal);
     const [forBrowsers, forDb] = stream.tee();
     const run = runHub.start({ id: runId, threadId: thread.id, workspaceId: me.workspace.id, base, controller, stream: forBrowsers });
-    void this.persist(run, thread.id, base, forDb);
+    void this.persist(run, thread.id, base, forDb).then((status) => {
+      // Memory work that needs a model happens only now, after the reply.
+      if (status !== "failed") void memoryWorker.afterReply({ projectId: project.id, threadId: thread.id, runId, said });
+    });
     return run;
   };
 
@@ -90,11 +101,15 @@ export class AgentService {
     return withToolOutput(last, toolCallId, parsed.data);
   }
 
-  private stream(messages: RelayUIMessage[], project: ProjectRow, accounts: LinkedAccounts, runId: string, signal: AbortSignal) {
+  private stream(messages: RelayUIMessage[], project: ProjectRow, accounts: LinkedAccounts, runId: string, threadId: string, signal: AbortSignal) {
     const context = toContext(project, accounts);
     const tiktok = accounts.tiktok;
+    const users = messages.filter((m) => m.role === "user");
     return createUIMessageStream<RelayUIMessage>({
       execute: async ({ writer }) => {
+        const prompt = await this.memory.assemble("chat", { project: context, threadId, messages, instructions: agentInstructions(context), runId });
+        context.rules = prompt.rules;
+        void this.memory.saveUsage(runId, { ...prompt.usage, toolRoom: BUDGETS.chat.toolRoom });
         const agent = createRelayAgent(
           {
             writer,
@@ -105,16 +120,19 @@ export class AgentService {
               if (!tiktok) throw new AppError("not_configured", "No TikTok account is linked.");
               return this.social.freshTikTok(tiktok.accountId, s);
             },
+            memory: { service: this.memory, runId, said: users.map(textOf).join("\n"), latest: users.length ? textOf(users.at(-1)!) : "", messageId: users.at(-1)?.id },
           },
+          { system: prompt.system, toolRoom: BUDGETS.chat.toolRoom },
           {
             runId,
             projectId: project.id,
             runs: this.runs,
             updateStudio: (fn) => this.projects.updateStudio(project.id, fn),
             setProfile: (p) => this.projects.setProfile(project.id, p),
+            index: (id, text) => this.memory.indexArtifact(id, text),
           },
         );
-        const result = await agent.stream({ messages: await convertToModelMessages(messages, { ignoreIncompleteToolCalls: true }), abortSignal: signal });
+        const result = await agent.stream({ messages: prompt.messages, abortSignal: signal });
         writer.merge(
           toUIMessageStream({
             stream: result.stream,
@@ -157,6 +175,7 @@ export class AgentService {
     await optional("Closing a run", () => this.runs.finish(run.id, status, { messageId: latest?.id, error: failure?.slice(0, 500) }));
     await optional("Touching a thread", () => this.threads.touch(threadId));
     logger.info(`Run ${status}`, { runId: run.id });
+    return status;
   }
 }
 

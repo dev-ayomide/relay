@@ -56,6 +56,8 @@ export const projectContextSchema = z.object({
     .max(14)
     .optional()
     .catch(undefined),
+  /** Hard rules from the user (the rules block and their own constraints), for every prompt that writes. */
+  rules: z.array(z.string().max(500)).max(40).optional().catch(undefined),
 });
 export type ProjectContext = z.infer<typeof projectContextSchema>;
 

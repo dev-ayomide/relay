@@ -30,7 +30,7 @@ const project: ToolContext["project"] = {
 
 function run(input: { handle?: string }, accounts: ToolContext["accounts"] = {}) {
   const writes: unknown[] = [];
-  const t = getInsights({ writer: { write: (p: unknown) => writes.push(p) } as unknown as ToolContext["writer"], project, accounts, origin: "http://localhost", freshTikTok: async () => { throw new Error("unused"); } });
+  const t = getInsights({ writer: { write: (p: unknown) => writes.push(p) } as unknown as ToolContext["writer"], project, accounts, origin: "http://localhost", freshTikTok: async () => { throw new Error("unused"); }, memory: {} as ToolContext["memory"] });
   const out = t.execute!(input, { toolCallId: "c1", messages: [], abortSignal: new AbortController().signal, context: {} } as Parameters<NonNullable<typeof t.execute>>[1]) as Promise<InsightsOutput>;
   return { out, writes };
 }

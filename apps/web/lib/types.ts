@@ -9,7 +9,7 @@ export type CallStatus = "running" | "done" | "error";
 export type ToolCall = {
   id: string;
   /** What the call talks to — drives its icon. */
-  via: ToolId | Platform | "site" | "core";
+  via: ToolId | Platform | "site" | "core" | "memory";
   /** Function-style name, e.g. scrape_profile */
   fn: string;
   /** Human title, e.g. "Reading @pomo.club's top posts" */
@@ -85,7 +85,7 @@ export type CanvasNode = {
 
 export type { CopyItem, ResearchState as Research } from "@relay/shared/workspace";
 import type { CopyItem, ResearchState as Research } from "@relay/shared/workspace";
-export type StudioTab = "calendar" | "copy" | "research";
+export type StudioTab = "calendar" | "copy" | "research" | "memory";
 
 export type Chat = {
   id: string;

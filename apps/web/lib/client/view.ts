@@ -31,7 +31,7 @@ export type View = {
 /** When each tool call started and ended, kept by the caller across chunks (parts carry no times). */
 export type Clock = Map<string, { start: number; end?: number }>;
 
-export type ServerTool = "read_site" | "scout_niche" | "plan_week" | "write_copy" | "make_video" | "critique_video" | "get_insights";
+export type ServerTool = "read_site" | "scout_niche" | "plan_week" | "write_copy" | "make_video" | "critique_video" | "get_insights" | "recall" | "remember" | "forget";
 export type ToolOutput = { toolCallId: string; name: ServerTool; output: unknown };
 type ToolPart = Extract<RelayPart, { toolCallId: string }>;
 
@@ -53,6 +53,9 @@ const ROW: Record<ServerTool, { via: ToolCall["via"]; action: NodePart["action"]
   },
   plan_week: { via: "core", action: "plan", label: (i) => `Planning ${Number(i.posts ?? 7)} posts` },
   write_copy: { via: "core", action: "captions", label: (i) => `Writing ${Number(i.count ?? 5)} ${String(i.kind ?? "hooks")}` },
+  recall: { via: "memory", action: "read", label: (i) => (i.id ? "Reading a saved result" : i.query ? `Searching memory for “${short(String(i.query), 40)}”` : "Searching past work") },
+  remember: { via: "memory", action: "answer", label: (i) => `Remembering “${short(String(i.text ?? ""), 48)}”` },
+  forget: { via: "memory", action: "answer", label: () => "Forgetting a memory" },
 };
 
 /** Tool errors arrive as `String(error)` ("RelayError: …"); show only the message. */
@@ -119,6 +122,8 @@ function card(p: ToolPart, name: ServerTool, id: string): Msg | null {
         items: [b.tagline, `For ${b.audience.join(", ")}`, `Voice: ${b.tone.join(", ")}`, `Pillars: ${b.pillars.join(" · ")}`, b.hashtags.map((h) => `#${h}`).join(" ")],
       };
     }
+    default:
+      return null;
   }
 }
 

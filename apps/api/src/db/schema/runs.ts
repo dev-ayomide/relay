@@ -22,6 +22,8 @@ export const run = pgTable(
     messageId: text(),
     error: text(),
     costCents: integer().notNull().default(0),
+    /** Tokens each context layer used, for tuning the budgets. */
+    contextUsage: jsonb().$type<Record<string, number>>(),
     startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     finishedAt: timestamp({ withTimezone: true }),
   },

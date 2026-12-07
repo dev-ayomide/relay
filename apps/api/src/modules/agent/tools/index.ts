@@ -8,6 +8,7 @@ import { publish } from "./publish";
 import { critiqueVideo, makeVideo } from "./media";
 import { getInsights } from "./insights";
 import { tracked, type RunRecorder } from "./track";
+import { forget, recall, remember } from "./memory";
 
 /** Every tool the agent can call. Server tools are built per run (they need the stream and the run). */
 export function createTools(ctx: ToolContext, rec?: RunRecorder) {
@@ -22,6 +23,10 @@ export function createTools(ctx: ToolContext, rec?: RunRecorder) {
     critique_video: t("critique_video", critiqueVideo(ctx)),
     publish: t("publish", publish(ctx)),
     get_insights: t("get_insights", getInsights(ctx)),
+    // Memory tools write their own trail (memory_event), not artifacts.
+    recall: recall(ctx),
+    remember: remember(ctx),
+    forget: forget(ctx),
     ...BROWSER_TOOLS,
   };
 }

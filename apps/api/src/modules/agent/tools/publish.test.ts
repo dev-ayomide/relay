@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { publishApproval } from "./publish";
 
 describe("publish approval policy", () => {
-  const ctx = (accounts: object) => ({ writer: {} as never, project: {} as never, accounts, origin: "http://localhost", freshTikTok: async () => { throw new Error("unused"); } });
+  const ctx = (accounts: object) => ({ writer: {} as never, project: {} as never, accounts, origin: "http://localhost", freshTikTok: async () => { throw new Error("unused"); }, memory: {} as never });
   const fb = { pageId: "1", name: "Page", token: "t" };
   const ig = { userId: "2", username: "u", token: "t" };
   const onlyFacebook = new Set(["facebook"]);

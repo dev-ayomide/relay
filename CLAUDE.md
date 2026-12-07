@@ -11,8 +11,8 @@ Relay is an AI agent that runs social media for one product: it researches, plan
 - [x] Backend split out: Express API on Fly.io, web on Vercel, shared contract
 - [x] Error handling, middleware, structured logs
 - [x] Phase 1: sign-in and foundation (owner still to run with real keys: TikTok link, approvals, deploy)
-- [ ] **Phase 2: memory and context (next)**
-- [ ] Phase 3: better tools
+- [x] Phase 2: memory and context (owner still to run with real keys: `VOYAGE_API_KEY` for vector search, and the BM25 comparison on Neon)
+- [ ] **Phase 3: better tools (next)**
 - [ ] Phase 4: waking up and the inbox
 - [ ] Phase 5: learning
 - [ ] Phase 6: ready for judges
@@ -45,6 +45,7 @@ Keep this list current.
 | `npm run deploy:api` | Deploys the API to Fly by hand. Only when asked. |
 | `npm run db:generate -w @relay/api` | Writes a migration from `apps/api/src/db/schema` into `apps/api/drizzle`. |
 | `npm run db:migrate -w @relay/api` | Applies migrations (uses `DATABASE_URL_UNPOOLED`). Fly runs it on each deploy. |
+| `npm run eval:memory -w @relay/api` | Memory eval with the real model, against a running API (about ten model calls). |
 | `npm run db:seed -w @relay/api` | Creates the logins in `SEED_LOGINS` (local: `owner`/`judge`, password `relay-local`). `-- --reset <username>` restores one login's example project. |
 
 Environment variables are listed in `.env.example`; the API reads `.env` then `.env.local` from the root.

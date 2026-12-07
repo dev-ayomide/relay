@@ -1,6 +1,6 @@
 # Relay memory: research and design
 
-Status: proposal (6 Dec 2026). Nothing here is built yet. This is the memory layer for moving Relay's agent into a real backend.
+Status: built in Phase 2 (7 Dec 2026), except the reflector, which is Phase 5. What was built and where it differs from this proposal is in §10.
 
 ---
 
@@ -349,6 +349,31 @@ Hot-path memory cost per request: **1 embedding call + 2 SQL queries.** Backgrou
 2. **Where the backend runs.** Stay on Vercel (a separate service plus Workflow/Queues/Schedules, all with free tiers) or a separate server. The memory module doesn't depend on the choice. Only the job runner does.
 3. **Store + embedding.** Neon + Voyage API (recommended: relational learning loop, 1 GB, branches for evals), or MongoDB Atlas M0 with Automated Embedding (no embedder to run, `$rankFusion` built in, but 0.5 GB and joins via `$lookup`). Gemini embeddings stay a fallback (key already set, unclear daily caps).
 4. **Migration of browser data.** Import existing localStorage projects once (the export JSON format already exists), then make the server the source of truth.
+
+## 10. What Phase 2 built
+
+Code: `apps/api/src/modules/memory` (`service.ts` is `MemoryService`), the agent's `recall`, `remember` and `forget` tools in `modules/agent/tools/memory.ts`, and the Memory tab in Studio.
+
+| Part | How it works now |
+|---|---|
+| Prompt | `MemoryService.assemble` builds it in the PLAN.md layer order, each layer cut to its budget. Real use per layer is logged and saved on `run.context_usage`. |
+| Recent messages | Only messages not yet turned into notes, newest first, up to the budget. The window starts at a user message. Older tool results are cut to a one-line summary plus the id of the artifact holding the full result. |
+| Tool results in a run | `prepareStep` clears the oldest results to a summary once they pass the run's tool room. The newest is never cleared. |
+| Search | Keyword search (Postgres full text, OR of the query's words) and vector search (when `VOYAGE_API_KEY` is set), merged with Reciprocal Rank Fusion, then weighted by recency (facts only, 30-day half-life), importance, confidence and source trust. |
+| Writes | The agent's `remember` (one fact per call, `replaces` to supersede) and, after the reply, the background extractor. A user edit in the panel supersedes. Forget closes a fact. Every change is a `memory_event`. |
+| Chat notes | After the reply, once the messages older than the recent window reach about 800 tokens, a small model call turns them into dated notes and marks them observed. |
+| Rules | The `rules` block is edited only through the panel route. The user's own constraints are pinned with it, and both reach every writing tool through `brandBrief`. |
+
+**Where it differs from the proposal, and why:**
+
+- **`vector(1024)`, not `halfvec(1024)`.** `halfvec` needs pgvector 0.7. The cloud test database has 0.6, and building a newer one there wasn't allowed. Neon has 0.8, so switching to `halfvec` later is one migration and halves the space.
+- **Plain Postgres full-text search, not BM25.** Neon's `lakebase_text` BM25 isn't on the local or CI databases, so it couldn't be compared here. Plain full text works everywhere and sits behind two repository methods (`keywordMemories`, `keywordArtifacts`). Compare on a Neon branch before changing.
+- **One model call to extract and reconcile**, not two. The call sees the user's message and the most similar saved memories and returns add, update, supersede or skip. That halves the cost per extraction.
+- **Provenance check on every write from the agent.** `remember` and the extractor only save text that the user's own messages back (at least half its content words). `forget` only works when the user's latest message asks to drop something. Text from tools never reaches the extractor.
+- **Background work runs in the API process**, one queue per chat. A restart loses pending extractions; notes catch up on the next reply.
+- **The reflector and playbook lessons** are Phase 5. The tables (`memory` with kind `lesson`, `lesson_evidence`) and the prompt layer are already in place.
+
+**Checks.** `memory.test.ts` (fusion, trust, windows, clearing) and `memory.db.test.ts` (the §8 cases that need no model) run in `npm test`. `npm run eval:memory -w @relay/api` runs the §8 cases with the real model through a running API: recall across chats, separate facts, a changed preference with its history, "I don't know", finding past work, zero writes from a poisoned caption, and chat notes inside the budget.
 
 ## Sources
 

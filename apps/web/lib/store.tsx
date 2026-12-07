@@ -1,5 +1,6 @@
 "use client";
 
+import { MEMORY_CHANGED } from "@/components/studio/memory-events";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { PLATFORM_META, type Platform } from "@/components/icons/brands";
@@ -263,7 +264,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           },
           // Mirrors what the server already filed, so the Studio updates without a reload.
           setProfile: (profile) => dispatch({ t: "project", pid, fn: (p) => ({ ...p, profile, tagline: profile.tagline || p.tagline }) }),
-          onToolOutput: (o) => dispatch({ t: "project", pid, fn: (p) => fileOutput(p, o) }),
+          onToolOutput: (o) => {
+            if (o.name === "remember" || o.name === "forget") window.dispatchEvent(new Event(MEMORY_CHANGED));
+            dispatch({ t: "project", pid, fn: (p) => fileOutput(p, o) });
+          },
           text: opts.text,
         });
 

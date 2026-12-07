@@ -13,6 +13,8 @@ export type RunRecorder = {
   /** Applies a change to the project's Studio state (calendar, copy library, research). */
   updateStudio: (fn: (s: StudioState) => StudioState) => Promise<void>;
   setProfile: (p: BrandProfile) => Promise<void>;
+  /** Makes a saved result findable by meaning (a no-op without an embedding key). */
+  index?: (artifactId: string, text: string) => Promise<void>;
 };
 
 const TYPE: Record<string, string> = {
@@ -59,6 +61,7 @@ async function save(rec: RunRecorder, name: string, input: In, output: Out) {
   const ref = name === "make_video" ? output.jobId : name === "publish" && output.id ? `${output.platform}:${output.id}` : undefined;
   const id = await rec.runs.saveArtifact({ projectId: rec.projectId, runId: rec.runId, type, title: (output.summary ?? output.title ?? type).slice(0, 200), ref, body: output });
   if (input.jobId && (name === "publish" || name === "critique_video")) await rec.runs.linkByRef(rec.projectId, id, input.jobId, name === "publish" ? "posts" : "reviews");
+  void rec.index?.(id, [output.title, output.summary].filter(Boolean).join(". ") || type);
   return id;
 }
 

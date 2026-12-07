@@ -4,3 +4,4 @@ export * from "./projects";
 export * from "./runs";
 export * from "./social";
 export * from "./threads";
+export * from "./memory";
