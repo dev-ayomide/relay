@@ -7,18 +7,21 @@ import { readSite, scoutNiche } from "./research";
 import { publish } from "./publish";
 import { critiqueVideo, makeVideo } from "./media";
 import { getInsights } from "./insights";
+import { tracked, type RunRecorder } from "./track";
 
-/** Every tool the agent can call. Server tools are built per request (they need the stream). */
-export function createTools(ctx: ToolContext) {
+/** Every tool the agent can call. Server tools are built per run (they need the stream and the run). */
+export function createTools(ctx: ToolContext, rec?: RunRecorder) {
+  let n = 0;
+  const t = <T extends Parameters<typeof tracked>[2]>(name: string, tool: T) => (rec ? tracked(rec, name, tool, () => ++n) : tool);
   return {
-    read_site: readSite(ctx),
-    scout_niche: scoutNiche(ctx),
-    plan_week: planWeek(ctx),
-    write_copy: writeCopy(ctx),
-    make_video: makeVideo(ctx),
-    critique_video: critiqueVideo(ctx),
-    publish: publish(ctx),
-    get_insights: getInsights(ctx),
+    read_site: t("read_site", readSite(ctx)),
+    scout_niche: t("scout_niche", scoutNiche(ctx)),
+    plan_week: t("plan_week", planWeek(ctx)),
+    write_copy: t("write_copy", writeCopy(ctx)),
+    make_video: t("make_video", makeVideo(ctx)),
+    critique_video: t("critique_video", critiqueVideo(ctx)),
+    publish: t("publish", publish(ctx)),
+    get_insights: t("get_insights", getInsights(ctx)),
     ...BROWSER_TOOLS,
   };
 }

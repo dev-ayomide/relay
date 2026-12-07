@@ -9,7 +9,7 @@ import { analyze, describe, label, nicheBenchmark, versusNiche, type AccountData
 import { lastScrape } from "@/integrations/research/cache";
 import { normalizeHandle, profileTikToks } from "@/integrations/research/tiktok";
 import { facebookPosts, instagramPosts } from "@/integrations/social/meta";
-import { freshTikTok, tiktokPosts } from "@/integrations/social/tiktok";
+import { tiktokPosts } from "@/integrations/social/tiktok";
 
 /**
  * get_insights: how recent posts are really doing. Reads each linked account with the user's own
@@ -26,8 +26,9 @@ const advice = z.object({
   next: z.array(z.string().max(160)).min(1).max(3).describe("Concrete next posts or changes, in the brand's voice"),
 });
 
-export const getInsights = ({ writer, project, accounts }: ToolContext) =>
-  tool({
+export const getInsights = (ctx: ToolContext) => {
+  const { writer, project, accounts } = ctx;
+  return tool({
     description:
       "Report how recent posts are really performing: reads the linked Facebook Page, Instagram and TikTok accounts, and/or any public TikTok profile " +
       "(the user's own, or a competitor's to compare). Measures cadence, views, engagement, the last week's trend and best/worst posts, against the niche research.",
@@ -42,7 +43,7 @@ export const getInsights = ({ writer, project, accounts }: ToolContext) =>
       const node = canvasNode(writer, { action: "report", title, call: toolCallId });
       if (handle && !publicHandle) throw new AppError("bad_request", `"${handle}" doesn't look like a TikTok handle.`);
       // A public handle for an account that's also linked adds nothing; the linked read has more.
-      const jobs: { what: string; run: () => Promise<AccountData> }[] = linked.map((p) => ({ what: `${label(p)} (linked)`, run: () => readLinked(p, accounts, abortSignal) }));
+      const jobs: { what: string; run: () => Promise<AccountData> }[] = linked.map((p) => ({ what: `${label(p)} (linked)`, run: () => readLinked(p, ctx, abortSignal) }));
       if (publicHandle) jobs.push({ what: `@${publicHandle} on TikTok`, run: () => readPublic(publicHandle, abortSignal) });
 
       node.start(jobs.length ? `Reading ${jobs.map((j) => j.what).join(", ")}` : "Looking for accounts");
@@ -94,8 +95,9 @@ export const getInsights = ({ writer, project, accounts }: ToolContext) =>
       });
     },
   });
+};
 
-async function readLinked(p: InsightPlatform, accounts: ToolContext["accounts"], signal?: AbortSignal): Promise<AccountData> {
+async function readLinked(p: InsightPlatform, { accounts, freshTikTok }: ToolContext, signal?: AbortSignal): Promise<AccountData> {
   if (p === "facebook") {
     const a = accounts.facebook!;
     const r = await facebookPosts(a.pageId, a.token, signal);
@@ -106,7 +108,7 @@ async function readLinked(p: InsightPlatform, accounts: ToolContext["accounts"],
     const r = await instagramPosts(a.userId, a.token, signal);
     return { platform: p, handle: r.name, source: "linked", followers: r.followers, posts: r.posts };
   }
-  const { account } = await freshTikTok(accounts.tiktok!, signal);
+  const account = await freshTikTok(signal);
   const r = await tiktokPosts(account.token, signal);
   return {
     platform: p,

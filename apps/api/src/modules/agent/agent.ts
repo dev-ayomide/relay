@@ -3,22 +3,23 @@ import { agentInstructions } from "./instructions";
 import { CALL, modelFor } from "@/ai/models";
 import type { ToolContext } from "./tools/context";
 import { createTools } from "./tools";
+import type { RunRecorder } from "./tools/track";
 import { publishApproval } from "./tools/publish";
 import { env } from "@/config/env";
 
 /**
- * Relay's agent for one request. Built per request because its instructions and tools depend on the
- * project the browser sent and on the stream its tools draw on.
+ * Relay's agent for one run. Built per run because its instructions and tools depend on the project
+ * and on the stream its tools draw on; `rec` records what the tools make.
  *
  * Step budget: each step is one model call (a few seconds on Muse with low effort) plus any tool
  * (niche research can take ~40 s). Eight steps stays well inside Vercel Hobby's 300 s limit.
  */
-export function createRelayAgent(ctx: ToolContext) {
+export function createRelayAgent(ctx: ToolContext, rec?: RunRecorder) {
   return new ToolLoopAgent({
     ...CALL,
     model: modelFor("orchestrate"),
     instructions: agentInstructions(ctx.project),
-    tools: createTools(ctx),
+    tools: createTools(ctx, rec),
     stopWhen: isStepCount(8),
     // AgentService reports errors; the SDK's default prints the whole request, prompts included.
     onError: () => {},

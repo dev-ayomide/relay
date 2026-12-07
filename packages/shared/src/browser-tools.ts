@@ -8,11 +8,16 @@ import { z } from "zod";
  *
  * Everything else (research, video, review, posting, insights) is a real server tool.
  */
+/** What the browser may send back for each tool. The server checks the answer against it. */
+export const BROWSER_TOOL_OUTPUTS = {
+  request_connection: z.object({ connected: z.array(z.string().max(20)).max(5) }),
+};
+
 export const BROWSER_TOOLS = {
   request_connection: tool({
     description: "Show the account-linking card. Use when the user asks to link accounts, or when publish was refused because no account is linked.",
     inputSchema: z.object({ reason: z.string().max(200).describe("One line on why, shown to the user") }),
-    outputSchema: z.object({ connected: z.array(z.string()) }),
+    outputSchema: BROWSER_TOOL_OUTPUTS.request_connection,
   }),
 };
 

@@ -5,7 +5,7 @@ import { z } from "zod";
 export const platformParams = z.object({ platform: z.string().max(40) });
 export type PlatformParams = z.infer<typeof platformParams>;
 
-export const startQuery = z.object({ login: z.string().optional().catch(undefined) });
+export const startQuery = z.object({ login: z.string().optional().catch(undefined), project: z.uuid().optional().catch(undefined) });
 export type StartQuery = z.infer<typeof startQuery>;
 
 const text = z.string().optional().catch(undefined);

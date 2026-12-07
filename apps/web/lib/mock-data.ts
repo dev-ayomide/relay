@@ -1,5 +1,5 @@
 import type { Platform } from "@/components/icons/brands";
-import type { BrandProfile, NichePost, PlanItem } from "@relay/shared/schemas";
+import type { NichePost, PlanItem } from "@relay/shared/schemas";
 
 export type { NichePost, PlanItem } from "@relay/shared/schemas";
 
@@ -71,23 +71,4 @@ export const CRITIQUE = {
  * Brand profiles for the two sample projects. Their domains are placeholders (the real tempo.so is a
  * different product), so they ship with a profile and the agent never needs to read the site.
  */
-export const SAMPLE_PROFILES: Record<string, BrandProfile> = {
-  tempo: {
-    name: "Tempo",
-    tagline: "The focus timer that plans your deep work for you.",
-    summary: "Tempo is a focus timer that turns a to-do list into planned deep-work blocks and shows how much real focus you got. Built for people whose work needs long stretches of concentration.",
-    audience: ["Indie makers", "Students", "Remote engineers"],
-    tone: ["Calm", "Witty", "No hype"],
-    pillars: ["Deep work habits", "Focus myths, busted", "Honest focus numbers", "Desk and routine resets"],
-    hashtags: ["deepwork", "studytok", "productivity"],
-  },
-  driftwood: {
-    name: "Driftwood",
-    tagline: "Small-batch coffee, delivered on your schedule.",
-    summary: "Driftwood roasts small batches of specialty coffee and ships them on a subscription that fits how much you actually drink.",
-    audience: ["Home baristas", "Remote workers", "Coffee gift buyers"],
-    tone: ["Warm", "Curious", "Unpretentious"],
-    pillars: ["Brewing at home", "Behind the roast", "Coffee origins", "Morning rituals"],
-    hashtags: ["coffeetok", "homebarista", "specialtycoffee"],
-  },
-};
+export { SAMPLE_PROFILES } from "@relay/shared/sample";

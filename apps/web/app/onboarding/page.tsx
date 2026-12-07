@@ -10,7 +10,7 @@ import { RelayMark, type Platform } from "@/components/icons/brands";
 import { SiteRead, type SiteReadState } from "@/components/onboarding/SiteRead";
 import { ConnectCards } from "@/components/onboarding/Connect";
 import { PRODUCT } from "@/lib/brand";
-import { AgentError, connectInPopup, readSite } from "@/lib/client/agent-transport";
+import { AgentError, api, connectInPopup, readSite } from "@/lib/client/agent-transport";
 import { markSkipped, saveHandoff } from "@/lib/client/handoff";
 
 const STEPS = ["Your site", "Reading", "Accounts", "Goals"];
@@ -29,6 +29,10 @@ export default function Onboarding() {
   const [read, setRead] = useState<SiteReadState>({ status: "reading" });
   const reading = useRef<AbortController | null>(null);
   useEffect(() => () => reading.current?.abort(), []);
+  // Reading a site and linking accounts both need a signed-in user.
+  useEffect(() => {
+    api("/auth/me").catch(() => router.replace("/signin"));
+  }, [router]);
   const [connected, setConnected] = useState<Platform[]>([]);
   const [goals, setGoals] = useState<string[]>(["aware", "signup"]);
   const [cadence, setCadence] = useState(5);

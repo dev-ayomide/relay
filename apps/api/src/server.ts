@@ -3,6 +3,9 @@ import { assertProductionEnv, env } from "./config/env";
 import { logger } from "./config/logger";
 import { closeDb } from "./db/client";
 import { errorDetails } from "./http/errors";
+import { runHub } from "./modules/agent/hub";
+import { RunRepository } from "./modules/agent/repository";
+import { optional } from "./utils/attempt";
 
 process.on("uncaughtException", (error) => {
   logger.error("Uncaught exception, shutting down", { error: errorDetails(error), stack: error.stack });
@@ -14,18 +17,25 @@ process.on("unhandledRejection", (reason) => {
 });
 
 assertProductionEnv();
+// Runs live in this process, so any still marked running were cut off by a restart.
+if (env.databaseUrl)
+  void optional("Closing interrupted runs", async () => {
+    const n = await new RunRepository().failInterrupted();
+    if (n) logger.warn(`Marked ${n} interrupted run(s) as failed`);
+  });
 const server = createApp().listen(env.port, "0.0.0.0", (err?: Error) => {
   if (err) throw err;
   logger.info(`API listening on :${env.port}`);
 });
 
-// On deploy, let running agent streams finish (Fly waits kill_timeout).
+// On deploy, let running agent runs finish (Fly waits kill_timeout, 120 s), then close.
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
-  process.once(signal, () => {
-    server.close(async () => {
-      await closeDb();
-      process.exit(0);
-    });
+  process.once(signal, async () => {
+    server.close();
     server.closeIdleConnections();
+    await runHub.drain(100_000);
+    server.closeAllConnections();
+    await closeDb();
+    process.exit(0);
   });
 }

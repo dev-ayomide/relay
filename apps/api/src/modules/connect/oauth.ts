@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { env } from "@/config/env";
 import { cookieValue } from "@/http/cookies";
 import { AppError } from "@/http/errors";
-import { accountsCookie, publicAccounts, readAccounts, type LinkedAccounts } from "@/security/session";
+import type { LinkedAccounts, PublicAccounts } from "./repository";
 import { checkFacebook, checkInstagram, type SocialPlatform } from "@/integrations/social/meta";
 import { tiktokLoginAvailable } from "@/integrations/social/tiktok";
 
@@ -23,17 +23,22 @@ export function parsePlatform(p: string): LinkPlatform {
 
 export const redirectUri = (p: LinkPlatform) => `${env.appUrl}/api/connect/${p}/callback`;
 
-/** A one-time state value, bound to the platform, kept in a short-lived httpOnly cookie (CSRF guard). */
-export function newState(p: LinkPlatform) {
+/**
+ * A one-time state value, bound to the platform, kept in a short-lived httpOnly cookie (CSRF guard).
+ * The cookie also remembers which project to link the account to; only the state goes to the provider.
+ */
+export function newState(p: LinkPlatform, projectId?: string) {
   const value = `${p}.${randomBytes(18).toString("base64url")}`;
   const secure = env.isProd ? "; Secure" : "";
-  return { value, cookie: `${STATE_COOKIE}=${value}; Path=/api/connect; HttpOnly; SameSite=Lax; Max-Age=600${secure}` };
+  return { value, cookie: `${STATE_COOKIE}=${value}~${projectId ?? ""}; Path=/api/connect; HttpOnly; SameSite=Lax; Max-Age=600${secure}` };
 }
 
+/** Checks the returned state against the cookie; gives back the project the login was started for. */
 export function checkState(cookieHeader: string | undefined, p: LinkPlatform, returned: string | null) {
-  const stored = cookieValue(cookieHeader, STATE_COOKIE);
+  const [stored, projectId] = (cookieValue(cookieHeader, STATE_COOKIE) ?? "").split("~");
   const ok = !!stored && !!returned && stored.length === returned.length && timingSafeEqual(Buffer.from(stored), Buffer.from(returned)) && stored.startsWith(`${p}.`);
   if (!ok) throw new AppError("bad_request", "The sign-in couldn't be verified (it may have expired). Try connecting again.");
+  return projectId || undefined;
 }
 export const clearState = `${STATE_COOKIE}=; Path=/api/connect; HttpOnly; SameSite=Lax; Max-Age=0`;
 
@@ -49,16 +54,12 @@ export async function linkTestAccount(p: SocialPlatform, signal?: AbortSignal): 
   return checkInstagram(t.userId, t.token, signal);
 }
 
-export function withAccount<P extends LinkPlatform>(cookieHeader: string | undefined, p: P, account: NonNullable<LinkedAccounts[P]>) {
-  return { ...readAccounts(cookieHeader), [p]: account } as LinkedAccounts;
-}
-
 export type ResultPage = { status: number; html: string; cookies: string[] };
 
-export const connectedPage = (p: LinkPlatform, accounts: LinkedAccounts, cookies: string[] = []): ResultPage => ({
+export const connectedPage = (p: LinkPlatform, accounts: PublicAccounts, cookies: string[] = []): ResultPage => ({
   status: 200,
-  html: popupHtml("Connected", { platform: p, ok: true, accounts: publicAccounts(accounts) }),
-  cookies: [accountsCookie(accounts), ...cookies],
+  html: popupHtml("Connected", { platform: p, ok: true, accounts }),
+  cookies,
 });
 
 export const failedPage = (platform: string | undefined, error: AppError): ResultPage => ({

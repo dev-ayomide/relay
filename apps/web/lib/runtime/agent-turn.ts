@@ -1,23 +1,23 @@
-import type { BrandProfile, ProjectContext } from "@relay/shared/schemas";
+import type { BrandProfile } from "@relay/shared/schemas";
 import type { BrowserToolName } from "@relay/shared/browser-tools";
 import type { RelayUIMessage } from "@relay/shared/ui";
-import { streamAgent } from "@/lib/client/agent-transport";
-import { project, withApproval, withToolOutput, type Clock, type ToolOutput } from "@/lib/client/view";
+import { streamRun, type RunSource } from "@/lib/client/agent-transport";
+import { project, withApproval, type Clock, type ToolOutput } from "@/lib/client/view";
 import { Cancelled } from "./runner";
 import { BROWSER_TOOL_HANDLERS } from "@/lib/demo/actions";
 import { newId, titleFrom } from "./ids";
 import type { Runner } from "./runner";
 
 /**
- * One user request handled by the real agent:
- *   stream a run → draw every chunk → if the model called browser tools, carry them out here,
- *   attach their results and run again → until the model answers without needing the browser.
+ * One user request handled by the real agent. The run itself lives on the server; this follows it:
+ *   follow a run → draw every chunk → if the model called browser tools or asked for approval,
+ *   handle them here and start the next run with the answer → until it needs nothing from the browser.
  *
- * The conversation the model sees lives in `chat.ui` (AI SDK UI messages) and is saved with the chat;
- * what the chat shows is projected from it (lib/client/view.ts).
+ * `chat.ui` mirrors the conversation as the server has it, and what the chat shows is projected from
+ * it (lib/client/view.ts). Leaving (the signal) stops following, never the run: only Stop does that.
  */
 
-/** Model → browser → model round trips per request. Each round is one server call. */
+/** Model → browser → model round trips per request. Each round is one run on the server. */
 const MAX_ROUNDS = 4;
 
 const BROWSER_STEP: Record<BrowserToolName, string> = {
@@ -25,14 +25,14 @@ const BROWSER_STEP: Record<BrowserToolName, string> = {
 };
 
 export type TurnDeps = {
-  /**
-   * The conversation so far, including the new user message. The turn owns it from here and writes
-   * each new version to the store (reading it back from React state could be one render stale).
-   */
+  threadId: string;
+  /** Where the first round comes from: a new request, or a run already going. */
+  source: RunSource;
+  /** The conversation so far, as shown. The turn writes each new version to the store. */
   history: RelayUIMessage[];
   signal: AbortSignal;
-  /** Read fresh each round: a connect or a site read can change it mid-turn. */
-  context: () => ProjectContext;
+  /** The run being followed, so Stop can reach it. */
+  onRun: (runId: string | undefined) => void;
   setProfile: (p: BrandProfile) => void;
   /** File a finished tool's result in the project (calendar, copy library, research). Called once per call. */
   onToolOutput: (o: ToolOutput) => void;
@@ -41,28 +41,30 @@ export type TurnDeps = {
 };
 
 export async function runAgentTurn(r: Runner, deps: TurnDeps) {
-  const trace = startTrace(r);
+  const trace = startTrace(r, deps.source);
   let wroteText = false;
   let history = deps.history;
   const filed = new Set<string>();
-  const save = (next: RelayUIMessage[]) => {
-    history = next;
-    r.upd((c) => ({ ...c, ui: next }));
+  const save = (m: RelayUIMessage) => {
+    history = history.some((x) => x.id === m.id) ? history.map((x) => (x.id === m.id ? m : x)) : [...history, m];
+    r.upd((c) => ({ ...c, ui: history }));
   };
 
+  let source: RunSource | null = deps.source;
   try {
-    for (let round = 0; round < MAX_ROUNDS; round++) {
+    for (let round = 0; round < MAX_ROUNDS && source; round++) {
       const clock: Clock = new Map();
       let message: RelayUIMessage | null = null;
       r.status(round === 0 ? "Thinking…" : "Carrying on…");
-      // After a browser tool's result or an approval answer, the run continues the same assistant message.
-      const last = history.at(-1);
-      const resume = last?.role === "assistant" ? last : undefined;
-      const base = resume ? history.slice(0, -1) : history;
 
       try {
-        for await (const m of streamAgent({ chatId: r.cid, messages: history, project: deps.context(), signal: deps.signal, resume })) {
+        for await (const ev of streamRun(source, deps.signal)) {
           r.guard();
+          if (ev.kind === "header") {
+            deps.onRun(ev.header.runId);
+            continue;
+          }
+          const m = ev.message;
           message = m;
           const v = project(m, clock);
           v.msgs.forEach(r.upsertMsg);
@@ -80,32 +82,36 @@ export async function runAgentTurn(r: Runner, deps: TurnDeps) {
           wroteText ||= v.hasText;
         }
       } finally {
-        // Keep whatever arrived, even if the run was stopped or failed half way.
-        if (message) save([...base, message]);
+        deps.onRun(undefined);
+        // Keep whatever arrived, even if following stopped half way.
+        if (message) save(message);
       }
 
+      source = null;
       if (!message) break;
-      const id = message.id;
       const { browserCalls, approvals } = project(message, clock);
-      if (!browserCalls.length && !approvals.length) break;
 
-      for (const call of browserCalls) {
+      const call = browserCalls[0];
+      if (call) {
         trace.step(BROWSER_STEP[call.name]);
         const output = await BROWSER_TOOL_HANDLERS[call.name](r, call.input);
         r.guard();
-        save(history.map((m) => (m.id === id ? withToolOutput(m, call.toolCallId, output) : m)));
+        source = { input: { threadId: deps.threadId, toolResult: { toolCallId: call.toolCallId, output } } };
+        continue;
       }
 
-      for (const a of approvals) {
+      const a = approvals[0];
+      if (a) {
         r.status("Waiting for your go-ahead");
         trace.step("Waiting for your approval");
         const answer = await untilAborted(r.waitApproval(a.approvalId), deps.signal);
         r.guard();
         const approved = answer === "approve";
-        save(history.map((m) => (m.id === id ? withApproval(m, a.approvalId, approved, approved ? undefined : "The user chose not to post this.") : m)));
-        // Redraw the card right away (posting / declined) instead of waiting for the next stream.
-        const updated = history.find((m) => m.id === id);
-        if (updated) project(updated, clock).msgs.forEach(r.upsertMsg);
+        // Redraw the card right away (posting / declined) instead of waiting for the next run.
+        const answered = withApproval(message, a.approvalId, approved);
+        save(answered);
+        project(answered, clock).msgs.forEach(r.upsertMsg);
+        source = { input: { threadId: deps.threadId, approval: { approvalId: a.approvalId, approved } } };
       }
     }
   } finally {
@@ -132,9 +138,9 @@ function untilAborted<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
  * The "what I'm doing" trace above the reply. Steps come only from real events (tools starting,
  * the reply being written), never from scripted text.
  */
-function startTrace(r: Runner) {
+function startTrace(r: Runner, source: RunSource) {
   const id = newId("th");
-  const steps: string[] = ["Reading your request"];
+  const steps: string[] = ["runId" in source ? "Picking up where Relay is" : "Reading your request"];
   r.push({ kind: "thinking", id, steps: [...steps], done: false, startedAt: Date.now() });
   return {
     step(s: string) {

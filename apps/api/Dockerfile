@@ -24,5 +24,6 @@ WORKDIR /repo
 COPY --from=deps /repo/node_modules node_modules
 COPY --from=build /repo/apps/api/dist apps/api/dist
 COPY apps/api/package.json apps/api/
+COPY apps/api/drizzle apps/api/drizzle
 USER node
 CMD ["node", "--enable-source-maps", "apps/api/dist/server.js"]

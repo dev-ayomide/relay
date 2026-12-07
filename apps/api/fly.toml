@@ -12,6 +12,11 @@ kill_timeout = "120s"
   PORT = "8080"
   APP_URL = "https://relay-distro.vercel.app"
 
+# Each deploy applies pending migrations before the new version starts (needs DATABASE_URL_UNPOOLED
+# or DATABASE_URL as a Fly secret). Migrations must keep the running version working.
+[deploy]
+  release_command = "node apps/api/dist/migrate.js"
+
 [http_service]
   internal_port = 8080
   force_https = true

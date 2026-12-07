@@ -83,8 +83,8 @@ export type CanvasNode = {
   data?: NodePart["data"];
 };
 
-export type CopyItem = { id: string; text: string; batch: string; createdAt: number; pinned?: boolean };
-export type Research = { posts: NichePost[]; patterns: NichePattern[]; hashtags: string[]; at: number };
+export type { CopyItem, ResearchState as Research } from "@relay/shared/workspace";
+import type { CopyItem, ResearchState as Research } from "@relay/shared/workspace";
 export type StudioTab = "calendar" | "copy" | "research";
 
 export type Chat = {
@@ -100,6 +100,13 @@ export type Chat = {
   status?: string;
   /** The conversation as the agent sees it (AI SDK UI messages). `messages` is what the chat shows. */
   ui?: RelayUIMessage[];
+  /** False until the chat's messages have been fetched from the server. */
+  loaded?: boolean;
+  /** A run working in this chat on the server, when the chat was listed. */
+  runId?: string;
+  startedBy?: "user" | "agent";
+  /** Something happened here since the user last looked. */
+  unread?: boolean;
 };
 
 export type Project = {

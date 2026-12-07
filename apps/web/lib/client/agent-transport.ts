@@ -1,5 +1,5 @@
-import { DefaultChatTransport, readUIMessageStream } from "ai";
-import type { ProjectContext } from "@relay/shared/schemas";
+import { readUIMessageStream, type UIMessageChunk } from "ai";
+import type { AgentInput, RunHeader } from "@relay/shared/workspace";
 import type { RelayUIMessage } from "@relay/shared/ui";
 import type { ErrorBody, ErrorCode } from "@relay/shared/errors";
 
@@ -33,36 +33,86 @@ const checkedFetch: typeof fetch = async (input, init) => {
   return res.ok ? res : failFrom(res);
 };
 
-const transport = new DefaultChatTransport<RelayUIMessage>({ api: "/api/agent", fetch: checkedFetch });
+/** Fired when any request finds the session gone, so the app can send the user to sign in. */
+export const SIGNED_OUT = "relay:signed-out";
+
+/** JSON request to our API. A 401 also tells the app the session has ended. */
+export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  const { json, ...rest } = init;
+  try {
+    const res = await checkedFetch(`/api${path}`, {
+      cache: "no-store",
+      ...rest,
+      ...(json === undefined ? {} : { body: JSON.stringify(json), headers: { "Content-Type": "application/json", ...rest.headers } }),
+    });
+    return (await res.json()) as T;
+  } catch (e) {
+    if (e instanceof AgentError && e.code === "unauthorized") window.dispatchEvent(new Event(SIGNED_OUT));
+    throw e;
+  }
+}
+
+/** Reads server-sent events: yields each `data:` payload, parsed, until [DONE]. */
+export async function* readEvents(res: Response): AsyncGenerator<unknown> {
+  const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    buffer += value;
+    let end: number;
+    while ((end = buffer.indexOf("\n\n")) >= 0) {
+      const event = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      const data = event
+        .split("\n")
+        .filter((l) => l.startsWith("data:"))
+        .map((l) => l.slice(5).trimStart())
+        .join("\n");
+      if (!data) continue;
+      if (data === "[DONE]") return;
+      yield JSON.parse(data);
+    }
+  }
+}
+
+/** Where a run's events come from: a new request to the agent, or a run already going on the server. */
+export type RunSource = { input: AgentInput } | { runId: string };
+
+export type RunEvent = { kind: "header"; header: RunHeader } | { kind: "message"; message: RelayUIMessage };
 
 /**
- * One agent run. Yields the assistant message as it grows (text, tool parts, canvas parts), so the
- * caller can redraw after every chunk. Throws AgentError for request failures and for errors the
- * server reports mid-stream.
+ * Follows one run. The run lives on the server: leaving (the signal) only stops listening. Yields the
+ * run's header first, then the assistant message as it grows, so the caller can redraw after every
+ * chunk. Throws AgentError for request failures and for errors the server reports mid-stream.
  */
-export async function* streamAgent(opts: {
-  chatId: string;
-  messages: RelayUIMessage[];
-  project: ProjectContext;
-  signal: AbortSignal;
-  /** When the history ends in an assistant message, the run continues it: pass it here. */
-  resume?: RelayUIMessage;
-}): AsyncGenerator<RelayUIMessage> {
-  const stream = await transport.sendMessages({
-    trigger: "submit-message",
-    chatId: opts.chatId,
-    messageId: undefined,
-    messages: opts.messages,
-    abortSignal: opts.signal,
-    body: { project: opts.project },
-  });
+export async function* streamRun(source: RunSource, signal: AbortSignal): AsyncGenerator<RunEvent> {
+  const res =
+    "input" in source
+      ? await checkedFetch("/api/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(source.input), signal })
+      : await checkedFetch(`/api/runs/${source.runId}/stream`, { cache: "no-store", signal });
+  const events = readEvents(res);
+  const first = await events.next();
+  const header = first.value as RunHeader | undefined;
+  if (first.done || header?.type !== "relay-run") throw new AgentError("upstream", "The run couldn't be followed. Reload the chat.", true);
+  yield { kind: "header", header };
 
+  const stream = new ReadableStream<UIMessageChunk>({
+    async pull(ctrl) {
+      const next = await events.next();
+      if (next.done) ctrl.close();
+      else ctrl.enqueue(next.value as UIMessageChunk);
+    },
+  });
   let streamError: string | null = null;
-  for await (const message of readUIMessageStream<RelayUIMessage>({ stream, message: opts.resume, onError: (e) => (streamError = e instanceof Error ? e.message : String(e)) })) {
-    yield message;
+  for await (const message of readUIMessageStream<RelayUIMessage>({ stream, message: header.base ?? undefined, onError: (e) => (streamError = e instanceof Error ? e.message : String(e)) })) {
+    yield { kind: "message", message };
   }
   if (streamError) throw new AgentError("upstream", streamError, true);
 }
+
+/** Ask the server to stop a run. */
+export const stopRun = (runId: string) => api<{ stopped: boolean }>(`/runs/${runId}/stop`, { method: "POST" });
 
 /** How this server takes uploads: straight to Vercel Blob, or through /api/media (small files only). */
 export async function uploadLimits(): Promise<{ direct: boolean; maxBytes: number }> {
@@ -114,29 +164,25 @@ export type SocialStatus = {
   accounts: { facebook?: { name: string; id: string }; instagram?: { username: string; id: string }; tiktok?: { name: string; id: string } };
 };
 
-export async function socialStatus(): Promise<SocialStatus> {
-  const res = await checkedFetch("/api/connect", { cache: "no-store" });
-  return (await res.json()) as SocialStatus;
-}
+export const socialStatus = () => api<SocialStatus>("/connect");
 
-export async function disconnectSocial(platform: string): Promise<SocialStatus["accounts"]> {
-  const res = await checkedFetch(`/api/connect/${platform}`, { method: "DELETE" });
-  return ((await res.json()) as { accounts: SocialStatus["accounts"] }).accounts;
-}
+export const disconnectSocial = async (platform: string) => (await api<{ accounts: SocialStatus["accounts"] }>(`/connect/${platform}`, { method: "DELETE" })).accounts;
 
 type ConnectResult = { ok: true; accounts: SocialStatus["accounts"] } | { ok: false; error?: string; cancelled?: boolean };
 
 /**
- * Run the connect flow in a popup (Facebook Login, or the dev test account). Resolves when the
- * popup reports back or is closed. Must be called straight from a click, or browsers block it.
+ * Run the connect flow in a popup (Facebook Login, or the dev test account). The account is kept
+ * on the server and, with a project id, linked to that project. Resolves when the popup reports
+ * back or is closed. Must be called straight from a click, or browsers block it.
  */
-export function connectInPopup(platform: string): Promise<ConnectResult> {
-  const popup = window.open(`/api/connect/${platform}`, "relay-connect", "popup,width=560,height=720");
+export function connectInPopup(platform: string, projectId?: string): Promise<ConnectResult> {
+  const url = `/api/connect/${platform}${projectId ? `?project=${projectId}` : ""}`;
+  const popup = window.open(url, "relay-connect", "popup,width=560,height=720");
   if (!popup) {
     // Popup blocked: do it in this tab; the result page links back to the workspace.
     // An API route, not a page: a full navigation is the point (the router can't follow a 302 to Facebook).
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.href = `/api/connect/${platform}`;
+    window.location.href = url;
     return new Promise(() => {});
   }
   return new Promise((resolve) => {

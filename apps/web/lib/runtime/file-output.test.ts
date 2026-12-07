@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blankProject } from "@/lib/store";
+import { blankProject } from "@/lib/runtime/blank";
 import { fileOutput } from "./file-output";
 
 const base = () => blankProject({ name: "Tempo", url: "tempo.so" });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blankProject } from "@/lib/store";
+import { blankProject } from "@/lib/runtime/blank";
 import { fromWorkspaceFile, toWorkspaceFile } from "./workspace-file";
 
 describe("workspace file", () => {

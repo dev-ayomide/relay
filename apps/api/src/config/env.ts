@@ -17,6 +17,8 @@ export const env = {
   databaseUrl: read("DATABASE_URL"),
   /** The web app's address: OAuth callbacks come back to it, and it serves the sample reel. */
   appUrl: (read("APP_URL") ?? "http://localhost:3000").replace(/\/$/, ""),
+  /** Other exact origins allowed to send state-changing requests, comma-separated (e.g. a preview URL). */
+  extraOrigins: (read("ALLOWED_ORIGINS") ?? "").split(",").map((s) => s.trim().replace(/\/$/, "")).filter(Boolean),
   metaKey: read("META_MUSE_API_KEY"),
   /** Contributor models are much cheaper, but Meta may train on their inputs. */
   museContributor: read("MUSE_CONTRIBUTOR") !== "false",

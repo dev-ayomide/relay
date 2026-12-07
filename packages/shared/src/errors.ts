@@ -1,6 +1,8 @@
 /** The error body every failed API request returns, as the browser reads it. */
 export type ErrorCode =
   | "bad_request"
+  | "unauthorized" // not signed in, or the session expired
+  | "forbidden" // signed in, but not allowed (e.g. a request from another site)
   | "no_model" // no model provider has a key
   | "rate_limited" // our own per-visitor cap
   | "upstream" // a provider failed or returned something unusable

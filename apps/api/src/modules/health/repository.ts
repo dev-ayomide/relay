@@ -1,7 +1,7 @@
-import { db } from "@/db/client";
+import { pool } from "@/db/client";
 
 export class HealthRepository {
   ping = async () => {
-    await db().query("select 1");
+    await pool().query("select 1");
   };
 }

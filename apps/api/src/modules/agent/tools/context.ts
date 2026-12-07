@@ -1,14 +1,17 @@
 import type { UIMessageStreamWriter } from "ai";
 import type { ProjectContext } from "@relay/shared/schemas";
-import type { LinkedAccounts } from "@/security/session";
 import type { RelayUIMessage } from "@relay/shared/ui";
+import type { TikTokAccount } from "@/integrations/social/tiktok";
+import type { LinkedAccounts } from "@/modules/connect/repository";
 
 /** What every server tool gets: the stream to draw canvas nodes on, and the project it works for. */
 export type ToolContext = {
   writer: UIMessageStreamWriter<RelayUIMessage>;
   project: ProjectContext;
-  /** The visitor's linked accounts, decrypted from their cookie for this request only. */
+  /** The project's linked accounts, decrypted for this run only. */
   accounts: LinkedAccounts;
-  /** This site's origin as the browser reached it, for absolute URLs to our own files. */
+  /** The TikTok login with a working token, refreshed (and saved) if it had expired. */
+  freshTikTok: (signal?: AbortSignal) => Promise<TikTokAccount>;
+  /** The web app's origin, for absolute URLs to our own files. */
   origin: string;
 };

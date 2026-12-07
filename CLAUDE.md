@@ -10,8 +10,8 @@ Relay is an AI agent that runs social media for one product: it researches, plan
 
 - [x] Backend split out: Express API on Fly.io, web on Vercel, shared contract
 - [x] Error handling, middleware, structured logs
-- [ ] **Phase 1: sign-in and foundation (next)**
-- [ ] Phase 2: memory and context
+- [x] Phase 1: sign-in and foundation (owner still to run with real keys: TikTok link, approvals, deploy)
+- [ ] **Phase 2: memory and context (next)**
 - [ ] Phase 3: better tools
 - [ ] Phase 4: waking up and the inbox
 - [ ] Phase 5: learning
@@ -42,13 +42,16 @@ Keep this list current.
 | `npm run dev` | Web on :3000, API on :4000 |
 | `npm test` · `npm run typecheck` · `npm run lint` · `npm run build` | Checks. All four must pass before a commit. |
 | `npm run deploy:api` | Deploys the API to Fly by hand. Only when asked. |
+| `npm run db:generate -w @relay/api` | Writes a migration from `apps/api/src/db/schema` into `apps/api/drizzle`. |
+| `npm run db:migrate -w @relay/api` | Applies migrations (uses `DATABASE_URL_UNPOOLED`). Fly runs it on each deploy. |
+| `npm run db:seed -w @relay/api` | Creates the logins in `SEED_LOGINS` (local: `owner`/`judge`, password `relay-local`). `-- --reset <username>` restores one login's example project. |
 
 Environment variables are listed in `.env.example`; the API reads `.env` then `.env.local` from the root.
 
 ## Cloud sessions
 
 - `.claude/settings.json` runs `scripts/cloud-setup.sh` at the start: it installs packages and starts a local Postgres, at `postgres://relay:relay@localhost:5432/relay`.
-- Use that database for migrations and tests. Don't expect to reach Neon from there.
+- Use that database for migrations and tests. Don't expect to reach Neon from there. Run `npm run db:migrate -w @relay/api` and `npm run db:seed -w @relay/api` once, then sign in as `judge` / `relay-local`. The API tests that need a database skip themselves when `DATABASE_URL` isn't set.
 - There is no Fly or Vercel access. Test against local servers: `npm run dev` starts the API on :4000 and the web app on :3000, which forwards `/api/*` to it. Check flows in the installed Chrome.
 - Provider keys may be set as environment variables. Use them sparingly, never print them, and never post to a social account. Where a key is missing, test with a fake and say what still needs a real run.
 - Work on a branch and push it. The owner tests with real keys and deploys.

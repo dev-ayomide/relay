@@ -9,7 +9,7 @@ import { fetchOrThrow } from "@/integrations/request";
 import { publishFacebookReel, publishInstagramReel, type PublishResult } from "@/integrations/social/meta";
 import { getRender } from "@/integrations/media/deapi";
 import { getStory, storySeconds, waitForReel } from "@/video/make-story";
-import { freshTikTok, publishTikTok } from "@/integrations/social/tiktok";
+import { publishTikTok } from "@/integrations/social/tiktok";
 import { isStoryId } from "@relay/shared/story";
 
 /**
@@ -33,7 +33,7 @@ export type PublishInput = z.infer<typeof publishInput>;
 
 const LABEL = { facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok" } as const;
 
-export const publish = ({ writer, accounts, origin }: ToolContext) =>
+export const publish = ({ writer, accounts, origin, freshTikTok }: ToolContext) =>
   tool({
     description:
       "Post a video Relay made (pass its jobId) as a Reel on a linked Facebook Page or Instagram account, or privately to TikTok. One call per platform. " +
@@ -53,9 +53,8 @@ export const publish = ({ writer, accounts, origin }: ToolContext) =>
           const video = await fetchOrThrow("the video host", videoUrl, { timeoutMs: 60_000, signal: abortSignal }).then((r) => r.arrayBuffer());
           result = await publishFacebookReel({ pageId: a.pageId, token: a.token, video, description: caption, draft, onStep: node.step, signal: abortSignal });
         } else if (platform === "tiktok") {
-          const a = accounts.tiktok;
-          if (!a) throw new AppError("not_configured", "No TikTok account is linked.");
-          const { account } = await freshTikTok(a, abortSignal);
+          if (!accounts.tiktok) throw new AppError("not_configured", "No TikTok account is linked.");
+          const account = await freshTikTok(abortSignal);
           const video = await fetchOrThrow("the video host", videoUrl, { timeoutMs: 60_000, signal: abortSignal }).then((r) => r.arrayBuffer());
           const seconds = jobId && isStoryId(jobId) ? await getStory(jobId).then((s) => (s ? storySeconds(s) : 60)) : 10;
           result = await publishTikTok({ token: account.token, video, title: caption, seconds, onStep: node.step, signal: abortSignal });

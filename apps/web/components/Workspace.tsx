@@ -15,7 +15,7 @@ import {
   X,
   Globe,
   Loader2,
-  RotateCcw,
+  LogOut,
   Download,
   Upload,
   Rocket,
@@ -100,8 +100,8 @@ function ChatRow({
         )}
       >
         <div className="flex items-center gap-1.5">
-          {c.busy && (
-            <span className="relative grid size-2 shrink-0 place-items-center">
+          {(c.busy || c.runId) && (
+            <span className="relative grid size-2 shrink-0 place-items-center" title="Relay is working here">
               <span className="absolute size-2 animate-ping rounded-full bg-accent/40" />
               <span className="size-1.5 rounded-full bg-accent" />
             </span>
@@ -114,6 +114,7 @@ function ChatRow({
           >
             {c.title}
           </span>
+          {c.unread && !active && <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-label="New" />}
           <span className="ml-auto shrink-0 text-[10.5px] text-faint group-hover:opacity-0">
             {ago(c.createdAt)}
           </span>
@@ -241,7 +242,7 @@ function Sidebar({
   collapsed: boolean;
   onToggle: () => void;
 }) {
-  const { project, newChat, openChat, deleteChat, resetAll, exportWorkspace, importWorkspace } = useStore();
+  const { state, project, newChat, openChat, deleteChat, signOut, exportWorkspace, importWorkspace } = useStore();
   const importInput = useRef<HTMLInputElement>(null);
   const [creating, setCreating] = useState(false);
   const [q, setQ] = useState("");
@@ -357,7 +358,7 @@ function Sidebar({
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   e.target.value = "";
-                  if (f && window.confirm("Replace this workspace with the imported one? Export first if you want to keep it.")) importWorkspace(f);
+                  if (f) importWorkspace(f);
                 }}
               />
               <button onClick={() => importInput.current?.click()} className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-[12.5px] text-ink-2 hover:bg-black/[0.035]">
@@ -365,11 +366,12 @@ function Sidebar({
                 Import workspace
               </button>
               <button
-                onClick={() => window.confirm("Reset the workspace? All projects and chats in this browser will be deleted, and you'll start again from onboarding.") && resetAll()}
+                onClick={signOut}
                 className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-[12.5px] text-ink-2 hover:bg-black/[0.035]"
               >
-                <RotateCcw className="size-3.5" />
-                Reset workspace
+                <LogOut className="size-3.5" />
+                <span className="min-w-0 flex-1 truncate text-left">Sign out</span>
+                {state.me && <span className="truncate text-[11.5px] text-faint">{state.me.user.username}</span>}
               </button>
             </div>
           </>
@@ -763,8 +765,45 @@ function Ready() {
     >
       <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((v) => !v)} />
       <Main />
+      <ImportOffer />
       <Toast />
     </div>
+  );
+}
+
+/** Projects this browser saved before sign-in existed: offered once, to bring into the account. */
+function ImportOffer() {
+  const { state, answerImport } = useStore();
+  const n = state.importOffer;
+  const [busy, setBusy] = useState(false);
+  return (
+    <AnimatePresence>
+      {n && (
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 12 }}
+          className="fixed right-6 bottom-6 z-[70] w-[min(360px,90vw)] rounded-2xl bg-white p-4 text-[13px] shadow-float ring-1 ring-black/[0.06]"
+        >
+          <div className="font-medium">Bring over your earlier work?</div>
+          <p className="mt-1 text-muted">This browser has {n} project{n === 1 ? "" : "s"} from before sign-in. Import {n === 1 ? "it" : "them"} into your account, with {n === 1 ? "its" : "their"} chats.</p>
+          <div className="mt-3 flex justify-end gap-2">
+            <button disabled={busy} onClick={() => answerImport(false)} className="h-8 rounded-full px-3 text-muted hover:text-ink">No thanks</button>
+            <button
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                await answerImport(true);
+                setBusy(false);
+              }}
+              className="h-8 rounded-full bg-ink px-4 font-medium text-white disabled:opacity-50"
+            >
+              {busy ? "Importing…" : "Import"}
+            </button>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

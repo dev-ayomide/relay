@@ -1,11 +1,15 @@
 import express, { Router } from "express";
-import { errorHandler, notFound, requestLogger } from "@/middlewares";
+import { checkOrigin, errorHandler, notFound, requestLogger, requireUser } from "@/middlewares";
 import { agentRoutes } from "@/modules/agent/routes";
+import { authRoutes } from "@/modules/auth/routes";
 import { connectRoutes } from "@/modules/connect/routes";
 import { healthRoutes } from "@/modules/health/routes";
+import { importRoutes } from "@/modules/import/routes";
 import { jobsRoutes } from "@/modules/jobs/routes";
 import { mediaRoutes } from "@/modules/media/routes";
+import { projectRoutes } from "@/modules/projects/routes";
 import { siteRoutes } from "@/modules/site/routes";
+import { threadRoutes } from "@/modules/threads/routes";
 
 export function createApp() {
   const app = express();
@@ -14,7 +18,12 @@ export function createApp() {
   app.use(requestLogger);
 
   const api = Router();
-  api.use(agentRoutes(), siteRoutes(), mediaRoutes(), jobsRoutes(), connectRoutes());
+  api.use(checkOrigin);
+  // Open to signed-out visitors: sign-in, and account linking (it checks the session itself).
+  api.use(authRoutes(), connectRoutes());
+  // Everything else needs a signed-in user, and only sees that user's workspace.
+  api.use(requireUser);
+  api.use(projectRoutes(), threadRoutes(), agentRoutes(), importRoutes(), siteRoutes(), mediaRoutes(), jobsRoutes());
   app.use("/api", api);
 
   app.use(notFound);
