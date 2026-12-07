@@ -1,5 +1,7 @@
 # Relay — what to build next
 
+> **Superseded on 7 Dec 2026 by [PLAN.md](PLAN.md).** Kept as a record of phases 0–3.
+
 Constraints for the hackathon build: **one Next.js app, no database, no logins, agent on the Vercel AI SDK, models from Meta's Model API, video from deAPI.** See [ARCHITECTURE.md](ARCHITECTURE.md), [SETUP_CHECKLIST.md](SETUP_CHECKLIST.md) and [SOCIAL_SETUP.md](SOCIAL_SETUP.md).
 
 Phases are ordered so each one leaves something that works end to end. Judges weigh a live deployment with real AI calls far above mockups (architecture 35%, originality 25%, utility 25%, demo 15%), so Phases 0–3 are the minimum to submit.

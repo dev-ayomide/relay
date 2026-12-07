@@ -1,47 +1,27 @@
 {
-  "name": "agent-pr",
-  "version": "0.1.0",
+  "name": "relay",
   "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint",
-    "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "dev": "concurrently -k -n api,web -c blue,magenta \"npm run dev -w @relay/api\" \"npm run dev -w @relay/web\"",
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "deploy:api": "fly deploy . -c apps/api/fly.toml --ha=false"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^4.0.130",
-    "@ai-sdk/react": "^4.0.196",
-    "@remotion/media": "^4.0.548",
-    "@remotion/player": "^4.0.548",
-    "@remotion/transitions": "^4.0.548",
-    "@remotion/web-renderer": "^4.0.548",
-    "@vercel/blob": "^2.9.0",
-    "@xyflow/react": "^13.0.3",
-    "ai": "^7.1.1",
-    "clsx": "^2.1.1",
-    "lucide-react": "^1.87.0",
-    "motion": "^15.0.0",
-    "next": "16.5.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "remotion": "^4.0.548",
-    "server-only": "^0.0.1",
-    "sharp": "^0.35.6",
-    "simple-icons": "^16.39.0",
-    "tailwind-merge": "^3.7.3",
-    "zod": "^4.6.7"
+    "@neon/config": "^1.14.17",
+    "@neon/env": "^2.1.20"
   },
   "devDependencies": {
-    "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^22.20.7",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "eslint": "^10",
-    "eslint-config-next": "16.5.0",
-    "tailwindcss": "4.3.3",
-    "typescript": "^5",
-    "vitest": "^5.1.2"
+    "concurrently": "^9.2.1"
   }
 }

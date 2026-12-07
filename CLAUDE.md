@@ -1,0 +1,52 @@
+@AGENTS.md
+
+# Project context
+
+Relay is an AI agent that runs social media for one product: it researches, plans, makes content, posts with approval, and (next) learns from results. Built for a hackathon: submit by 31 Dec 2026, judged 1–8 Jan 2027.
+
+**Start with [docs/PLAN.md](docs/PLAN.md).** It has the decisions, phases, tables and "done when" checks. The target design is [docs/agent-architecture.html](docs/agent-architecture.html); read its source for details, since most content is in the data arrays in its script. Memory details are in [docs/MEMORY_DESIGN.md](docs/MEMORY_DESIGN.md).
+
+## Status
+
+- [x] Backend split out: Express API on Fly.io, web on Vercel, shared contract
+- [x] Error handling, middleware, structured logs
+- [ ] **Phase 1: sign-in and foundation (next)**
+- [ ] Phase 2: memory and context
+- [ ] Phase 3: better tools
+- [ ] Phase 4: waking up and the inbox
+- [ ] Phase 5: learning
+- [ ] Phase 6: ready for judges
+
+Keep this list current.
+
+## Decisions not to reopen
+
+- AI SDK 7, not LangChain. Express, Neon, Drizzle.
+- Sign-in only, no sign-up. Judges use seeded logins with the owner's accounts already linked.
+- Suggestions arrive in the app as a new chat from the agent. No email.
+- A person approves every post. No auto-post.
+- AI content labels are on hold until the owner asks.
+
+## Working with the owner
+
+- Commit messages are plain and short. Never add "Co-Authored-By" or any AI attribution to commits or pull requests.
+- Ask before deploying, changing the live database, or posting to a real account.
+- Explain choices and trade-offs in plain language.
+- This repo is public. Never commit passwords, tokens, account ids or private details, and never print `.env` values.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `npm run dev` | Web on :3000, API on :4000 |
+| `npm test` · `npm run typecheck` · `npm run lint` · `npm run build` | Checks. All four must pass before a commit. |
+| `npm run deploy:api` | Deploys the API to Fly. Only when asked. |
+
+Environment variables are listed in `.env.example`; the API reads `.env` then `.env.local` from the root.
+
+## Cloud sessions
+
+- `.claude/settings.json` runs `scripts/cloud-setup.sh` at the start: it installs packages and starts a local Postgres, at `postgres://relay:relay@localhost:5432/relay`.
+- Use that database for migrations and tests. Don't expect to reach Neon from there.
+- There are no provider keys by default, so test with fakes and say what still needs a real run.
+- Work on a branch and push it. The owner tests with real keys and deploys.

@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2023", "lib": ["ES2023", "DOM", "DOM.Iterable"], "types": ["node"], "module": "esnext", "moduleResolution": "bundler",
+    "strict": true, "noUnusedLocals": true, "noUnusedParameters": true, "skipLibCheck": true, "noEmit": true, "isolatedModules": true, "esModuleInterop": true,
+    "paths": { "@/*": ["./src/*"] }
+  },
+  "include": ["src"]
+}

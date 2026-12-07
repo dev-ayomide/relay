@@ -1,0 +1,16 @@
+**/.env*
+**/node_modules
+**/.next
+**/dist
+**/*.tsbuildinfo
+.git
+.vercel
+.neon
+.claude
+.gstack
+demo
+docs
+apps/web/app
+apps/web/components
+apps/web/lib
+apps/web/public

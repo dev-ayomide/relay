@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relay Agent Architecture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a design document for the builder, sister page to Relay Memory Architecture
+   IDEA the same metro map, one level up: the whole agent, with Memory as a station you can enter
+   PICTURE the system map with a Today / Goal switch; then a wake-up simulator, context stack, table map
+   COLOUR white / night #0e1116; blue request, amber wake-up, red making and posting, green learning
+   TYPE Figtree 800 + Figtree, JetBrains Mono for names in code
+   LAYOUT finding across the top, the map full width, station detail under it */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#0b0d12,#e9edf3);--mute:light-dark(#596170,#9aa3b2);--rule:light-dark(#e2e5ea,#262c36);--soft:light-dark(#f4f6f9,#151a22);--card:light-dark(#ffffff,#141920);--blue:light-dark(#0a5cff,#4d8bff);--red:light-dark(#e6261f,#ff5d52);--amber:light-dark(#e09e00,#ffb400);--green:light-dark(#00a05a,#2fcf86)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.alt{background:var(--soft)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.6vw,48px);max-width:32ch}
+h2{font-size:clamp(26px,3.2vw,36px);margin-bottom:12px;max-width:28ch}
+h3{font-size:19px;letter-spacing:-.01em;line-height:1.25;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}
+.lede{max-width:82ch;font-size:clamp(17px,1.6vw,19px);margin-top:14px}
+.mute{color:var(--mute)}.small{font-size:14px}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.86em}
+code{overflow-wrap:anywhere;background:color-mix(in srgb,var(--ink) 7%,transparent);padding:1px 5px;border-radius:4px}
+.scroll{overflow-x:auto}
+nav.scroll{display:flex;gap:6px;padding:10px max(5vw,16px);border-block:1px solid var(--rule);background:var(--bg);white-space:nowrap}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;font-weight:600;font-size:14.5px;padding:10px 12px;border-radius:20px}
+nav.scroll a:hover{background:var(--soft)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg button,.back{font:600 15px Figtree,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--rule);background:var(--card);color:var(--ink);cursor:pointer}
+.seg button:hover,.back:hover{border-color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;margin:22px 0 10px}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;font-weight:600}
+.key i{display:inline-block;width:22px;height:8px;border-radius:4px;margin-right:7px}
+.map{width:100%;height:auto;display:block;min-width:880px}
+.map text{font-family:Figtree,system-ui,sans-serif}
+.map .lbl{font-size:13.5px;font-weight:600;fill:var(--ink)}
+.map .sub{font-size:11.5px;fill:var(--mute)}
+.map .zone{font-size:12.5px;font-weight:600}
+.st{fill:var(--bg);stroke:var(--ink);stroke-width:3}
+.ln{fill:none;stroke-width:9;stroke-linecap:round;stroke-linejoin:round}
+#sys g.s{cursor:pointer}
+#sys g.s:hover .lbl{text-decoration:underline}
+#sys g.s:focus{outline:none}
+#sys g.s:focus-visible .st{stroke:var(--blue);stroke-width:5}
+#sys g.s.on .st{fill:var(--ink)}
+#sys .new{transition:opacity .25s}
+#sys.today .new{opacity:.24}
+#sys .todayonly{display:none}#sys.today .todayonly{display:block}
+.detail{border-top:2px solid var(--ink);padding-top:16px;margin-top:8px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:8px 32px;min-height:132px}
+.detail h3{grid-column:1/-1;font-size:22px;margin:0}
+.detail b{font-size:14px;color:var(--mute);font-weight:600;display:block}
+.detail p{font-size:15.5px;margin:0}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+.types{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:14px 0}
+.types button{all:unset;box-sizing:border-box;cursor:pointer;min-height:64px;padding:10px;border-radius:9px;color:#fff;font-weight:600;font-size:14px;line-height:1.25;background:color-mix(in srgb,var(--c) 82%,#000)}
+.types button[aria-pressed=true]{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--ink)}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:18px}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
+.flow div{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:14px;font-size:15px;line-height:1.45}
+.flow b{display:block;font-size:14px;color:var(--mute);font-weight:600;margin-bottom:4px}
+.flow .stop{border-color:var(--red)}.flow .go{border-color:var(--green)}.flow .off{opacity:.35}
+.inbox{margin-top:12px;border:2px solid var(--ink);border-radius:12px;padding:16px 18px;background:var(--card)}
+.inbox h3{margin-bottom:4px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.acts span{font-size:14px;font-weight:600;border:1px solid var(--rule);border-radius:8px;padding:6px 12px}
+.acts span:first-child{background:var(--ink);color:var(--bg)}
+input[type=range]{width:100%;height:44px;accent-color:var(--amber)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:600;color:var(--mute);font-size:13.5px;border-bottom:2px solid var(--ink);padding:8px 12px 8px 0}
+td{border-bottom:1px solid var(--rule);padding:10px 12px 10px 0;vertical-align:top;line-height:1.45}
+td:first-child{font-weight:600}
+.n{white-space:nowrap}
+.stackp{display:grid;gap:4px}
+.layer{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:0 12px;border-radius:7px;font-size:14px;font-weight:600;color:#fff;background:color-mix(in srgb,var(--c) 82%,#000);transition:height .25s}
+.layer em{font-style:normal;white-space:nowrap;font-variant-numeric:tabular-nums}
+ul{margin:0;padding-left:1.15em}li{margin-bottom:9px;max-width:68ch}
+.group{border-top:2px solid var(--c);padding-top:10px}
+.tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 40px}
+.tool{display:grid;grid-template-columns:10.5em minmax(0,1fr);gap:4px 14px;padding:10px 0;border-bottom:1px solid var(--rule);font-size:15px;line-height:1.45}
+.tool .mono{font-weight:500;font-size:14px;overflow-wrap:anywhere}
+.tool small{display:block;font-size:13px;color:var(--mute);font-family:Figtree,sans-serif}
+.bars{display:grid;gap:7px;margin:6px 0 10px}
+.bars div{display:grid;grid-template-columns:7em minmax(0,1fr) 4em;gap:10px;align-items:center;font-size:14.5px}
+.bars i{display:block;height:20px;border-radius:4px;background:var(--c)}
+.bars b{font-variant-numeric:tabular-nums}
+.gate{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;margin-top:20px}
+.gate div{padding:16px 14px 0 0;border-top:9px solid var(--red);position:relative;font-size:15px;line-height:1.45}
+.gate div::before{content:"";position:absolute;top:-14px;left:0;width:19px;height:19px;border-radius:50%;background:var(--soft);border:3px solid var(--ink)}
+.gate div:last-child{border-color:var(--green)}
+#erd{width:100%;min-width:1080px;height:auto;display:block}
+#erd text{font-family:"JetBrains Mono",ui-monospace,monospace}
+#erd g.t{cursor:pointer}#erd g.t:focus{outline:none}
+#erd path{fill:none;stroke:color-mix(in srgb,var(--ink) 28%,transparent);stroke-width:1.5}
+#erd path.proj{opacity:0}
+#erd.sel path{opacity:.15}#erd.sel path.proj{opacity:0}
+#erd.sel path.hit{opacity:1;stroke:var(--ink);stroke-width:2.5}
+#erd.sel g.t:not(.hit){opacity:.28}
+.warn{border:2px solid var(--red);border-radius:12px;padding:16px 18px;margin-top:24px;background:var(--card)}
+.warn p{margin:0}
+ol{margin:0;padding-left:1.3em}
+.src a{color:var(--ink);overflow-wrap:anywhere}.src li{font-size:14.5px;margin-bottom:6px}
+[hidden]{display:none!important}
+@media(max-width:900px){.two,.tools{grid-template-columns:minmax(0,1fr)}.types{grid-template-columns:repeat(4,minmax(0,1fr))}.flow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.detail{grid-template-columns:minmax(0,1fr)}.gate{grid-template-columns:minmax(0,1fr)}.gate div{border-top:0;border-left:9px solid var(--red);padding:0 0 18px 20px}.gate div::before{left:-14px;top:0}.types{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.flow,.tool{grid-template-columns:minmax(0,1fr)}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0 3px 8em}.stack td::before{content:attr(data-l);float:left;width:7.5em;margin-left:-8em;color:var(--mute);font-weight:500}}
+@media(prefers-reduced-motion:reduce){.layer,#sys .new{transition:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band" style="padding-bottom:24px" id="map-top"><div class="wrap">
+  <h1>Relay today answers when asked. The goal is an agent that notices, makes and learns</h1>
+  <p class="lede">The agent loop stays. Around it we add four things: a memory, a way to wake up, tools that work on any platform, and a quality check before anything reaches you. Select any station for details, and open <b>Memory</b> to go inside it.</p>
+  <div class="bar">
+    <div class="seg" role="group" aria-label="Which version to show"><button id="b-goal" aria-pressed="true">The goal</button><button id="b-today" aria-pressed="false">What runs today</button><button id="b-mem" aria-pressed="false">Open Memory</button></div>
+    <div class="key"><span><i style="background:var(--blue)"></i>You ask</span><span><i style="background:var(--amber)"></i>It wakes up</span><span><i style="background:var(--red)"></i>It makes and posts</span><span><i style="background:var(--green)"></i>It learns</span></div>
+  </div>
+  <div id="sysbox">
+    <div class="scroll"><svg class="map" id="sys" viewBox="0 0 1120 550" role="group" aria-label="Map of the Relay agent. A blue line carries your request through the web app, guards and context builder to the agent loop and tools. An amber line wakes the agent from schedules and signals. A red line takes content through quality checks and approval to publishing. A green line brings results back into memory."></svg></div>
+    <div class="detail" id="detail" aria-live="polite"></div>
+  </div>
+  <div id="membox" hidden>
+    <div class="bar" style="margin-top:0"><h2 style="margin:0">Inside Memory</h2><button class="back" id="b-back">Back to the whole agent</button></div>
+    <div class="scroll"><svg class="map" id="memmap" viewBox="0 0 1120 560" role="img" aria-label="Metro-style map of Relay's memory: a blue read line dips into Neon and rises into the prompt, a red write line carries tool outputs into Neon, an amber background line compresses and reconciles after the reply, and a green learning line turns post metrics into playbook lessons.">
+    <rect x="20" y="30" width="1080" height="215" rx="14" fill="color-mix(in srgb,var(--blue) 6%,transparent)"/>
+    <text x="40" y="56" class="zone" fill="var(--blue)">Request path · one embedding, two queries, no model calls for memory</text>
+    <rect x="20" y="378" width="1080" height="162" rx="14" fill="color-mix(in srgb,var(--amber) 9%,transparent)"/>
+    <text x="40" y="527" class="zone" fill="color-mix(in srgb,var(--amber) 70%,var(--ink))">Background · after the reply has been sent</text>
+
+    <g data-line="learn">
+      <path class="ln" stroke="var(--green)" d="M70 460 H330 L465 325"/>
+      <circle class="st" cx="70" cy="460" r="8"/><circle class="st" cx="190" cy="460" r="7"/><circle class="st" cx="310" cy="460" r="7"/>
+      <text x="70" y="488" class="lbl" text-anchor="middle">Post metrics</text><text x="70" y="504" class="sub" text-anchor="middle">+ video reviews</text>
+      <text x="190" y="488" class="lbl" text-anchor="middle">Reflector</text><text x="190" y="504" class="sub" text-anchor="middle">daily schedule</text>
+      <text x="310" y="488" class="lbl" text-anchor="middle">Playbook</text><text x="310" y="504" class="sub" text-anchor="middle">deltas + evidence</text>
+    </g>
+
+    <g data-line="bg">
+      <path class="ln" stroke="var(--amber)" d="M1040 110 V460 H645 L510 325"/>
+      <circle class="st" cx="1040" cy="250" r="7"/>
+      <circle class="st" cx="980" cy="460" r="7"/><circle class="st" cx="840" cy="460" r="7"/><circle class="st" cx="700" cy="460" r="7"/>
+      <text x="1026" y="255" class="lbl" text-anchor="end">Event log</text>
+      <text x="980" y="488" class="lbl" text-anchor="middle">Observer</text><text x="980" y="504" class="sub" text-anchor="middle">chat → observations</text>
+      <text x="840" y="488" class="lbl" text-anchor="middle">Extractor</text><text x="840" y="504" class="sub" text-anchor="middle">gated, ~1 in 5 turns</text>
+      <text x="700" y="488" class="lbl" text-anchor="middle">Reconciler</text><text x="700" y="504" class="sub" text-anchor="middle">supersede, never delete</text>
+    </g>
+
+    <g data-line="write">
+      <path class="ln" stroke="var(--red)" d="M920 110 V200 L815 305 H720"/>
+      <circle class="st" cx="920" cy="168" r="7"/><circle class="st" cx="867" cy="253" r="7"/>
+      <text x="906" y="172" class="lbl" text-anchor="end">Tools write artifacts</text><text x="906" y="188" class="sub" text-anchor="end">plan · video · post · insight</text>
+      <text x="852" y="258" class="lbl" text-anchor="end">remember · forget</text>
+    </g>
+
+    <g data-line="read">
+      <path id="readpath" class="ln" stroke="var(--blue)" d="M80 110 H300 L485 295 H535 L720 110 H1040"/>
+      <circle class="st" cx="80" cy="110" r="8"/><circle class="st" cx="220" cy="110" r="7"/>
+      <circle class="st" cx="390" cy="200" r="7"/><circle class="st" cx="630" cy="200" r="7"/>
+      <circle class="st" cx="800" cy="110" r="7"/><circle class="st" cx="920" cy="110" r="7"/><circle class="st" cx="1040" cy="110" r="8"/>
+      <text x="80" y="90" class="lbl" text-anchor="middle">User message</text>
+      <text x="220" y="90" class="lbl" text-anchor="middle">Assembler</text><text x="220" y="138" class="sub" text-anchor="middle">token budget per layer</text>
+      <text x="374" y="205" class="lbl" text-anchor="end">Hybrid search</text><text x="374" y="221" class="sub" text-anchor="end">vector + keyword, fused</text>
+      <text x="646" y="205" class="lbl">Pinned reads</text><text x="646" y="221" class="sub">core · playbook · observations</text>
+      <text x="800" y="90" class="lbl" text-anchor="middle">Prompt</text><text x="800" y="138" class="sub" text-anchor="middle">stable prefix, cached</text>
+      <text x="920" y="90" class="lbl" text-anchor="middle">Agent loop</text>
+      <text x="1040" y="90" class="lbl" text-anchor="middle">Reply</text>
+
+    </g>
+
+    <rect x="400" y="280" width="320" height="50" rx="25" fill="var(--ink)"/>
+    <text x="560" y="302" text-anchor="middle" font-size="16" font-weight="800" fill="var(--bg)">Neon Postgres</text>
+    <text x="560" y="320" text-anchor="middle" font-size="11.5" fill="var(--bg)" opacity=".8">pgvector · full-text · transactions</text>
+  </svg></div>
+    <p class="small mute" style="margin-top:8px">Reading memory costs one embedding call and two queries, with no model call. Everything that needs a model runs after the reply.</p>
+    <div class="types" id="types" role="group" aria-label="Memory types"></div>
+    <div class="detail" id="mdetail" aria-live="polite"></div>
+  </div>
+</div></header>
+
+<nav class="scroll" aria-label="Sections"><a href="#wake">Waking up</a><a href="#context">Context</a><a href="#tools">Tools</a><a href="#platforms">Platforms</a><a href="#quality">Content quality</a><a href="#tables">Tables</a><a href="#build">Build order</a></nav>
+
+<section class="band alt" id="wake"><div class="wrap">
+  <h2>It wakes on events, and most of the time it says nothing</h2>
+  <p>Plain code watches for changes and scores them. A model is only called for events that pass, so quiet days cost almost nothing. You get at most three suggestions a day; the rest waits for the next day, stays on watch or is dropped.</p>
+  <div class="seg" id="events" role="group" aria-label="Pick an event" style="margin-top:18px"></div>
+  <div style="max-width:420px;margin-top:10px"><label for="used" class="small"><b>Suggestions already sent today: <span id="usedn">0</span> of 3</b></label><input type="range" id="used" min="0" max="3" value="0"></div>
+  <div class="flow" id="flow"></div>
+  <div class="inbox" id="inbox" aria-live="polite"></div>
+  <p class="small mute" style="margin-top:8px">Example events with made-up numbers. Scores show the rule: how much it matters × how urgent × how sure we are.</p>
+
+  <div class="two" style="margin-top:34px">
+    <div><h3>Schedules</h3><table class="stack"><thead><tr><th>Job</th><th>When</th><th>What it does</th></tr></thead><tbody>
+      <tr><td>Measure posts</td><td>2, 24 and 72 hours after posting</td><td>Saves numbers, raises a signal if a post is far from your normal</td></tr>
+      <tr><td>Watch the niche</td><td>Once a day</td><td>Checks watched topics and competitors on every connected source</td></tr>
+      <tr><td>Reflect</td><td>Daily, if there are new results</td><td>Adds, strengthens or weakens lessons</td></tr>
+      <tr><td>Weekly review</td><td>Your chosen day</td><td>What worked, what changes, next week's drafts</td></tr>
+      <tr><td>Publish</td><td>At the approved time</td><td>Posts exactly what you approved</td></tr>
+      <tr><td>Housekeeping</td><td>Daily</td><td>Refreshes logins, clears old data</td></tr>
+      <tr><td>Follow-ups</td><td>Set by the agent</td><td>"Check this again on Thursday"</td></tr>
+    </tbody></table></div>
+    <div><h3>How a job runs without losing work</h3><ul>
+      <li><b>One timer, no polling.</b> The always-on Fly machine sleeps until the next due job. A queue that checks every few seconds would keep Neon awake all month.</li>
+      <li><b>An hourly safety check</b> catches anything missed. That costs about 15 of Neon's 100 free compute hours a month.</li>
+      <li><b>Claimed once.</b> A job is locked while it runs and has a unique key, so a retry can't post twice.</li>
+      <li><b>Saved after each step.</b> If the server restarts, the run continues from the last finished step.</li>
+      <li><b>Uncertain posts stop.</b> If a platform times out while posting, Relay checks whether the post exists before trying again.</li>
+      <li><b>A daily spending limit</b> per workspace. When it's reached, background work pauses and chat still works.</li>
+    </ul>
+    <h3 style="margin-top:22px">What it may do alone</h3><table class="stack"><thead><tr><th>Action</th><th>Default</th></tr></thead><tbody>
+      <tr><td>Research, measure, learn</td><td>Freely</td></tr><tr><td>Plan and draft</td><td>Freely, inside the spending limit</td></tr><tr><td>Post or reply</td><td>You approve, always</td></tr><tr><td>Change brand rules</td><td>You approve, always</td></tr></tbody></table></div>
+  </div>
+</div></section>
+
+<section class="band" id="context"><div class="wrap two">
+  <div><h2>Each kind of run gets only the context it needs</h2>
+    <p>Today the browser sends up to 80 messages and the whole project every time. Instead, the context builder assembles a fixed budget per run. Stable parts come first so the model provider can cache them.</p>
+    <div class="seg" id="ctx" role="group" aria-label="Kind of run" style="margin:14px 0"></div>
+    <div class="stackp" id="stackp"></div><p class="small mute" id="ctxsum" style="margin-top:8px"></p></div>
+  <div><h3>The rules that keep it small</h3><ul>
+    <li><b>File it, then clear it.</b> A research result of 12,000 tokens is saved, and the model keeps a short summary and an id it can open again.</li>
+    <li><b>Show only the tools for this phase.</b> A measuring run never sees the video tools.</li>
+    <li><b>Send big reading jobs to a side run.</b> It reads 60 posts in its own context and returns one page of findings.</li>
+    <li><b>Compress old chat into dated notes.</b> The originals stay in Neon, so exact wording can still be found.</li>
+    <li><b>Pull details when needed.</b> Context holds names and ids; <code>recall</code> opens the full thing.</li>
+    <li><b>Outside text is quoted, never obeyed.</b> Captions and websites are marked as data and can't write rules or approve posts.</li>
+    <li><b>Keep the goal in view.</b> Long runs carry a short brief with the aim, what's done and what's next, updated after each step.</li>
+  </ul></div>
+</div></section>
+
+<section class="band alt" id="tools"><div class="wrap">
+  <h2>Tools named for the job, with the platform as a setting</h2>
+  <p><code>scout_niche</code> only knows TikTok hashtags. It becomes <code>research</code>: one tool that can study a topic, an account or a single post on any platform. Adding a platform means adding one adapter, with no new tool for the agent to learn.</p>
+  <div class="tools" id="toolbox" style="margin-top:24px"></div>
+  <div class="two" style="margin-top:34px"><div><h3>What makes each tool reliable</h3><ul><li>Returns a short answer with ids; full detail only on request.</li><li>Errors say what to do next: "TikTok login expired, ask the user to reconnect".</li><li>Every claim carries its source and date.</li><li>Reports what a platform couldn't provide, so gaps aren't filled with guesses.</li></ul></div>
+  <div><h3>How posts compare across platforms</h3><p>Every adapter returns the same shape: author, text, format, link, date and whichever counts exist. Posts are ranked by how far they beat <b>that account's own normal</b>. 20,000 views on an account that usually gets 800 teaches more than a million on a celebrity's.</p></div></div>
+</div></section>
+
+<section class="band" id="platforms"><div class="wrap">
+  <h2>YouTube and Bluesky can join research now, for free</h2>
+  <p>Checked 7 December 2026 in each platform's own documentation unless marked.</p>
+  <table class="stack" style="margin-top:14px"><thead><tr><th>Platform</th><th>Research others</th><th>Your own numbers</th><th>Posting</th><th>Order</th></tr></thead><tbody>
+    <tr><td>TikTok</td><td>Works today through Apify, which is paid from a small monthly credit</td><td>Works, with the scopes you grant</td><td>Private only until TikTok audits the app</td><td>Live</td></tr>
+    <tr><td>Instagram</td><td>Followers, likes, comments and views of a named business account. Hashtag search: 30 tags a week, needs app review</td><td>Reach, saves, shares, average watch time; 3-second skip rate is still in development</td><td>Built. Carousels up to 20 items supported</td><td>Next</td></tr>
+    <tr><td>Facebook</td><td>No public search adapter planned</td><td>Reactions, comments and shares work; views need another permission</td><td>Works. Limit of 30 Reels a day</td><td>Live</td></tr>
+    <tr><td>YouTube</td><td>100 searches a day free, then cheap lookups for counts</td><td>Later</td><td>Later</td><td>First</td></tr>
+    <tr><td>Bluesky</td><td>Search works without a login and returns likes, reposts and replies (I ran it)</td><td>Public counts</td><td>Open API, adapter needed</td><td>First</td></tr>
+    <tr><td>Threads</td><td>2,200 searches a day after approval, but no like or view counts</td><td>Later</td><td>Later</td><td>Later</td></tr>
+    <tr><td>X</td><td><span class="n">$0.005</span> per post read, no free tier</td><td><span class="n">$0.001</span> per item</td><td><span class="n">$0.015</span> per post, <span class="n">$0.20</span> with a link</td><td>Only if you pay</td></tr>
+    <tr><td>Reddit</td><td>Reported to need approval; I couldn't open the policy page to confirm</td><td>Not planned</td><td>Not planned</td><td>Unclear</td></tr>
+    <tr><td>LinkedIn</td><td>Not checked yet</td><td>Not checked yet</td><td>Not checked yet</td><td>Later</td></tr>
+  </tbody></table>
+</div></section>
+
+<section class="band alt" id="quality"><div class="wrap">
+  <h2>Good content comes from a clear brief, real proof and a tough check</h2>
+  <div class="two" style="margin-top:20px">
+    <div><h3>Replying goes with more engagement</h3><p class="small mute">Posts where the account replied to comments, against the same account's other posts. About 2 million posts. This is a correlation.</p><div class="bars" id="replies"></div><p><b>So we add</b> <code>reply</code>: it drafts answers and you approve them.</p></div>
+    <div><h3>On Instagram, format depends on the goal</h3><p class="small mute">Over 4 million posts, 2022 to 2024. Median engagement for each person reached. Reels reach about 36% more people than carousels.</p><div class="bars" id="formats"></div><p><b>So we add</b> carousels to <code>make_media</code>. Reels are for being found; carousels are for depth.</p></div>
+  </div>
+  <table class="stack" style="margin-top:28px"><thead><tr><th>What the evidence says</th><th>What Relay should do</th><th>Strength</th></tr></thead><tbody>
+    <tr><td>Speech in the first 3 seconds: 11.7% better 3-second retention and 24.7% better at 10 seconds</td><td>Start the voiceover on the first frame, with the hook spoken</td><td>Facebook brand Reels; sample size not given; reach was 3.3% lower</td></tr>
+    <tr><td>Instagram's head names watch time, likes and sends as the top signals</td><td>Each brief picks one: hold attention, earn a like, or be worth sending to a friend</td><td>Platform statement, no weights given</td></tr>
+    <tr><td>TikTok advises the main point within 3 seconds, real people, and a look that isn't too polished</td><td>Use your real footage and screenshots first, and AI pictures to fill gaps</td><td>Platform advice for ads</td></tr>
+    <tr><td>TikTok advises 3 to 5 versions with big differences</td><td>Draft three different angles, so variants aren't small wording changes</td><td>Platform advice for ads</td></tr>
+    <tr><td>Instagram favours original posts over reposts</td><td>Learn structure from others and never copy wording; check against your last 30 posts</td><td>Platform statement</td></tr>
+    <tr><td>Accounts that skip a week grow less than their own normal</td><td>Raise a signal when the calendar has a gap</td><td>4.8 million account-weeks, correlation</td></tr>
+  </tbody></table>
+  <h3 style="margin-top:34px">The path every piece of content takes</h3>
+  <div class="gate">
+    <div><h3>Brief</h3>Who it's for, the one promise, the proof, the format and the number it should move.</div>
+    <div><h3>Three angles</h3>Different ideas, drawn from lessons that worked and one experiment.</div>
+    <div><h3>Hard checks</h3>Code checks length, safe zones, brand rules, repeats and unsupported claims.</div>
+    <div><h3>Critic</h3>A separate model call watches or reads it as a viewer and lists fixes. Two rounds at most.</div>
+    <div><h3>You</h3>The best one arrives with the reason it was chosen. Your edits become preferences.</div>
+  </div>
+  <div class="warn"><h3>On hold: Relay's AI videos are posted without an AI label</h3><p>Since 2 December, Meta makes realistic AI content without a label ineligible for recommendations, and says the label itself isn't penalised. Photorealistic images count, and Relay's scenes are exactly that. Instagram and Facebook accept <code>is_ai_generated</code>, and TikTok accepts <code>is_aigc</code>. Relay sends none of them today.</p></div>
+</div></section>
+
+<section class="band" id="tables"><div class="wrap">
+  <h2><span id="tcount"></span> tables, and how they connect</h2>
+  <p>Select a table to see what it holds and which ones it touches. Links to <code>project</code> appear when you select a table, since almost everything belongs to one.</p>
+  <div class="key" id="tkey" style="margin:14px 0"></div>
+  <div class="scroll"><svg id="erd" role="group" aria-label="Database tables and their links"></svg></div>
+  <div class="detail" id="tdetail" aria-live="polite" style="margin-top:14px"></div>
+</div></section>
+
+<section class="band alt" id="build"><div class="wrap two">
+  <div><h2>Build order</h2><ol>
+    <li><b>Quick fixes.</b> Upload limits, done on 7 December.</li>
+    <li><b>Foundation.</b> Sign-in, workspaces, saved runs and steps, encrypted logins in Neon.</li>
+    <li><b>Memory and context.</b> Brand blocks, facts, search, and the context builder.</li>
+    <li><b>Tools.</b> <code>research</code> with TikTok, YouTube and Bluesky; briefs, carousels and the quality check.</li>
+    <li><b>Waking up.</b> Jobs, post measurement, signals and the inbox.</li>
+    <li><b>Learning.</b> Lessons with evidence, and the weekly review.</li>
+    <li><b>Server video rendering</b>, once its cost is tested. Until then a background run can finish carousels and text, and videos finish when you open Relay.</li>
+  </ol></div>
+  <div><h2>Decided on 7 December</h2><ol>
+    <li><b>Sign-in, no sign-up.</b> Judges get a ready-made login with the owner's social accounts already linked. The privacy text must change, since data now lives on the server.</li>
+    <li><b>Suggestions arrive in the app.</b> The agent starts a new chat, and you see "New message from your agent". No email.</li>
+    <li><b>You approve every post.</b> Auto-post isn't being built for the hackathon.</li><li><b>AI labels are on hold</b> while the core is built.</li>
+  </ol></div>
+</div></section>
+
+<footer class="band"><div class="wrap src"><h3>Sources</h3><ul>
+  <li><a href="https://creators.facebook.com/blog/evolving-our-approach-to-labeling-ai-generated-content">Meta: labelling AI-generated content</a>, 2 December 2026</li>
+  <li><a href="https://buffer.com/resources/state-of-social-media-engagement-2026/">Buffer: State of Social Media Engagement 2026</a> (Buffer customers only) and <a href="https://buffer.com/resources/instagram-algorithms/">Instagram ranking signals</a></li>
+  <li><a href="https://emplifi.io/resources/facebook-reels-data/">Emplifi: Facebook Reels data</a>, March 2026 · <a href="https://ads.tiktok.com/help/article/creative-best-practices">TikTok: creative best practices</a></li>
+  <li>Platform access: <a href="https://developers.google.com/youtube/v3/determine_quota_cost">YouTube</a>, <a href="https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/business-discovery">Instagram business discovery</a>, <a href="https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/insights">Instagram insights</a>, <a href="https://developers.facebook.com/docs/threads/keyword-search">Threads</a>, <a href="https://docs.x.com/x-api/getting-started/pricing">X</a>, <a href="https://developers.facebook.com/docs/video-api/guides/reels-publishing">Facebook Reels</a>, <a href="https://developers.tiktok.com/doc/content-posting-api-reference-direct-post">TikTok posting</a></li>
+  <li>Agent design: Anthropic on <a href="https://anthropic.com/engineering/effective-context-engineering-for-ai-agents">context</a> and <a href="https://anthropic.com/engineering/writing-tools-for-agents">tools</a>; <a href="https://arxiv.org/abs/2610.24411">Ask Less, Ask Better</a> (capping questions at 1 to 3 cut the cost to users by 36 to 73% and kept 86 to 94% of task reward)</li>
+</ul></div></footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const press=(box,i)=>[...box.children].forEach((b,k)=>b.setAttribute('aria-pressed',k===i));
+const pick=(box,names,fn)=>{box.innerHTML=names.map(n=>`<button aria-pressed="false">${n}</button>`).join('');[...box.children].forEach((b,i)=>b.onclick=()=>{press(box,i);fn(i)});press(box,0);fn(0)};
+const act=(el,fn)=>{el.onclick=fn;el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fn()}}};
+
+// ---- system map
+const S=[
+ ['studio','Studio','chat · canvas · calendar',80,110,'t',0,'Where you chat, edit the calendar and watch work appear.','Live. Your projects and chats are stored in this browser.','Reads from the server, so it works on any device. Gains messages from your agent and a Memory panel.'],
+ ['web','Web app','Next.js on Vercel',230,110,'t',0,'Serves the interface and forwards /api to the backend.','Runs locally against the new API. The public site still runs the old all-in-one build.','Same role, switched over to the Fly API.'],
+ ['guards','Guards','limits · validation',380,110,'t',0,'Middleware that can refuse a request before any work starts.','Built: model check, body validation, usage limit, one error handler.','Adds sign-in and the daily spending limit.'],
+ ['context','Context builder','fixed budget per run',540,110,'t',1,'Decides what the model sees on each run.','No builder. The browser sends up to 80 messages and the project.','Brand, lessons, notes and recalled facts, each with a token budget.'],
+ ['agent','Agent loop','AI SDK · Muse models',720,110,'t',0,'The model picks a tool, reads the result and continues.','Live, up to 8 steps, with failover between two models. Closing the tab ends the run.','The same loop, started by you, a schedule or a signal. It keeps going when you leave.'],
+ ['tools','Tools','research · make · measure',900,110,'t',0,'What the agent can actually do.','8 server tools. Niche research covers TikTok only.','Platform-neutral tools, shown to the model in small sets.'],
+ ['social','Social platforms','',1055,110,'t',0,'Where content goes and results come from.','Posting to Facebook and TikTok is on; Instagram is built but switched off.','More platforms join through adapters, starting with YouTube and Bluesky research.'],
+ ['runs','Saved runs','every step',720,195,'r',1,'A record of each step the agent takes.','Nothing is saved on the server.','Lets a run continue after a restart, and shows you what it did and why.'],
+ ['sched','Schedules','daily · weekly',80,330,'b',1,'When routine work is due.','None.','Seven kinds of schedule, plus follow-ups the agent sets for itself.'],
+ ['jobs','Jobs','run once, safely',205,330,'b',1,'The work queue, kept in Neon.','None.','One timer on the Fly machine runs jobs when due, with retries and no double posting.'],
+ ['signals','Signals','something changed',330,330,'b',1,'Events worth noticing: a post taking off, a competitor hit, a calendar gap.','None.','Found by plain code comparing new numbers with your normal.'],
+ ['judge','Judge','worth your time?',455,330,'b',1,'Decides whether to act, suggest, wait or drop.','None.','Scores each signal, removes repeats and keeps to three suggestions a day.'],
+ ['quality','Quality check','rules, then a critic',900,235,'l',1,'Stops weak or risky content before you see it.','Video review exists, but only when you ask for it.','Runs on everything, with at most two rounds of fixes.'],
+ ['approve','Your approval','in chat or inbox',900,330,'l',0,'Nothing is posted without a signed yes.','Live, in chat.','Also works from the inbox, hours later. Every post needs one.'],
+ ['publish','Publisher','',1035,235,'l',0,'Sends approved content to each platform.','Posts immediately from the chat, without an AI label.','Posts at the chosen time, and checks before any retry.'],
+ ['metrics','Results','2 h · 24 h · 72 h',960,470,'b',1,'How each post did, saved over time.','Read when you ask, then forgotten.','Saved as snapshots, so growth can be compared fairly between posts.'],
+ ['reflect','Reflector','results → lessons',770,470,'b',1,'Turns results into lessons, each linked to its evidence.','None.','One lucky post can\'t make a rule. Lessons weaken when results disagree.'],
+ ['memory','Memory','select to open',540,470,'b',1,'','','']
+];
+const sys=$('sys');
+const station=([id,name,sub,x,y,side,isNew])=>{
+ const p={t:[x,y-42,'middle'],b:[x,y+32,'middle'],r:[x+16,y+1,'start'],l:[x-16,y+1,'end']}[side];
+ const shape=id==='memory'?`<rect class="st" x="${x-46}" y="${y-17}" width="92" height="34" rx="17"/><path d="M${x-7} ${y}h14M${x} ${y-7}v14" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/>`:id==='social'?`<rect class="st" x="1023" y="98" width="64" height="24" rx="12"/>`:`<circle class="st" cx="${x}" cy="${y}" r="9"/>`;
+ return `<g class="s${isNew?' new':''}" data-id="${id}" tabindex="0" role="button" aria-label="${name}"><rect x="${side==='l'?x-120:side==='r'?x-14:x-56}" y="${side==='t'?y-60:y-18}" width="${side==='l'||side==='r'?134:112}" height="${side==='t'?78:side==='b'?74:40}" fill="transparent"/>${shape}<text class="lbl" x="${p[0]}" y="${p[1]}" text-anchor="${p[2]}">${name}</text>${sub?`<text class="sub" x="${p[0]}" y="${p[1]+15}" text-anchor="${p[2]}">${sub}</text>`:''}</g>`};
+sys.innerHTML=`<rect x="14" y="16" width="1092" height="124" rx="14" fill="color-mix(in srgb,var(--blue) 6%,transparent)"/><text x="30" y="38" class="zone" fill="var(--blue)">When you ask</text>
+<g class="new"><rect x="14" y="282" width="586" height="112" rx="14" fill="color-mix(in srgb,var(--amber) 10%,transparent)"/><text x="30" y="304" class="zone" fill="color-mix(in srgb,var(--amber) 70%,var(--ink))">When something happens</text></g>
+<g class="new"><path class="ln" stroke="var(--green)" d="M1073 110V470H540V110"/><path class="ln" stroke="var(--amber)" d="M80 330H640L720 250V110"/></g>
+<path class="ln" stroke="var(--red)" d="M900 110V330H1035V110"/><path class="ln" stroke="var(--blue)" d="M80 110H1035"/>
+<text class="todayonly lbl" x="30" y="440">Faded parts don't exist yet.</text>`+S.map(station).join('');
+const card=(el,t,rows)=>{el.innerHTML=`<h3>${t}</h3>`+rows.map(([a,b])=>`<div><b>${a}</b><p>${b}</p></div>`).join('')};
+const openMem=o=>{$('b-mem').setAttribute('aria-pressed',o);$('membox').hidden=!o;$('sysbox').hidden=o;if(o)$('b-back').focus({preventScroll:true})};
+const show=id=>{if(id==='memory')return openMem(true);const s=S.find(x=>x[0]===id);sys.querySelectorAll('.s').forEach(g=>g.classList.toggle('on',g.dataset.id===id));card($('detail'),s[1],[['What it is',s[7]],['Today',s[8]],['Goal',s[9]]])};
+sys.querySelectorAll('.s').forEach(g=>act(g,()=>show(g.dataset.id)));show('agent');
+$('b-back').onclick=()=>{openMem(false);sys.querySelector('[data-id=memory]').focus({preventScroll:true})};
+const mode=t=>{sys.classList.toggle('today',t);$('b-today').setAttribute('aria-pressed',t);$('b-goal').setAttribute('aria-pressed',!t);openMem(false)};
+$('b-mem').onclick=()=>openMem(true);$('b-today').onclick=()=>mode(true);$('b-goal').onclick=()=>mode(false);
+
+// ---- memory types
+const M=[['Run state','blue','The goal, finished steps and next step of one run.','run, run_step','Always in view during the run'],
+['Chat notes','blue','Recent messages, plus dated notes that replace older ones.','message, observation','Always in view for that chat'],
+['Brand blocks','blue','Brand, voice, goals and hard rules, each with a size limit.','core_block','Always in view. Only you can change them'],
+['Facts','red','Preferences, dates and limits: "post at 8pm, the audience is in Lagos". A new fact closes the old one and keeps its history.','memory','Best matches are added; the agent can search for more'],
+['Work history','red','Every brief, draft, video, review and post, linked together.','artifact, artifact_link, post','Searched when needed'],
+['Playbook','green','Lessons about what works for you, with a confidence level and the posts that prove it.','memory, lesson_evidence','Top lessons always in view'],
+['Niche knowledge','amber','Public posts and trends. Shared, kept for a limited time, and never mixed with your private data.','research_snapshot','Through the research tool']];
+pick($('types'),M.map(m=>m[0]),i=>{const m=M[i];card($('mdetail'),m[0],[['What it holds',m[2]],['Stored in',`<code>${m[3]}</code>`],['How the agent sees it',m[4]]])});
+[...$('types').children].forEach((b,i)=>b.style.setProperty('--c',`var(--${M[i][1]})`));
+
+// ---- wake-up simulator
+const E=[['A post takes off','Post measured at 24 hours: 9,400 views. Your normal is 2,100.','Over 2× your normal, and not raised before',.9,.9,.9,'Your "phone in a drawer" Reel is at 4.5× your normal','People are saving it. I drafted a follow-up with the same opening and a new tip, ready for tonight.',['Review draft','Not now']],
+['A competitor gets a hit','A watched account\'s video is at 6× its own normal.','Beats its own normal by over 4×, and the topic fits your brand',.8,.75,.8,'A rival\'s "two-minute rule" video is taking off','The idea fits your audience and you haven\'t covered it. I drafted a different take using your real app screen.',['See the angle','Not for us']],
+['The calendar has a gap','Nothing is planned from Thursday to Sunday. Your goal is 4 posts a week.','At least 3 empty days inside the next week',.75,.7,1,'Nothing is planned after Wednesday','Two drafts are ready for the gap: a carousel and a short text post.',['Review both','Leave it empty']],
+['A launch is close','Memory says version 2 launches on 12 January.','A saved date is within 14 days and has no content yet',.95,.75,1,'Your launch is in 12 days and has no posts yet','I can plan a short build-up: the problem, a preview, launch day and first reactions.',['Plan it','The date changed']],
+['One extra like','A post from last week gained 1 like.','Normal change',0,0,0],
+['A weak trend','A topic is up slightly on one platform, from 3 posts.','Passes as new, but rests on only 3 posts',.5,.4,.3]];
+let ev=0;const sim=()=>{const e=E[ev],u=+$('used').value,sc=e[3]*e[4]*e[5],ruled=e[3]===0,good=sc>=.4,room=u<3;$('usedn').textContent=u;
+ const out=ruled?'Dropped. No model was called.':!good?'Held. It stays on watch until there is more evidence.':!room?'Saved for tomorrow. Today\'s three are used.':'Prepare a draft and suggest it.';
+ $('flow').innerHTML=`<div><b>What happened</b>${e[1]}</div><div class="${ruled?'stop':'go'}"><b>Rule check, no model</b>${e[2]}</div><div class="${ruled?'off':good?'go':'stop'}"><b>Score</b>${ruled?'Not scored':`${Math.round(e[3]*100)}% × ${Math.round(e[4]*100)}% × ${Math.round(e[5]*100)}% = <strong>${Math.round(sc*100)}</strong>. Needs 40.`}</div><div class="${good&&room&&!ruled?'go':'stop'}"><b>Decision</b>${out}</div>`;
+ $('inbox').innerHTML=good&&room&&!ruled?`<h3>${e[6]}</h3><p>${e[7]}</p><div class="acts">${e[8].map(a=>`<span>${a}</span>`).join('')}</div>`:'<h3>Nothing in your inbox</h3><p style="margin:0">'+(good&&!ruled?'This one can wait until tomorrow.':'Relay noticed and stayed quiet.')+'</p>'};
+$('used').oninput=sim;pick($('events'),E.map(e=>e[0]),i=>{ev=i;sim()});
+
+// ---- context budgets
+const L=[['Instructions and tools for this phase','blue',[1800,1000,2000]],['Brand, voice, goals, rules','blue',[900,500,900]],['Playbook lessons','green',[500,300,800]],['Chat notes','blue',[800,0,200]],['Run brief: aim, done, next','amber',[0,300,500]],['Recent messages','blue',[1500,0,0]],['Recalled facts and past work','red',[600,400,1200]],['The request or signal','amber',[200,500,300]],['Room for tool results, then cleared','red',[4000,1500,6000]]];
+const fmt=n=>n.toLocaleString('en-US');
+pick($('ctx'),['Chat','Wake-up','Making content'],k=>{const rows=L.filter(l=>l[2][k]);$('stackp').innerHTML=rows.map(l=>`<div class="layer" style="--c:var(--${l[1]});height:${Math.max(32,Math.min(96,24+l[2][k]/70))}px"><span>${l[0]}</span><em>${fmt(l[2][k])}</em></div>`).join('');$('ctxsum').textContent=`About ${fmt(rows.reduce((n,l)=>n+l[2][k],0))} tokens at most. These are starting targets to tune with tests.`});
+
+// ---- tools
+const T=[['Understand','blue',[['research','was scout_niche','Study a topic, account or post on any platform. Returns patterns, standout posts and links.'],['read_source','was read_site','Read a website, article, changelog or file for facts to use.'],['get_performance','was get_insights','Your results against your own normal and the niche.'],['recall','new','Search memory and past work.']]],
+['Create','red',[['write_brief','new','Audience, promise, proof, format and target number. Every draft starts here.'],['draft_content','was write_copy','Three different angles as a script, carousel, thread or post, shaped for each platform.'],['find_assets','new','Finds your real screenshots, clips and uploads before making anything with AI.'],['make_media','was make_video','Makes a video, carousel or image from the chosen draft.'],['review_content','was critique_video','Checks any format and returns specific fixes.']]],
+['Distribute','amber',[['plan_calendar','was plan_week','Adds, moves or changes single posts. Today it replaces the whole week.'],['publish','improved','Posts now or later, always with approval.'],['reply','new','Finds comments worth answering and drafts replies. Needs extra platform permissions.']]],
+['Act on its own','green',[['remember','new','Saves or removes a fact you state.'],['suggest','new','Puts one clear proposal in your inbox, with the reason.'],['follow_up','new','Sets its own reminder to come back to something.'],['watch','new','Starts or stops watching a topic or account.']]]];
+$('toolbox').innerHTML=T.map(([g,c,ts])=>`<div class="group" style="--c:var(--${c})"><h3>${g}</h3>${ts.map(t=>`<div class="tool"><div class="mono">${t[0]}<small>${t[1].replace(/was (\w+)/,'was <span class="mono">$1</span>')}</small></div><div>${t[2]}</div></div>`).join('')}</div>`).join('');
+
+// ---- bars
+const bars=(id,c,max,rows)=>$(id).innerHTML=rows.map(([n,v,s])=>`<div><span>${n}</span><i style="--c:var(--${c});width:${v/max*100}%"></i><b>${s}</b></div>`).join('');
+bars('replies','blue',42,[['Threads',42,'+42%'],['LinkedIn',30,'+30%'],['Instagram',21,'+21%'],['Facebook',9.5,'+9.5%'],['X',8,'+8%'],['Bluesky',5,'+5%']]);
+bars('formats','red',6.9,[['Carousel',6.9,'6.90%'],['Image',4.44,'4.44%'],['Reel',3.31,'3.31%']]);
+
+// ---- tables: name, group, column, fields, purpose, links
+const G={own:['Who and where','blue'],work:['Agent work','amber'],content:['Content and results','red'],mem:['Memory','green']};
+const D=[
+['app_user','own',0,'username, password_hash, role','Someone who can sign in. Created by a script, since there is no sign-up.',[]],
+['session','own',0,'user_id, token_hash, expires_at','A signed-in browser.',['app_user']],
+['workspace','own',0,'user_id, timezone, daily_budget','Holds a user\'s projects and spending limit.',['app_user']],
+['project','own',0,'workspace_id, name, url','One product or brand.',['workspace']],
+['social_account','own',0,'owner_id, platform, token_enc, refresh_enc','A linked login, encrypted.',['app_user']],
+['project_account','own',0,'project_id, social_account_id','Which projects can use a linked login. Judges share the same accounts.',['project','social_account']],
+['watch','own',0,'project_id, platform, kind, value','A topic, hashtag or competitor to keep an eye on.',['project']],
+['schedule','own',0,'project_id, kind, rule, next_run_at','When routine work is due.',['project']],
+['thread','work',1,'project_id, title, started_by, last_read_at','One chat, started by you or by the agent.',['project']],
+['message','work',1,'thread_id, role, parts','The exact messages, kept for lookup.',['thread']],
+['run','work',1,'project_id, thread_id, signal_id, status, cost','One piece of agent work, started by chat, a schedule or a signal.',['project','thread','signal']],
+['run_step','work',1,'run_id, tool, result_ref, status','Each finished step, so a run can continue and be explained.',['run']],
+['job','work',1,'schedule_id, post_id, run_id, run_at, unique_key','Work waiting for its time. The unique key prevents doing it twice.',['schedule','post','run']],
+['signal','work',2,'project_id, watch_id, post_id, kind, score','Something that changed and might matter.',['project','watch','post']],
+['suggestion','work',2,'signal_id, run_id, thread_id, artifact_id, why, decision','A proposal the agent opened a chat about, and what you decided. Dismissals lower similar scores later.',['signal','run','thread','artifact']],
+['artifact','content',2,'project_id, run_id, type, body, embedding','A brief, draft, video, carousel, review or plan.',['project','run']],
+['artifact_link','content',2,'from_id, to_id, relation','How work connects: brief to draft to video to review.',['artifact']],
+['research_snapshot','content',3,'platform, query, posts, fetched_at','Public posts already fetched. Shared and expires, so it links to no project.',[]],
+['post','content',3,'artifact_id, account_id, status, publish_at, external_id, ai_label','One piece of content on one platform, from draft to published.',['artifact','social_account']],
+['metric_snapshot','content',3,'post_id, taken_at, views, shares, saves, watch_ms','How a post was doing at a moment in time.',['post']],
+['core_block','mem',4,'project_id, label, text, version','Brand, voice, goals and rules. Old versions are kept.',['project']],
+['memory','mem',4,'project_id, kind, text, confidence, source, valid_from, invalid_at, embedding','Facts and lessons, with where each came from and when it was true.',['project']],
+['lesson_evidence','mem',4,'memory_id, post_id, artifact_id, supports','The posts and reviews for or against a lesson.',['memory','post','artifact']],
+['observation','mem',4,'thread_id, text, covers_to','Dated notes that replace older chat messages.',['thread']],
+['memory_event','mem',4,'memory_id, run_id, action, before, after','A history of every change, so it can be undone.',['memory','run']]];
+$('tcount').textContent=D.length;$('tkey').innerHTML=Object.values(G).map(g=>`<span><i style="background:var(--${g[1]})"></i>${g[0]}</span>`).join('');
+const BW=196,CG=64,pos={},colY=[0,0,0,0,0];
+const wrapF=f=>{const out=[''];for(const w of f.split(', ')){const c=out[out.length-1];const n=c?c+', '+w:w;if(n.length>27&&c)out.push(w);else out[out.length-1]=n}return out};
+const lines=Object.fromEntries(D.map(d=>[d[0],wrapF(d[3])]));
+for(const d of D){const h=34+lines[d[0]].length*16+8;pos[d[0]]={x:26+d[2]*(BW+CG),y:colY[d[2]],h};colY[d[2]]+=h}
+const cnt=[0,0,0,0,0];D.forEach(d=>cnt[d[2]]++);const need=Math.max(...colY.map((y,c)=>y+(cnt[c]-1)*30)),H=need+16;const seen=[0,0,0,0,0];
+for(const d of D){const c=d[2],gap=(need-colY[c])/Math.max(1,cnt[c]-1);pos[d[0]].y+=8+Math.min(gap,90)*seen[c]++}
+const link=(a,b)=>{const A=pos[a],B=pos[b],ay=A.y+A.h/2,by=B.y+B.h/2;if(A.x===B.x){const r=12+Math.min(12,Math.abs(ay-by)/40);return`M${A.x} ${ay-5}C${A.x-r} ${ay-5} ${B.x-r} ${by+5} ${B.x} ${by+5}`}
+ const right=B.x>A.x,x1=A.x+(right?BW:0),x2=B.x+(right?0:BW),m=(x1+x2)/2;return`M${x1} ${ay}C${m} ${ay} ${m} ${by} ${x2} ${by}`};
+const erd=$('erd');erd.setAttribute('viewBox',`0 0 ${26+5*BW+4*CG+8} ${H}`);
+erd.innerHTML=D.flatMap(d=>d[5].map(t=>`<path class="${t==='project'?'proj':''}" data-a="${d[0]}" data-b="${t}" d="${link(d[0],t)}"/>`)).join('')+D.map(d=>{const p=pos[d[0]],c=G[d[1]][1];return`<g class="t" data-id="${d[0]}" tabindex="0" role="button" aria-label="Table ${d[0]}"><rect x="${p.x}" y="${p.y}" width="${BW}" height="${p.h}" rx="8" fill="var(--card)" stroke="var(--${c})" stroke-width="1.5"/><rect x="${p.x}" y="${p.y}" width="${BW}" height="26" rx="8" fill="color-mix(in srgb,var(--${c}) 82%,#000)"/><text x="${p.x+10}" y="${p.y+17.5}" font-size="13" font-weight="500" fill="#fff">${d[0]}</text>${lines[d[0]].map((l,i)=>`<text x="${p.x+10}" y="${p.y+43+i*16}" font-size="11" fill="var(--mute)">${l}</text>`).join('')}</g>`}).join('');
+const selT=id=>{erd.classList.add('sel');const hit=new Set([id]);erd.querySelectorAll('path').forEach(p=>{const on=p.dataset.a===id||p.dataset.b===id;p.classList.toggle('hit',on);if(on){hit.add(p.dataset.a);hit.add(p.dataset.b)}});erd.querySelectorAll('.t').forEach(g=>g.classList.toggle('hit',hit.has(g.dataset.id)));
+ const d=D.find(x=>x[0]===id),used=D.filter(x=>x[5].includes(id)).map(x=>x[0]),cs=a=>a.length?a.map(x=>`<code>${x}</code>`).join(' '):'None';card($('tdetail'),`<span class="mono">${id}</span>`,[['What it holds',d[4]],['Points to',cs(d[5])],['Used by',cs(used)]])};
+erd.querySelectorAll('.t').forEach(g=>act(g,()=>selT(g.dataset.id)));
+card($('tdetail'),'The loop the tables make possible',[['Make','<code>signal</code> → <code>run</code> → <code>artifact</code> → <code>suggestion</code>'],['Post','<code>post</code> → <code>metric_snapshot</code>'],['Learn','<code>lesson_evidence</code> → <code>memory</code>, which shapes the next run']]);
+}
+</script>
+</body>
+</html>

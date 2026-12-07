@@ -1,17 +1,19 @@
-<!-- BEGIN:nextjs-agent-rules -->
+# Relay
 
-## This is NOT the Next.js you know
+One repo, two services. npm workspaces; run everything from the root (`npm run dev`, `npm test`, `npm run typecheck`, `npm run lint`).
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+- `apps/web`: Next.js interface only, no server logic or secrets. `/api/*` is rewritten to the API. Read `apps/web/AGENTS.md` before writing Next.js code.
+- `apps/api`: Express + TypeScript. Deploy with `npm run deploy:api` (Fly.io), only when asked.
+- `packages/shared`: everything that crosses the network (Zod schemas, tool contract in `ui.ts`, error body). Must stay safe to import in a browser.
 
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+## API modules (`apps/api/src/modules/<name>/`)
 
-<!-- END:nextjs-agent-rules -->
+`routes.ts` wiring and middleware · `controller.ts` reads validated input, calls the service, responds · `dto.ts` Zod schemas and types · `service.ts` rules · `repository.ts` every database query.
 
-<!-- BEGIN:nextjs-agent-upgrade -->
-
-## Next.js upgrade reminders
-
-Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
-
-<!-- END:nextjs-agent-upgrade -->
+- Success bodies are the plain value; failures are `{ error: { code, message, retryable } }`.
+- Errors: throw `AppError` and let it travel. Express 5 passes it to `errorHandler`, which logs it once; no pass-through `try/catch`. Use `optional()` for work a result can do without, `explain()` to give an unexpected failure a useful message.
+- Checks that can refuse a request are middleware on the route (`src/middlewares`): guards, validators, `limitRuns`, then the controller.
+- Outside calls go through `request`/`fetchOrThrow` (`src/integrations/request.ts`). Log with `logger`, never `console`; never log query strings, tokens or prompts.
+- Comments only where the reason isn't obvious from the code.
+- Third-party APIs live in `src/integrations`, models in `src/ai/models.ts`, environment in `src/config/env.ts`.
+- `/health` must never touch the database: polling it would stop Neon scaling to zero.
