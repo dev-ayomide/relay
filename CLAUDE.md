@@ -30,6 +30,7 @@ Keep this list current.
 ## Working with the owner
 
 - Commit messages are plain and short. Never add "Co-Authored-By" or any AI attribution to commits or pull requests.
+- Branch names describe the work, like `phase-2-memory`. Never put "claude" in a branch name.
 - **`main` is live.** Every push to it deploys the web app (Vercel), and API changes deploy to Fly through `.github/workflows/deploy-api.yml`. Never push or merge to `main` unless the owner asks. Other branches get a Vercel preview, which talks to the live API.
 - Ask before deploying, changing the live database, or posting to a real account.
 - Explain choices and trade-offs in plain language.
