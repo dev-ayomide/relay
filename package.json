@@ -15,7 +15,7 @@
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
-    "deploy:api": "fly deploy . -c apps/api/fly.toml --ha=false"
+    "deploy:api": "flyctl deploy . -c apps/api/fly.toml --ha=false"
   },
   "dependencies": {
     "@neon/config": "^1.14.17",
