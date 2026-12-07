@@ -46,7 +46,7 @@ One repo, two services:
 | Folder | What it is | Runs on |
 |---|---|---|
 | `apps/web` | The Next.js interface. Forwards `/api/*` to the API, so cookies and logins stay on one address. | Vercel |
-| `apps/api` | The Express backend: the agent, its tools, social logins and posting. | Fly.io (`npm run deploy:api`) |
+| `apps/api` | The Express backend: the agent, its tools, social logins and posting. | Fly.io (on merge to `main`) |
 | `packages/shared` | Schemas and types both sides compile against. | (built into both) |
 
 ### What's next

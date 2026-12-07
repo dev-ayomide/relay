@@ -30,6 +30,7 @@ Keep this list current.
 ## Working with the owner
 
 - Commit messages are plain and short. Never add "Co-Authored-By" or any AI attribution to commits or pull requests.
+- **`main` is live.** Every push to it deploys the web app (Vercel), and API changes deploy to Fly through `.github/workflows/deploy-api.yml`. Never push or merge to `main` unless the owner asks. Other branches get a Vercel preview, which talks to the live API.
 - Ask before deploying, changing the live database, or posting to a real account.
 - Explain choices and trade-offs in plain language.
 - This repo is public. Never commit passwords, tokens, account ids or private details, and never print `.env` values.
@@ -40,7 +41,7 @@ Keep this list current.
 |---|---|
 | `npm run dev` | Web on :3000, API on :4000 |
 | `npm test` · `npm run typecheck` · `npm run lint` · `npm run build` | Checks. All four must pass before a commit. |
-| `npm run deploy:api` | Deploys the API to Fly. Only when asked. |
+| `npm run deploy:api` | Deploys the API to Fly by hand. Only when asked. |
 
 Environment variables are listed in `.env.example`; the API reads `.env` then `.env.local` from the root.
 
@@ -48,5 +49,6 @@ Environment variables are listed in `.env.example`; the API reads `.env` then `.
 
 - `.claude/settings.json` runs `scripts/cloud-setup.sh` at the start: it installs packages and starts a local Postgres, at `postgres://relay:relay@localhost:5432/relay`.
 - Use that database for migrations and tests. Don't expect to reach Neon from there.
-- There are no provider keys by default, so test with fakes and say what still needs a real run.
+- There is no Fly or Vercel access. Test against local servers: `npm run dev` starts the API on :4000 and the web app on :3000, which forwards `/api/*` to it. Check flows in the installed Chrome.
+- Provider keys may be set as environment variables. Use them sparingly, never print them, and never post to a social account. Where a key is missing, test with a fake and say what still needs a real run.
 - Work on a branch and push it. The owner tests with real keys and deploys.

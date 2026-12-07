@@ -3,7 +3,7 @@
 One repo, two services. npm workspaces; run everything from the root (`npm run dev`, `npm test`, `npm run typecheck`, `npm run lint`).
 
 - `apps/web`: Next.js interface only, no server logic or secrets. `/api/*` is rewritten to the API. Read `apps/web/AGENTS.md` before writing Next.js code.
-- `apps/api`: Express + TypeScript. Deploy with `npm run deploy:api` (Fly.io), only when asked.
+- `apps/api`: Express + TypeScript. Runs on Fly.io. Merging to `main` deploys it; `npm run deploy:api` does it by hand, only when asked.
 - `packages/shared`: everything that crosses the network (Zod schemas, tool contract in `ui.ts`, error body). Must stay safe to import in a browser.
 
 ## API modules (`apps/api/src/modules/<name>/`)

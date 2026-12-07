@@ -40,7 +40,7 @@ Where documents disagree, this plan wins, then `agent-architecture.html`, then t
 
 **Limits to remove:** chats and projects live in the browser; social logins live in a cookie; closing the tab stops a run; nothing runs on its own; niche research covers TikTok only; the MP4 is rendered in the browser.
 
-**Not switched over:** the public Vercel site still runs the old all-in-one build.
+**Live from 7 Dec:** the public Vercel site runs `apps/web` and uses the API on Fly. Both deploy when `main` changes.
 
 ---
 
@@ -258,7 +258,6 @@ Dismissing a suggestion lowers similar scores later.
 
 ## Phase 6: ready for judges (target 30 Dec)
 
-- Switch the public site over: set the Vercel project's Root Directory to `apps/web`, test a preview, then go live.
 - Update the README, the privacy text ("stays in your browser" is no longer true) and the diagrams.
 - API docs and one diagram per module.
 - Full click-through as a judge, on a laptop and a phone. Reset the judge login afterwards.
@@ -284,5 +283,6 @@ Dismissing a suggestion lowers similar scores later.
 ## Working rules
 
 - Each phase ends working: tests, types, lint and build pass, and the flow has been tried for real.
-- Deploying, changing the live database and real posting need the owner's go-ahead each time.
+- Database migrations must keep the running version working, since the web app and API deploy separately.
+- Merging to `main`, changing the live database and real posting need the owner's go-ahead each time.
 - Update the status in [CLAUDE.md](../CLAUDE.md) when a phase finishes.
