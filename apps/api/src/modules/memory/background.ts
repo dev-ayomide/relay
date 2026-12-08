@@ -49,6 +49,7 @@ export class MemoryWorker {
     const next = prev.then(async () => {
       if (job.said) await optional("Extracting facts", () => this.extract(job.projectId, job.said!, job.runId));
       await optional("Writing chat notes", () => this.observe(job.threadId));
+      await optional("Embedding what was saved without a vector", () => this.memory.backfill(job.projectId));
     });
     this.queues.set(job.threadId, next);
     void next.finally(() => this.queues.get(job.threadId) === next && this.queues.delete(job.threadId));

@@ -66,9 +66,18 @@ export class MemoryService {
 
   /* ---------------- facts ---------------- */
 
+  // The reply's context and the background extractor search with the same message: embed it once.
+  private queries = new Map<string, number[]>();
+
   private vector = async (text: string, as: "query" | "document") => {
-    if (!canEmbed()) return null;
-    return (await optional("Embedding text", async () => (await embed([text], as))[0])) ?? null;
+    const cached = as === "query" ? this.queries.get(text) : undefined;
+    if (cached || !canEmbed()) return cached ?? null;
+    const v = (await optional("Embedding text", async () => (await embed([text], as))[0])) ?? null;
+    if (v && as === "query") {
+      if (this.queries.size >= 50) this.queries.delete(this.queries.keys().next().value!);
+      this.queries.set(text, v);
+    }
+    return v;
   };
 
   /**
@@ -126,6 +135,20 @@ export class MemoryService {
   indexArtifact = async (id: string, text: string) => {
     const v = await this.vector(text, "document");
     if (v) await optional("Indexing an artifact", () => this.repo.setArtifactEmbedding(id, v));
+  };
+
+  /**
+   * Embeds what was saved without a vector, in one request, so it can still be found by meaning.
+   * Runs after each reply; a no-op when there's nothing missing or Voyage can't be asked right now.
+   */
+  backfill = async (projectId: string, limit = 32) => {
+    if (!canEmbed()) return 0;
+    const { facts, work } = await this.repo.unembedded(projectId, limit);
+    const rows = [...facts.map((f) => ({ ...f, set: this.repo.setMemoryEmbedding })), ...work.map((w) => ({ ...w, set: this.repo.setArtifactEmbedding }))].slice(0, limit);
+    if (!rows.length) return 0;
+    const vectors = await embed(rows.map((r) => r.text), "document");
+    await Promise.all(rows.map((r, i) => r.set(r.id, vectors[i])));
+    return rows.length;
   };
 
   /* ---------------- the panel ---------------- */

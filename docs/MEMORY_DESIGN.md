@@ -238,7 +238,7 @@ Capacity check: one memory ≈ 0.5 KB text + a 1024-dim `halfvec` (2 KB) + index
 | Gemini `gemini-embedding-001` | free tier, but per-model limits aren't published (community reports ~100 RPM / 1k RPD) | Backup option, and we already have the key. Daily caps are risky for bulk backfills. |
 | Self-hosted / Workers AI | Cloudflare 10k neurons/day | Fine for experiments. Another moving part. |
 
-**Failure mode:** two embedding models can't share one vector index, so there's no live failover to Gemini. If Voyage is down or out of quota, writes are stored with `embedding = NULL` and a maintenance job backfills them. Reads fall back to **keyword-only search** for that moment. Memory degrades without breaking. The embedder sits behind the AI SDK `embed()` interface, so switching providers is a re-embed job, not a rewrite.
+**Failure mode:** two embedding models can't share one vector index, so there's no live failover to Gemini. If Voyage is down or out of quota, writes are stored with `embedding = NULL` and a maintenance job backfills them. Reads fall back to **keyword-only search** for that moment. Memory degrades without breaking. In practice: the backfill runs after every reply, embedding up to 32 missing rows in one request. After a 429 the API stops asking Voyage for a minute, and a query embedded for the reply is reused by the background extractor. A Voyage account without a payment method is limited to **3 requests a minute**, which one quick chat can use up. Adding a payment method raises the limit and keeps the free tokens. The embedder sits behind the AI SDK `embed()` interface, so switching providers is a re-embed job, not a rewrite.
 
 ---
 

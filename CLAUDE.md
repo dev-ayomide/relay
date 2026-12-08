@@ -11,7 +11,7 @@ Relay is an AI agent that runs social media for one product: it researches, plan
 - [x] Backend split out: Express API on Fly.io, web on Vercel, shared contract
 - [x] Error handling, middleware, structured logs
 - [x] Phase 1: sign-in and foundation (owner still to run with real keys: TikTok link, approvals, deploy)
-- [x] Phase 2: memory and context (owner still to run with real keys: `VOYAGE_API_KEY` for vector search, and the BM25 comparison on Neon)
+- [x] Phase 2: memory and context (Voyage vector search tested locally with the real key; owner still to add a Voyage payment method for more than 3 requests a minute, and to run the BM25 comparison on Neon)
 - [ ] **Phase 3: better tools (next)**
 - [ ] Phase 4: waking up and the inbox
 - [ ] Phase 5: learning

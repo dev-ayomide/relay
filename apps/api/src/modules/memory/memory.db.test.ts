@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { RelayUIMessage } from "@relay/shared/ui";
 
 /**
@@ -8,6 +8,21 @@ import type { RelayUIMessage } from "@relay/shared/ui";
  * caption). The half that needs a model is in scripts/memory-eval.ts. Skipped without a database.
  */
 const hasDb = !!process.env.DATABASE_URL;
+
+// A stand-in for Voyage, off unless a test turns it on: words hashed into a 1024-number vector.
+const voyage = vi.hoisted(() => ({ on: false, calls: 0 }));
+vi.mock("@/integrations/ai/voyage", () => ({
+  EMBED_MODEL: "fake",
+  canEmbed: () => voyage.on,
+  embed: async (texts: string[]) => {
+    voyage.calls++;
+    return texts.map((t) => {
+      const v = new Array(1024).fill(0);
+      for (const w of t.toLowerCase().match(/[a-z0-9]+/g) ?? []) v[[...w].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 1024, 7)] += 1;
+      return v;
+    });
+  },
+}));
 
 describe.skipIf(!hasDb)("memory", async () => {
   const { db, closeDb } = await import("@/db/client");
@@ -146,5 +161,19 @@ describe.skipIf(!hasDb)("memory", async () => {
     const out = await memory.assemble("chat", { project: context(projectId), threadId: chatA, messages: msgs, instructions: "x" });
     expect(out.messages.length).toBeLessThan(msgs.length);
     expect(out.usage.recent).toBeLessThanOrEqual(1500);
+  });
+
+  it("embeds what was saved while Voyage couldn't be asked, in one request", async () => {
+    voyage.on = false;
+    const m = await memory.remember(projectId, { kind: "fact", text: "Our newsletter goes out on Fridays", source: "user" });
+    expect(m.embedding).toBeNull();
+    voyage.on = true;
+    const before = voyage.calls;
+    expect(await memory.backfill(projectId)).toBeGreaterThan(0);
+    expect(voyage.calls - before).toBe(1);
+    const [row] = await db().select().from(schema.memory).where(eq(schema.memory.id, m.id));
+    expect(row.embedding).toHaveLength(1024);
+    expect(await memory.backfill(projectId)).toBe(0);
+    voyage.on = false;
   });
 });

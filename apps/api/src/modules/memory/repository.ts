@@ -207,6 +207,29 @@ export class MemoryRepository {
     await db().update(artifact).set({ embedding }).where(eq(artifact.id, id));
   };
 
+  /** Live facts and past work saved without a vector (no key then, or Voyage refused), newest first. */
+  unembedded = async (projectId: string, limit: number) => {
+    const [facts, work] = await Promise.all([
+      db()
+        .select({ id: memory.id, text: memory.text })
+        .from(memory)
+        .where(and(eq(memory.projectId, projectId), isNull(memory.invalidAt), isNull(memory.embedding)))
+        .orderBy(desc(memory.validFrom))
+        .limit(limit),
+      db()
+        .select({ id: artifact.id, text: sql<string>`concat_ws('. ', ${artifact.body}->>'title', ${artifact.title})` })
+        .from(artifact)
+        .where(and(eq(artifact.projectId, projectId), isNull(artifact.embedding)))
+        .orderBy(desc(artifact.createdAt))
+        .limit(limit),
+    ]);
+    return { facts, work };
+  };
+
+  setMemoryEmbedding = async (id: string, embedding: number[]) => {
+    await db().update(memory).set({ embedding }).where(eq(memory.id, id));
+  };
+
   /* ---------------- chat notes ---------------- */
 
   observations = (threadId: string) => db().select().from(observation).where(eq(observation.threadId, threadId)).orderBy(asc(observation.coversTo));

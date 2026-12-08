@@ -20,6 +20,11 @@ export async function request(provider: string, url: string, { what, timeoutMs =
 export async function fetchOrThrow(provider: string, url: string, options: RequestOptions = {}): Promise<Response> {
   const res = await request(provider, url, options);
   if (res.ok) return res;
+  return failed(provider, res);
+}
+
+/** Logs a non-2xx answer and throws the matching error. */
+export async function failed(provider: string, res: Response): Promise<never> {
   const body = await res.text().catch(() => "");
   logger.warn(`${provider} answered ${res.status}`, { body: body.slice(0, 500) });
   if (res.status === 429) throw new AppError("upstream", `${provider} is rate-limiting us. Try again in a minute.`);
