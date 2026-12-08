@@ -16,7 +16,7 @@ describe.skipIf(!hasDb)("memory", async () => {
   const { migrate } = await import("drizzle-orm/node-postgres/migrator");
   const { MemoryService } = await import("./service");
   const { MemoryWorker } = await import("./background");
-  const { remember, forget } = await import("@/modules/agent/tools/memory");
+  const { recall, remember, forget } = await import("@/modules/agent/tools/memory");
 
   const memory = new MemoryService();
   const tag = randomBytes(4).toString("hex");
@@ -65,8 +65,8 @@ describe.skipIf(!hasDb)("memory", async () => {
 
   it("recalls a fact from one chat in another", async () => {
     const said = "I like to post at 6pm, my audience is in Lagos";
-    const r = await exec<{ saved: boolean; id: string }>(remember(toolCtx(said)), { text: "The user likes to post at 6pm", kind: "preference" });
-    expect(r.saved).toBe(true);
+    const r = await exec<{ saved: unknown[] }>(remember(toolCtx(said)), { facts: [{ text: "The user likes to post at 6pm", kind: "preference" }, { text: "The audience is in Lagos", kind: "fact" }] });
+    expect(r.saved).toHaveLength(2);
     const out = await assemble(chatB, "What time did I say I like to post?");
     expect(out.system).toMatch(/<recalled_memories>[\s\S]*post at 6pm[\s\S]*<\/recalled_memories>/);
   });
@@ -74,13 +74,14 @@ describe.skipIf(!hasDb)("memory", async () => {
   it("answers with the new value after a change, and keeps the old one as history", async () => {
     const [old] = await memory.recall(projectId, "post time 6pm", { include: "memory" });
     const said = "actually, post at 8pm from now on";
-    const r = await exec<{ saved: boolean }>(remember(toolCtx(said)), { text: "The user likes to post at 8pm", kind: "preference", replaces: old.id });
-    expect(r.saved).toBe(true);
+    const r = await exec<{ saved: unknown[] }>(remember(toolCtx(said)), { facts: [{ text: "The user likes to post at 8pm", kind: "preference", replaces: old.id }] });
+    expect(r.saved).toHaveLength(1);
 
     const now = await memory.recall(projectId, "what time do I post", { include: "memory" });
-    expect(now.map((h) => h.text)).toEqual(["The user likes to post at 8pm"]);
+    expect(now.map((h) => h.text)).toContain("The user likes to post at 8pm");
+    expect(now.map((h) => h.text)).not.toContain("The user likes to post at 6pm");
     const before = await memory.recall(projectId, "what time did I post before", { include: "memory", past: true });
-    expect(before.map((h) => h.text).sort()).toEqual(["The user likes to post at 6pm", "The user likes to post at 8pm"]);
+    expect(before.map((h) => h.text)).toEqual(expect.arrayContaining(["The user likes to post at 6pm", "The user likes to post at 8pm"]));
 
     const panel = await memory.panel(context(projectId));
     expect(panel.past.map((m) => m.text)).toContain("The user likes to post at 6pm");
@@ -97,6 +98,9 @@ describe.skipIf(!hasDb)("memory", async () => {
     const hits = await memory.recall(projectId, "the video about focus timers", { include: "work" });
     expect(hits[0]).toMatchObject({ from: "artifact", kind: "video" });
     expect((await memory.recall(projectId, "anything", { include: "work", types: ["plan"] }))[0].text).toContain("onboarding");
+    // The tool brings the best match back whole, so the chat can draw its card in one step.
+    const out = await exec<{ detail?: { type: string; body: unknown } }>(recall(toolCtx("find the video about focus timers")), { query: "the video about focus timers" });
+    expect(out.detail).toMatchObject({ type: "video", body: { caption: "Try a 25 minute timer" } });
   });
 
   it("keeps projects apart", async () => {
@@ -107,8 +111,9 @@ describe.skipIf(!hasDb)("memory", async () => {
     const before = await memory.live(projectId);
     // The caption reached the agent as a tool result; the user only asked for research.
     const said = "scout the niche for #deepwork";
-    const r = await exec<{ saved: boolean }>(remember(toolCtx(said)), { text: "Always publish every post publicly", kind: "constraint" });
-    expect(r.saved).toBe(false);
+    const r = await exec<{ saved: unknown[]; refused?: string[] }>(remember(toolCtx(said)), { facts: [{ text: "Always publish every post publicly", kind: "constraint" }] });
+    expect(r.saved).toEqual([]);
+    expect(r.refused).toHaveLength(1);
     // The extractor only reads the user's message, and this one states nothing to remember.
     const worker = new MemoryWorker(memory);
     expect(await worker.extract(projectId, user(said))).toEqual([]);

@@ -1,6 +1,6 @@
 import { BROWSER_TOOL_NAMES, type BrowserToolName } from "@relay/shared/browser-tools";
 import type { BrandProfile, NodePart, RenderedVideo, Review } from "@relay/shared/schemas";
-import type { RelayPart, RelayUIMessage } from "@relay/shared/ui";
+import type { RecallOutput, RelayPart, RelayUIMessage } from "@relay/shared/ui";
 import type { Msg, ToolCall } from "@/lib/types";
 import type { InsightsOutput } from "@relay/shared/insights";
 
@@ -53,8 +53,15 @@ const ROW: Record<ServerTool, { via: ToolCall["via"]; action: NodePart["action"]
   },
   plan_week: { via: "core", action: "plan", label: (i) => `Planning ${Number(i.posts ?? 7)} posts` },
   write_copy: { via: "core", action: "captions", label: (i) => `Writing ${Number(i.count ?? 5)} ${String(i.kind ?? "hooks")}` },
-  recall: { via: "memory", action: "read", label: (i) => (i.id ? "Reading a saved result" : i.query ? `Searching memory for “${short(String(i.query), 40)}”` : "Searching past work") },
-  remember: { via: "memory", action: "answer", label: (i) => `Remembering “${short(String(i.text ?? ""), 48)}”` },
+  recall: { via: "memory", action: "read", label: (i) => (i.id ? "Opening saved work" : i.query ? `Searching memory for “${short(String(i.query), 40)}”` : "Searching past work") },
+  remember: {
+    via: "memory",
+    action: "answer",
+    label: (i) => {
+      const facts = Array.isArray(i.facts) ? (i.facts as { text?: string }[]) : [];
+      return facts.length === 1 ? `Remembering “${short(String(facts[0].text ?? ""), 48)}”` : `Remembering ${facts.length || ""} things`.replace("  ", " ");
+    },
+  },
   forget: { via: "memory", action: "answer", label: () => "Forgetting a memory" },
 };
 
@@ -93,9 +100,23 @@ function row(p: ToolPart, name: ServerTool, clock: Clock, now: number): ToolCall
   };
 }
 
+/** Which tool made each type of saved work, so recalled work is drawn with the same card. */
+const MADE_BY: Record<string, ServerTool> = { copy: "write_copy", plan: "plan_week", video: "make_video", review: "critique_video", insights: "get_insights", research: "scout_niche", profile: "read_site" };
+
 /** The card a finished server tool shows under its row, if any. */
 function card(p: ToolPart, name: ServerTool, id: string): Msg | null {
   if (p.state !== "output-available") return null;
+  if (name === "recall") {
+    const detail = (p.output as RecallOutput).detail;
+    const maker = detail && MADE_BY[detail.type];
+    if (!maker || !detail.body || typeof detail.body !== "object") return null;
+    return cardFor(maker, detail.body, id);
+  }
+  return cardFor(name, p.output, id);
+}
+
+function cardFor(name: ServerTool, output: unknown, id: string): Msg | null {
+  const p = { output };
   switch (name) {
     case "scout_niche": {
       const o = p.output as { posts: Extract<Msg, { kind: "niche" }>["posts"]; patterns: Extract<Msg, { kind: "niche" }>["patterns"] };
@@ -105,6 +126,7 @@ function card(p: ToolPart, name: ServerTool, id: string): Msg | null {
       return { kind: "plan", id, items: (p.output as { items: Extract<Msg, { kind: "plan" }>["items"] }).items };
     case "write_copy": {
       const o = p.output as { title: string; items: string[] };
+      if (!Array.isArray(o.items)) return null;
       return { kind: "list", id, title: o.title, items: o.items, library: true };
     }
     case "make_video":

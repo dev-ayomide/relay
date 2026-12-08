@@ -26,15 +26,22 @@ export type RelayUITools = {
   get_insights: { input: { handle?: string; platforms?: InsightPlatform[] }; output: InsightsOutput };
   request_connection: { input: { reason: string }; output: { connected: string[] } };
   recall: { input: { query?: string; id?: string; past?: boolean; types?: string[] }; output: RecallOutput };
-  remember: { input: { text: string; kind: "preference" | "fact" | "constraint" | "entity"; replaces?: string }; output: { summary: string; saved: boolean; id?: string } };
-  forget: { input: { id: string }; output: { summary: string; forgotten: boolean } };
+  remember: {
+    input: { facts: { text: string; kind: "preference" | "fact" | "constraint" | "entity"; replaces?: string }[] };
+    output: { summary: string; saved: { id: string; text: string }[]; refused?: string[]; note?: string };
+  };
+  forget: { input: { id: string }; output: { summary: string; forgotten: boolean; text?: string; note?: string } };
 };
 
-/** What `recall` returns: matches with where they came from, or one saved result in full. */
+/**
+ * What `recall` returns: matches with where they came from, and, when one is past work, that work in
+ * full (`body` is what the tool that made it returned, so the chat can draw the same card).
+ */
 export type RecallOutput = {
   summary: string;
   found: { id: string; kind: string; text: string; source: string; date: string; replaced?: boolean }[];
   detail?: { id: string; type: string; title: string; date: string; body: unknown };
+  note?: string;
 };
 
 /** One chat message: text, a typed part per tool call, and `data-node` parts that draw the canvas. */

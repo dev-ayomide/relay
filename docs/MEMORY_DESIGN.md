@@ -360,8 +360,9 @@ Code: `apps/api/src/modules/memory` (`service.ts` is `MemoryService`), the agent
 | Recent messages | Only messages not yet turned into notes, newest first, up to the budget. The window starts at a user message. Older tool results are cut to a one-line summary plus the id of the artifact holding the full result. |
 | Tool results in a run | `prepareStep` clears the oldest results to a summary once they pass the run's tool room. The newest is never cleared. |
 | Search | Keyword search (Postgres full text, OR of the query's words) and vector search (when `VOYAGE_API_KEY` is set), merged with Reciprocal Rank Fusion, then weighted by recency (facts only, 30-day half-life), importance, confidence and source trust. |
-| Writes | The agent's `remember` (one fact per call, `replaces` to supersede) and, after the reply, the background extractor. A user edit in the panel supersedes. Forget closes a fact. Every change is a `memory_event`. |
+| Writes | The agent's `remember` (every fact from a message in one call, one fact per item, `replaces` to supersede) and, after the reply, the background extractor. A user edit in the panel supersedes. Forget closes a fact. Every change is a `memory_event`. |
 | Chat notes | After the reply, once the messages older than the recent window reach about 800 tokens, a small model call turns them into dated notes and marks them observed. |
+| Past work | Plans, copy, videos and reviews stay in `artifact`, written by the tools, never in `memory`. The prompt only ever carries their titles. `recall` brings the best match back whole, and the chat draws it with the card it had when it was made. |
 | Rules | The `rules` block is edited only through the panel route. The user's own constraints are pinned with it, and both reach every writing tool through `brandBrief`. |
 
 **Where it differs from the proposal, and why:**
