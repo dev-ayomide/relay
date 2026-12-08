@@ -25,6 +25,8 @@ export const env = {
   jinaKey: read("JINA_API_KEY"),
   /** Voyage embeddings for memory search. Without it, search is keyword-only. */
   voyageKey: read("VOYAGE_API_KEY"),
+  /** Keys made in MongoDB Atlas use https://ai.mongodb.com; keys from the Voyage dashboard use the default. */
+  voyageUrl: (read("VOYAGE_BASE_URL") ?? "https://api.voyageai.com").replace(/\/$/, ""),
   /** deAPI: image-to-video rendering. */
   deapiKey: read("DEAPI") ?? read("DEAPI_API_KEY"),
   /** ElevenLabs text-to-speech (voiceovers with word timings). */

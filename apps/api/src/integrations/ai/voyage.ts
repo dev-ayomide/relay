@@ -19,7 +19,7 @@ export const resumeEmbedding = () => (pausedUntil = 0);
  * tunes each side differently. Returns one 1024-number vector per text.
  */
 export async function embed(texts: string[], inputType: "query" | "document", signal?: AbortSignal): Promise<number[][]> {
-  const res = await request("Voyage", "https://api.voyageai.com/v1/embeddings", {
+  const res = await request("Voyage", `${env.voyageUrl}/v1/embeddings`, {
     what: "embedding",
     method: "POST",
     timeoutMs: 8_000,
