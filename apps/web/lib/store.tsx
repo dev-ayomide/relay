@@ -244,7 +244,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setChat(pid, cid, (c) => ({ ...c, busy: true, runId: undefined }));
 
       const scripted = async () => {
-        const r = createRunner(deps(), pid, cid, { narrate: true, demoLabel: false });
+        const r = createRunner(deps(), pid, cid, { narrate: true });
         const plan = opts.attachment ? (["critique"] as const) : routeIntent(opts.text);
         for (const a of plan) {
           await ACTIONS[a](r, opts.text);
@@ -253,7 +253,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       };
 
       const agent = () =>
-        runAgentTurn(createRunner(deps(), pid, cid, { narrate: false, demoLabel: true }), {
+        runAgentTurn(createRunner(deps(), pid, cid, { narrate: false }), {
           threadId: cid,
           source,
           history,

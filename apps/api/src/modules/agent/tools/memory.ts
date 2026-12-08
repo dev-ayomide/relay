@@ -30,6 +30,13 @@ function memoryNode(ctx: ToolContext, call: string, title: string, doing: string
   };
 }
 
+/** What recalled work shows on its canvas card: the lines themselves for copy, else its title. */
+function preview(detail: { title: string; body: unknown }) {
+  const items = (detail.body as { items?: unknown } | null)?.items;
+  const lines = Array.isArray(items) ? items.filter((i): i is string => typeof i === "string") : [];
+  return lines.length ? lines.map((l) => `“${l}”`) : [detail.title];
+}
+
 /** The model gets at most this much of a saved result; the card in the chat shows all of it. */
 const MODEL_BUDGET = 1500;
 
@@ -125,7 +132,7 @@ export const recall = (ctx: ToolContext) => {
       const node = memoryNode(ctx, toolCallId, "Recall", id ? "Opening saved work" : `Searching for “${clip(query ?? types?.join(", ") ?? "", 10)}”`);
       return node.run(
         () => find({ query, id, past, types }),
-        (o) => (o.detail ? [o.detail.title] : o.found.map((f) => f.text)),
+        (o) => (o.detail ? preview(o.detail) : o.found.map((f) => f.text)),
       );
     },
     toModelOutput: ({ output }) => {

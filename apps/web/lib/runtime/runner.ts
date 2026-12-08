@@ -29,7 +29,7 @@ export type RunnerDeps = {
  * Canvas rule: each request becomes its own row off the agent; actions within a request chain
  * left to right. `last` is the node the next action hangs off.
  */
-export function createRunner(deps: RunnerDeps, pid: string, cid: string, opts: { narrate: boolean; demoLabel: boolean }) {
+export function createRunner(deps: RunnerDeps, pid: string, cid: string, opts: { narrate: boolean }) {
   const g = (deps.gens[cid] ??= 0);
   const alive = () => deps.gens[cid] === g;
   const guard = () => {
@@ -83,11 +83,10 @@ export function createRunner(deps: RunnerDeps, pid: string, cid: string, opts: {
     last = nid;
     placed++;
     focus(nid);
-    const tag = (d: string) => (opts.demoLabel ? `${d} · demo` : d);
     return {
       id: nid,
       step: (d: string, progress?: number) => setNode(nid, { detail: d, progress }),
-      done: (d: string) => setNode(nid, { status: "done", detail: tag(d), progress: undefined }),
+      done: (d: string) => setNode(nid, { status: "done", detail: d, progress: undefined }),
       wait: (d: string) => setNode(nid, { status: "waiting", detail: d }),
     };
   };

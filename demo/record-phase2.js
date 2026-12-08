@@ -29,7 +29,6 @@ async function caption(page, text) {
   const r = await open(OUT);
   const { page, pause, click, type, ask, idle, step, close } = r;
   const newChat = () => click(page.getByRole("button", { name: "New chat" }).filter({ visible: true }).first(), 900);
-  const memoryTab = () => page.getByRole("button", { name: /Memory/ }).filter({ visible: true }).first();
   const panel = page.getByRole("complementary", { name: "Studio" });
 
   step("sign in");
@@ -47,9 +46,13 @@ async function caption(page, text) {
   await idle();
   await pause(1200);
 
+  step("memory card");
+  await caption(page, "Saving is a step on the canvas, like research or writing: same card, its own Memory icon");
+  await pause(4000);
+
   step("memory panel");
-  await caption(page, "The new Memory panel shows what Relay knows, and where each piece came from");
-  await click(memoryTab(), 1500);
+  await caption(page, "Click the card to open the Memory panel: what Relay knows, and where each piece came from");
+  await click(page.getByTitle("Open Memory").filter({ visible: true }).first(), 1500);
   await caption(page, "Pinned blocks go in every prompt: brand, voice and goals start from the site read");
   await pause(4000);
   await panel.getByText("Lagos").first().waitFor({ timeout: 30000 });
@@ -112,7 +115,8 @@ async function caption(page, text) {
   await caption(page, "Past work is searchable from any chat");
   await ask("Find the hooks you wrote about focus timers.");
   await idle();
-  await pause(4500);
+  await caption(page, "The search shows on the canvas too, and the hooks come back as the same card they were written in");
+  await pause(5000);
 
   step("forget");
   await caption(page, "Forget anything with one click. It moves to history, so it can be traced.");
