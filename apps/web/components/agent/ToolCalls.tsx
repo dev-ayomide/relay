@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { Brain, Check, Loader2, Globe, X } from "lucide-react";
+import { Check, Loader2, Globe, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import type { ToolCall } from "@/lib/types";
 import { PlatformIcon, ToolMark, RelayMark, type Platform, type ToolId } from "@/components/icons/brands";
@@ -12,7 +12,6 @@ const PLATFORMS = ["instagram", "tiktok", "facebook"];
 
 function ViaIcon({ via, size = 20 }: { via: ToolCall["via"]; size?: number }) {
   if (via === "core") return <RelayMark size={size} />;
-  if (via === "memory") return <span className="grid place-items-center rounded-md bg-accent-soft text-accent" style={{ width: size, height: size }}><Brain className="size-3" /></span>;
   if (via === "site") return <span className="grid place-items-center rounded-md bg-surface-2" style={{ width: size, height: size }}><Globe className="size-3" /></span>;
   if (PLATFORMS.includes(via)) return <PlatformIcon platform={via as Platform} size={size * 0.58} mode="tile" />;
   return <ToolMark tool={via as ToolId} size={size} />;

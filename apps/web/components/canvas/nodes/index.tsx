@@ -190,6 +190,15 @@ function Preview({ node }: AProps) {
           {(node.data?.hooks ?? ["I worked 8 hours. Real focus: 47 minutes.", "POV: your timer saw you open Instagram."]).slice(0, 2).map((h) => <div key={h} className="truncate rounded-lg bg-surface px-2 py-1 text-[11px] text-ink-2">“{h}”</div>)}
         </button>
       );
+    case "memory": {
+      const lines = node.data?.memories;
+      if (!lines?.length) return null;
+      return (
+        <button onClick={() => openStudio("memory")} title="Open Memory" className="nodrag block w-full space-y-1 px-3 pb-3 text-left">
+          {lines.slice(0, 3).map((t) => <div key={t} className="truncate rounded-lg bg-surface px-2 py-1 text-[11px] text-ink-2">{t}</div>)}
+        </button>
+      );
+    }
     case "report": {
       const rows = node.data?.insights;
       if (!rows?.length) return null;

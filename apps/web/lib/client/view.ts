@@ -53,16 +53,16 @@ const ROW: Record<ServerTool, { via: ToolCall["via"]; action: NodePart["action"]
   },
   plan_week: { via: "core", action: "plan", label: (i) => `Planning ${Number(i.posts ?? 7)} posts` },
   write_copy: { via: "core", action: "captions", label: (i) => `Writing ${Number(i.count ?? 5)} ${String(i.kind ?? "hooks")}` },
-  recall: { via: "memory", action: "read", label: (i) => (i.id ? "Opening saved work" : i.query ? `Searching memory for “${short(String(i.query), 40)}”` : "Searching past work") },
+  recall: { via: "core", action: "memory", label: (i) => (i.id ? "Opening saved work" : i.query ? `Searching memory for “${short(String(i.query), 40)}”` : "Searching past work") },
   remember: {
-    via: "memory",
-    action: "answer",
+    via: "core",
+    action: "memory",
     label: (i) => {
       const facts = Array.isArray(i.facts) ? (i.facts as { text?: string }[]) : [];
       return facts.length === 1 ? `Remembering “${short(String(facts[0].text ?? ""), 48)}”` : `Remembering ${facts.length || ""} things`.replace("  ", " ");
     },
   },
-  forget: { via: "memory", action: "answer", label: () => "Forgetting a memory" },
+  forget: { via: "core", action: "memory", label: () => "Forgetting a memory" },
 };
 
 /** Tool errors arrive as `String(error)` ("RelayError: …"); show only the message. */

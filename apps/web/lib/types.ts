@@ -9,7 +9,7 @@ export type CallStatus = "running" | "done" | "error";
 export type ToolCall = {
   id: string;
   /** What the call talks to — drives its icon. */
-  via: ToolId | Platform | "site" | "core" | "memory";
+  via: ToolId | Platform | "site" | "core";
   /** Function-style name, e.g. scrape_profile */
   fn: string;
   /** Human title, e.g. "Reading @pomo.club's top posts" */

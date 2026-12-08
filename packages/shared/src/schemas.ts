@@ -130,13 +130,15 @@ export type Review = z.infer<typeof reviewSchema>;
 
 /* ---------------- canvas ---------------- */
 
-export const ACTION_KINDS = ["scout", "plan", "create", "publish", "critique", "captions", "report", "answer", "read"] as const;
+export const ACTION_KINDS = ["scout", "plan", "create", "publish", "critique", "captions", "report", "answer", "read", "memory"] as const;
 
 /** Small preview a node can carry so the canvas shows real results, not placeholders. */
 export const nodeDataSchema = z.object({
   posts: z.array(nichePostSchema).max(8).optional(),
   plan: z.array(planItemSchema.pick({ day: true, platform: true })).max(14).optional(),
   hooks: z.array(z.string()).max(5).optional(),
+  /** What a memory step saved or found, as short lines. */
+  memories: z.array(z.string().max(200)).max(4).optional(),
   video: z.object({ jobId: z.string() }).optional(),
   review: z.object({ score: z.number(), rubric: z.array(z.object({ label: z.string(), score: z.number() })).max(4) }).optional(),
   insights: z

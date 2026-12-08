@@ -28,7 +28,7 @@ describe.skipIf(!hasDb)("memory", async () => {
   const context = (id: string) => ({ id, name: "Tempo", url: "tempo.so", tagline: "Focus timer for remote teams", connected: [] as never[] });
   const user = (text: string): RelayUIMessage => ({ id: `m-${randomBytes(4).toString("hex")}`, role: "user", parts: [{ type: "text", text }] });
   const assemble = (threadId: string, text: string, pid = projectId) => memory.assemble("chat", { project: context(pid), threadId, messages: [user(text)], instructions: "You are Relay." });
-  const toolCtx = (said: string) => ({ project: context(projectId), memory: { service: memory, said, latest: said } }) as unknown as Parameters<typeof remember>[0];
+  const toolCtx = (said: string) => ({ project: context(projectId), writer: { write: () => {} }, memory: { service: memory, said, latest: said } }) as unknown as Parameters<typeof remember>[0];
   const exec = <T>(t: { execute?: unknown }, input: unknown) => (t.execute as (i: unknown, o: unknown) => Promise<T>)(input, { toolCallId: "t", messages: [] });
 
   beforeAll(async () => {

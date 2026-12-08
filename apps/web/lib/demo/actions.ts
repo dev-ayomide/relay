@@ -234,6 +234,14 @@ export const ACTIONS: Record<ActionKind | "connect", Action> = {
     return "Read the site.";
   },
 
+  async memory(r, text) {
+    const a = r.action("memory", "Remember", "Saving what you told me");
+    await r.tools([{ via: "core", fn: "remember", title: "Remembering 1 thing", args: { kind: "preference" }, result: "Saved 1", ms: 600, node: a.id }]);
+    a.done("Saved 1 · from you");
+    await r.say("Noted. I'll use that in every chat from now on. You can see and edit it in **Memory**.");
+    return `Remembered: ${text}`;
+  },
+
   async answer(r, text) {
     r.status("Thinking…");
     const short = text.length > 38 ? `${text.slice(0, 36).trim()}…` : text;
@@ -263,6 +271,7 @@ export const BROWSER_TOOL_HANDLERS: Record<BrowserToolName, (r: Runner, input: u
 
 const INTENTS: { a: ActionKind | "connect"; re: RegExp }[] = [
   { a: "connect", re: /\b(connect|link|hook up|add) (my )?(accounts?|instagram|tiktok|facebook|socials?)/i },
+  { a: "memory", re: /\b(remember|note that|keep in mind|from now on|going forward)\b/i },
   { a: "scout", re: /compet|niche|trend|what'?s working|research|inspir|viral|spy|scout/i },
   { a: "plan", re: /\bplan|calendar|schedule|week|strategy|cadence/i },
   { a: "create", re: /\b(make|create|generate|render|produce|shoot|edit)\b.*\b(video|reel|tiktok|clip|short|post|content)|\bvideo idea/i },
