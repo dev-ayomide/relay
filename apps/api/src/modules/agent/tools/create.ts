@@ -2,12 +2,14 @@ import { generateText, Output, tool } from "ai";
 import { z } from "zod";
 import { canvasNode, runOnNode } from "../canvas";
 import { CALL, modelFor } from "@/ai/models";
-import { DAYS, PLATFORM, planItemSchema } from "@relay/shared/schemas";
+import { AppError } from "@/http/errors";
+import { DAYS, PLATFORM, planItemSchema, type PlanItem } from "@relay/shared/schemas";
+import { applyEdit, findPost, type CalendarEdit, type PostMatch } from "@relay/shared/calendar";
 import type { ToolContext } from "./context";
 import { brandBrief } from "../instructions";
 
 /* ------------------------------------------------------------------ */
-/* plan_week                                                           */
+/* plan_calendar                                                       */
 /* ------------------------------------------------------------------ */
 
 const planDraft = z.object({
@@ -15,20 +17,29 @@ const planDraft = z.object({
   items: z.array(planItemSchema.omit({ id: true, status: true })).min(4).max(12),
 });
 
-export const planWeek = ({ writer, project }: ToolContext) =>
-  tool({
+const fields = planItemSchema.pick({ day: true, time: true, platform: true, format: true, title: true });
+
+const short = (s: string, n = 40) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+
+export function planCalendar({ writer, project }: ToolContext) {
+  return tool({
     description:
-      "Draft next week's content calendar (days, times, platforms, formats, working titles). Shows an editable board to the user. " +
-      "Pass what you know works (from research earlier in the chat) as `notes`.",
+      "The content calendar. action 'week' drafts a new week (days, times, platforms, formats, working titles) and replaces the calendar: only when the user wants a new plan. " +
+      "'add', 'change' and 'remove' edit one post and leave the rest alone: name the post by `target` (its day, plus platform or title words if that day has several), and give the new values in `post`. " +
+      "For 'week', pass what you know works (from research earlier in the chat) as `notes`.",
     inputSchema: z.object({
-      posts: z.number().int().min(4).max(12).optional().describe("How many posts in the week. Defaults to the posts-per-week goal (or 7)."),
-      platforms: z.array(PLATFORM).min(1).max(3).optional().describe("Defaults to the linked accounts, or all three"),
-      notes: z.string().max(800).optional().describe("Patterns, hooks or goals to build the week around"),
+      action: z.enum(["week", "add", "change", "remove"]),
+      target: z.object({ day: z.enum(DAYS), platform: PLATFORM.optional(), title: z.string().max(160).optional() }).optional().describe("change/remove: which post"),
+      post: fields.partial().optional().describe("add: the new post (day, time, platform, format, title). change: only the fields that change"),
+      posts: z.number().int().min(4).max(12).optional().describe("week: how many posts. Defaults to the posts-per-week goal (or 7)"),
+      platforms: z.array(PLATFORM).min(1).max(3).optional().describe("week: defaults to the linked accounts, or all three"),
+      notes: z.string().max(800).optional().describe("week: patterns, hooks or goals to build the week around"),
     }),
-    execute: async ({ posts: asked, platforms, notes }, { toolCallId, abortSignal }) => {
-      const posts = asked ?? Math.max(4, Math.min(12, project.goals?.perWeek ?? 7));
+    execute: async (input, { toolCallId, abortSignal }) => {
+      if (input.action !== "week") return edit({ ...input, action: input.action }, toolCallId);
+      const posts = input.posts ?? Math.max(4, Math.min(12, project.goals?.perWeek ?? 7));
       const node = canvasNode(writer, { action: "plan", title: "Plan next week", call: toolCallId });
-      const targets = platforms?.length ? platforms : project.connected.length ? project.connected : PLATFORM.options;
+      const targets = input.platforms?.length ? input.platforms : project.connected.length ? project.connected : PLATFORM.options;
       node.start(`Drafting ${posts} posts for ${targets.length} platform${targets.length > 1 ? "s" : ""}`);
 
       return runOnNode(node, async () => {
@@ -40,8 +51,8 @@ export const planWeek = ({ writer, project }: ToolContext) =>
           system:
             `You plan a week of short-form social posts for this brand.\n${brandBrief(project)}\n` +
             `Rules: exactly ${posts} posts; only these platforms: ${targets.join(", ")}; days from ${DAYS.join(", ")}; ` +
-            "times when this audience is online (24h, e.g. 8:30, 18:00); leave at least one rest day; titles are specific hooks, not topics.",
-          prompt: notes ? `Build the week around: ${notes}` : "Use the brand's content pillars. Lead with the strongest hook early in the week.",
+            "times when this audience is online (24h, e.g. 8:30, 18:00); leave at least one rest day; titles are specific hooks, not topics; formats are 'Reel 0:20', 'Carousel' or 'Image'.",
+          prompt: input.notes ? `Build the week around: ${input.notes}` : "Use the brand's content pillars. Lead with the strongest hook early in the week.",
         });
 
         const items = output.items
@@ -55,3 +66,35 @@ export const planWeek = ({ writer, project }: ToolContext) =>
       });
     },
   });
+
+  /** One post added, changed or removed, against the calendar the user last saw. No model call. */
+  function edit(input: { action: "add" | "change" | "remove"; target?: PostMatch; post?: Partial<z.infer<typeof fields>> }, toolCallId: string) {
+    const calendar: PlanItem[] = (project.calendar ?? []).map((p, i) => ({ ...p, id: `cal-${i}`, status: "draft" as const }));
+    const verb = { add: "Add", change: "Change", remove: "Remove" }[input.action];
+    const node = canvasNode(writer, { action: "plan", title: `${verb} a post`, call: toolCallId });
+    node.start("Updating the calendar");
+    return runOnNode(node, async () => {
+      let e: CalendarEdit;
+      if (input.action === "add") {
+        const parsed = fields.safeParse({ format: "Reel 0:20", time: "9:00", platform: project.connected[0] ?? "instagram", ...input.post });
+        if (!parsed.success) throw new AppError("bad_request", "A new post needs at least a day and a title.", { retryable: false });
+        e = { op: "add", post: { ...parsed.data, id: `${toolCallId}-0` } };
+      } else {
+        if (!input.target) throw new AppError("bad_request", "Say which post: its day, and its platform or title if that day has more than one.", { retryable: false });
+        const found = findPost(calendar, input.target);
+        if (found === "none") throw new AppError("bad_request", `There's no post on ${input.target.day}${input.target.platform ? ` for ${input.target.platform}` : ""}.`, { retryable: false });
+        if (found === "many") throw new AppError("bad_request", `${input.target.day} has more than one post: name its platform or title.`, { retryable: false });
+        if (input.action === "change" && !Object.keys(input.post ?? {}).length) throw new AppError("bad_request", "Say what to change.", { retryable: false });
+        const p = calendar[found];
+        // Match on the found post exactly, so applying it elsewhere finds the same one.
+        const match = { day: p.day, platform: p.platform, title: p.title };
+        e = input.action === "remove" ? { op: "remove", match } : { op: "update", match, set: input.post ?? {} };
+      }
+      const items = applyEdit(calendar, e);
+      const name = e.op === "add" ? e.post.title : e.match.title;
+      const summary = e.op === "add" ? `Added “${name}” on ${e.post.day}.` : e.op === "remove" ? `Removed “${name}”.` : `Changed “${name}”: ${Object.entries(e.set).map(([k, v]) => `${k} → ${v}`).join(", ")}.`;
+      node.done(short(summary, 60), { plan: items.map(({ day, platform }) => ({ day, platform })) });
+      return { summary, items, edit: e };
+    });
+  }
+}

@@ -9,6 +9,7 @@ import { RenderCard } from "@/components/content/RenderCard";
 import { ReviewCard } from "@/components/content/ReviewCard";
 import { InsightsCard } from "@/components/content/InsightsCard";
 import { BriefCard, DraftCard } from "@/components/content/DraftCard";
+import { MediaCard } from "@/components/content/MediaCard";
 import type { Msg } from "@/lib/types";
 import { handleFor, useStore } from "@/lib/store";
 import { ThinkingFold } from "@/components/agent/Thinking";
@@ -192,6 +193,12 @@ export function Message({ m }: { m: Msg }) {
       return (
         <motion.div {...enter}>
           <RenderCard video={m.video} />
+        </motion.div>
+      );
+    case "media":
+      return (
+        <motion.div {...enter}>
+          <MediaCard set={m.set} />
         </motion.div>
       );
     case "review":

@@ -12,6 +12,7 @@ import { PlatformIcon } from "@/components/icons/brands";
 const SIGNAL = { watch: "Hold attention", like: "Earn a save", send: "Get sent on" } as const;
 const CHECK_LABEL: Record<Check["id"], string> = { length: "Length", safe_zone: "Safe zones", brand: "Brand rules", repeat: "Not a repeat", claims: "Claims backed", voice: "Voice on frame 1" };
 const UNIT = { video: "Beat", carousel: "Slide", post: "" } as const;
+const MAKE = { video: "video", carousel: "carousel", post: "image" } as const;
 
 /** The brief a post is written from: who, what promise, what proof, and the one number. */
 export function BriefCard({ brief }: { brief: Brief }) {
@@ -131,10 +132,10 @@ export function DraftCard({ draft, onAction }: { draft: DraftOutput; onAction?: 
           </div>
         );
       })}
-      {onAction && brief.format === "video" && (
+      {onAction && (
         <div className="border-t border-line px-3 py-2">
-          <button onClick={() => onAction(`Make the “${picked.angle}” video: ${picked.hook}`)} className="flex h-8 w-full items-center justify-center gap-1.5 rounded-full bg-ink text-[12.5px] font-medium text-white">
-            <Wand2 className="size-3.5" />Make this video
+          <button onClick={() => onAction(`Make the “${picked.angle}” ${MAKE[brief.format]} from this draft`)} className="flex h-8 w-full items-center justify-center gap-1.5 rounded-full bg-ink text-[12.5px] font-medium text-white">
+            <Wand2 className="size-3.5" />Make this {MAKE[brief.format]}
           </button>
         </div>
       )}

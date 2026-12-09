@@ -2,7 +2,12 @@ import { tool } from "ai";
 import { z } from "zod";
 import { canvasNode, runOnNode } from "../canvas";
 import { sparkModelId } from "@/ai/models";
-import { reviewSchema, type RenderedVideo, type Review } from "@relay/shared/schemas";
+import { reviewSchema, type Draft, type Review } from "@relay/shared/schemas";
+import type { MakeMediaOutput } from "@relay/shared/ui";
+import { makeMediaSet } from "@/carousel/make-carousel";
+import { ContentRepository } from "@/modules/content/repository";
+import { draftContent, writeBrief } from "@/modules/content/service";
+import { ask } from "./content";
 import type { ToolContext } from "./context";
 import { AppError } from "@/http/errors";
 import { optional } from "@/utils/attempt";
@@ -13,33 +18,79 @@ import { isStoryId } from "@relay/shared/story";
 import { trackObject, watchVideo, type Tracking, type VideoSource } from "@/integrations/media/meta-media";
 
 /* ------------------------------------------------------------------ */
-/* make_video                                                          */
+/* make_media                                                          */
 /* ------------------------------------------------------------------ */
 
-export const makeVideo = ({ writer, project }: ToolContext) =>
+/** What a video is about, from a draft: the hook, then what each beat says. */
+const ideaFrom = (d: Draft) => [d.hook, ...d.parts.map((p) => p.say || p.text)].join(" ").slice(0, 500);
+const captionFrom = (d: Draft) => [d.caption, d.hashtags.map((h) => `#${h}`).join(" ")].filter(Boolean).join("\n\n");
+
+export const makeMedia = ({ writer, project }: ToolContext) =>
   tool({
     description:
-      "Make a short vertical video (9:16, 10-20 s) from an idea: writes a 3-4 scene storyboard, draws each scene, records a voiceover " +
-      "with word-timed captions, and ends on a branded card. Takes about 30 seconds. Returns a jobId: pass it to publish or critique_video.",
+      "Make the finished media for a post. video: a short vertical video (storyboard, scene images, voiceover, captions, end card; about 30 seconds to make, and the MP4 finishes in the user's browser). " +
+      "carousel: 3-10 finished slide images, made on the server. image: one finished image with the hook over a photo. " +
+      "Pass `draft` (the id draft_content returned) to make the picked angle, or `angle` (0-2) for another one. Without a draft, give an idea: a carousel or image is then briefed and drafted first. " +
+      "Returns a jobId for publish and review.",
     inputSchema: z.object({
-      idea: z.string().max(500).describe("The hook or idea the video is built on"),
-      seconds: z.number().int().min(8).max(25).default(14),
+      format: z.enum(["video", "carousel", "image"]).optional().describe("Defaults to the draft's format (a text post becomes an image)"),
+      draft: z.string().max(120).optional().describe("The id draft_content returned"),
+      angle: z.number().int().min(0).max(2).optional().describe("Which of the draft's angles, counting from 0. Defaults to the one it picked"),
+      idea: z.string().max(500).optional().describe("The hook or idea, when there's no draft"),
+      seconds: z.number().int().min(8).max(25).default(14).describe("Video only"),
     }),
-    execute: async ({ idea, seconds }, { toolCallId, abortSignal }) => {
-      const node = canvasNode(writer, { action: "create", title: "Make a video", call: toolCallId });
-      node.start("Writing the storyboard");
+    execute: async (input, { toolCallId, abortSignal }) => {
+      const repo = new ContentRepository();
+      const saved = input.draft ? await optional("Loading a draft", () => repo.draft(project.id, input.draft!)) : undefined;
+      if (input.draft && !saved && !input.idea) throw new AppError("bad_request", "That draft wasn't found. Draft it again with draft_content, or give an idea.", { retryable: false });
+      const format = input.format ?? (saved ? (saved.brief.format === "post" ? "image" : saved.brief.format) : "video");
+      const node = canvasNode(writer, { action: "create", title: format === "video" ? "Make a video" : format === "carousel" ? "Make a carousel" : "Make an image", call: toolCallId });
+      node.start(format === "video" ? "Writing the storyboard" : saved ? "Laying out the slides" : "Writing a brief first");
 
-      return runOnNode(node, async (): Promise<RenderedVideo & { summary: string }> => {
-        const story = await makeStory({ idea, seconds, project, signal: abortSignal, onStep: node.step });
-        const length = storySeconds(story);
-        node.done(`${story.title} · 0:${String(length).padStart(2, "0")}`, { video: { jobId: story.id } });
+      return runOnNode(node, async (): Promise<MakeMediaOutput> => {
+        let pick = saved ? saved.angles[input.angle ?? saved.chosen] ?? saved.angles[saved.chosen] : undefined;
+
+        if (format === "video") {
+          const idea = pick ? ideaFrom(pick) : input.idea;
+          if (!idea) throw new AppError("bad_request", "Give an idea or a draft to make a video from.", { retryable: false });
+          const story = await makeStory({ idea, seconds: input.seconds, project, signal: abortSignal, onStep: node.step });
+          const length = storySeconds(story);
+          node.done(`${story.title} · 0:${String(length).padStart(2, "0")}`, { video: { jobId: story.id } });
+          return {
+            kind: "video",
+            summary: `Made "${story.title}" (${length}s, ${story.scenes.length} scenes${story.voice ? ", voiceover and captions" : ", captions"}). Caption drafted. The MP4 finishes rendering in the user's browser in under a minute.`,
+            jobId: story.id,
+            title: story.title,
+            caption: pick ? captionFrom(pick) : story.caption,
+            seconds: length,
+            status: "done",
+          };
+        }
+
+        if (!pick) {
+          if (!input.idea) throw new AppError("bad_request", "Give an idea or a draft to make it from.", { retryable: false });
+          const a = ask(abortSignal);
+          const b = await writeBrief(a, project, { topic: input.idea, format: format === "carousel" ? "carousel" : "post" });
+          const recent = (await optional("Reading recent posts", () => repo.recentWords(project.id))) ?? [];
+          const r = await draftContent(a, { brief: b, project, recent, onStep: (line) => node.step(line) });
+          pick = r.angles[r.chosen];
+        }
+
+        const set = await makeMediaSet({
+          kind: format,
+          texts: format === "image" ? [pick.hook] : pick.parts.map((p) => p.text),
+          title: pick.angle,
+          caption: captionFrom(pick),
+          photo: pick.idea,
+          project,
+          onStep: node.step,
+          signal: abortSignal,
+        });
+        node.done(`${set.slides.length} ${format === "image" ? "image" : `slide${set.slides.length > 1 ? "s" : ""}`} · 4:5 · ready to post`, { slides: set.slides.slice(0, 4).map((x) => x.url) });
         return {
-          summary: `Made "${story.title}" (${length}s, ${story.scenes.length} scenes${story.voice ? ", voiceover and captions" : ", captions"}). Caption drafted. The MP4 finishes rendering in the user's browser in under a minute.`,
-          jobId: story.id,
-          title: story.title,
-          caption: story.caption,
-          seconds: length,
-          status: "done",
+          ...set,
+          summary: format === "image" ? `Made the image for “${pick.angle}”.` : `Made a ${set.slides.length}-slide carousel for “${pick.angle}”, ready to post.`,
+          jobId: set.id,
         };
       });
     },
@@ -107,7 +158,7 @@ export const critiqueVideo = ({ writer, project }: ToolContext) =>
       "Review a video like a short-form editor: hook, pacing, product visibility, captions/audio, call to action, with timestamped fixes. " +
       "Pass jobId for a video Relay made, or the videoUrl/fileId shown on a video the user attached. SAM 3.1 measures when and how big `subject` appears; Muse Spark judges.",
     inputSchema: z.object({
-      jobId: z.string().optional().describe("A video Relay made (make_video's jobId)"),
+      jobId: z.string().optional().describe("A video Relay made (make_media's jobId)"),
       videoUrl: z.string().optional().describe("An attached video's URL, from the user's attachment (videoUrl: https://…)"),
       fileId: z.string().optional().describe("An attached video's id, from the user's attachment (starts with 'file-')"),
       name: z.string().max(120).optional().describe("The attachment's file name, if any"),

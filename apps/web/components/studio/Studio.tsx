@@ -14,7 +14,7 @@ import { MemoryTab } from "./MemoryTab";
 
 /**
  * Studio: the project's working material, beside the canvas. Whatever the agent produces lands here
- * (the calendar from plan_week, hooks from draft_content, posts from research) and the user edits it
+ * (the calendar from plan_calendar, hooks from draft_content, posts from research) and the user edits it
  * directly instead of asking in chat. The agent sees the edited calendar on its next request. Memory
  * shows what Relay knows about the brand, with edit and forget.
  */

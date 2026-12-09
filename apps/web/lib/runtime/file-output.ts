@@ -1,5 +1,6 @@
 import type { NichePattern, NichePost, PlanItem } from "@relay/shared/schemas";
 import type { DraftOutput } from "@relay/shared/ui";
+import { applyEdit, type CalendarEdit } from "@relay/shared/calendar";
 import type { ToolOutput } from "@/lib/client/view";
 import type { CopyItem, Project } from "@/lib/types";
 
@@ -10,7 +11,10 @@ import type { CopyItem, Project } from "@/lib/types";
 export function fileOutput(p: Project, o: ToolOutput): Project {
   switch (o.name) {
     case "plan_week":
-      return { ...p, calendar: (o.output as { items: PlanItem[] }).items };
+    case "plan_calendar": {
+      const { items, edit } = o.output as { items: PlanItem[]; edit?: CalendarEdit };
+      return { ...p, calendar: edit ? applyEdit(p.calendar ?? [], edit) : items };
+    }
     case "write_copy": {
       const { title, items } = o.output as { title: string; items: string[] };
       const now = Date.now();

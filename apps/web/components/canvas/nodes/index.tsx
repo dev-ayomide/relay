@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { MediaThumb } from "@/components/content/MediaCard";
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
 import { motion } from "motion/react";
 import { Globe, Check, Play, Hourglass, X } from "lucide-react";
@@ -166,6 +167,7 @@ function Preview({ node }: AProps) {
     }
     case "create":
       if (node.status === "running") return null;
+      if (node.data?.slides?.length) return <MediaThumb urls={node.data.slides} className="px-3 pb-3" />;
       return node.data?.video ? <RenderThumb jobId={node.data.video.jobId} /> : <VideoThumb />;
     case "critique": {
       const r = 15, c = 2 * Math.PI * r;

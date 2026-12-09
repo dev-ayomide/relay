@@ -1,6 +1,7 @@
 import type { UIMessage } from "ai";
 import type { InsightPlatform, InsightsOutput } from "./insights";
-import type { Brief, BrandProfile, CheckedDraft, ContentFormat, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review, Source } from "./schemas";
+import type { CalendarEdit, PostMatch } from "./calendar";
+import type { Brief, BrandProfile, CheckedDraft, ContentFormat, MediaSet, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review, Source } from "./schemas";
 
 type Platform = PlanItem["platform"];
 
@@ -14,6 +15,19 @@ export type RelayUITools = {
   research: { input: ResearchInput; output: ResearchOutput };
   /** Replaced by `research`; kept so chats saved before the change still draw. */
   scout_niche: { input: { hashtags?: string[] }; output: { summary: string; hashtags: string[]; patterns: NichePattern[]; posts: NichePost[]; note?: string } };
+  plan_calendar: {
+    input: {
+      action: "week" | "add" | "change" | "remove";
+      target?: PostMatch;
+      post?: Partial<Pick<PlanItem, "day" | "time" | "platform" | "format" | "title">>;
+      posts?: number;
+      platforms?: Platform[];
+      notes?: string;
+    };
+    /** The calendar after the change; `edit` is set when one post changed (apply it, don't replace). */
+    output: { summary: string; items: PlanItem[]; edit?: CalendarEdit };
+  };
+  /** Replaced by `plan_calendar`; kept so chats saved before the change still draw. */
   plan_week: { input: { posts?: number; platforms?: Platform[]; notes?: string }; output: { summary: string; items: PlanItem[] } };
   write_brief: { input: BriefInput; output: { summary: string; id: string; brief: Brief } };
   draft_content: { input: Omit<BriefInput, "topic"> & { brief?: string; topic?: string }; output: DraftOutput };
@@ -22,6 +36,11 @@ export type RelayUITools = {
     input: { kind: "hooks" | "captions" | "hashtags" | "scripts"; count?: number; platform?: Platform; topic?: string };
     output: { summary: string; title: string; items: string[] };
   };
+  make_media: {
+    input: { format?: "video" | "carousel" | "image"; draft?: string; angle?: number; idea?: string; seconds?: number };
+    output: MakeMediaOutput;
+  };
+  /** Replaced by `make_media`; kept so chats saved before the change still draw. */
   make_video: { input: { idea: string; seconds?: number }; output: RenderedVideo & { summary: string } };
   critique_video: { input: { jobId?: string; videoUrl?: string; fileId?: string; name?: string; subject: string }; output: Review };
   publish: {
@@ -39,12 +58,15 @@ export type RelayUITools = {
 };
 
 /** Tools the agent no longer has, kept in the contract only for old saved messages. */
-export type RetiredTools = "scout_niche" | "write_copy";
+export type RetiredTools = "scout_niche" | "write_copy" | "make_video" | "plan_week";
+
+/** A video (its MP4 finishes in the browser) or a finished carousel or image. `jobId` is what publish and review take. */
+export type MakeMediaOutput = (RenderedVideo & { kind: "video"; summary: string }) | (MediaSet & { summary: string; jobId: string });
 
 type BriefInput = { topic: string; platform?: Platform; format?: ContentFormat; notes?: string };
 
 /** Three angles on one brief, checked and read by a critic; `chosen` is the one Relay recommends, for `why`. */
-export type DraftOutput = { summary: string; briefId?: string; brief: Brief; angles: CheckedDraft[]; chosen: number; why: string; rounds: number };
+export type DraftOutput = { summary: string; id: string; briefId?: string; brief: Brief; angles: CheckedDraft[]; chosen: number; why: string; rounds: number };
 
 export type ResearchInput = { about: "topic" | "account" | "post"; query: string; platforms?: Source[]; hashtags?: string[]; detail?: "short" | "full" };
 

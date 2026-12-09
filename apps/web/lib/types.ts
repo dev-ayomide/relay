@@ -1,7 +1,7 @@
 import type { InsightsOutput } from "@relay/shared/insights";
 import type { Platform, ToolId } from "@/components/icons/brands";
 import type { AgentRun } from "@/components/vendor/aicss/agent-runs/AgentRuns";
-import type { Brief, BrandProfile, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review } from "@relay/shared/schemas";
+import type { Brief, BrandProfile, MediaSet, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review } from "@relay/shared/schemas";
 import type { DraftOutput, RelayUIMessage, SourceStatus } from "@relay/shared/ui";
 
 export type CallStatus = "running" | "done" | "error";
@@ -38,7 +38,9 @@ export type Msg =
   | { kind: "niche"; id: string; posts?: NichePost[]; patterns?: NichePattern[]; sources?: SourceStatus[] }
   | { kind: "plan"; id: string; items?: PlanItem[] }
   | { kind: "error"; id: string; text: string; retryable: boolean }
-  /** A video Relay rendered (make_video). */
+  /** A carousel or image Relay made (make_media). */
+  | { kind: "media"; id: string; set: MediaSet }
+  /** A video Relay rendered (make_media). */
   | { kind: "render"; id: string; video: RenderedVideo }
   /** What a post is for (write_brief). */
   | { kind: "brief"; id: string; brief: Brief }
@@ -124,7 +126,7 @@ export type Project = {
   profile?: BrandProfile;
   /** What the user said a good month looks like (onboarding): goals and posts per week. */
   goals?: { aims: string[]; perWeek: number };
-  /** The editable content calendar: filled by plan_week, edited in the Studio panel. */
+  /** The editable content calendar: filled by plan_calendar, edited in the Studio panel. */
   calendar?: PlanItem[];
   /** Every hook, caption and script Relay wrote, kept for reuse. */
   library?: CopyItem[];

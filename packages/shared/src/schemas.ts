@@ -168,6 +168,23 @@ export type Check = { id: CheckId; ok: boolean; note?: string };
 /** A draft after the checks in code and the critic. */
 export type CheckedDraft = Draft & { checks: Check[]; score: number; fixes: string[] };
 
+/* ---------------- carousels and images ---------------- */
+
+export const MEDIA_SET_ID = /^ms_[A-Za-z0-9]{16,32}$/;
+export const isMediaSetId = (id: string) => MEDIA_SET_ID.test(id);
+
+/** A carousel or a single image Relay made: finished PNGs in Blob storage, made without a browser. */
+export const mediaSetSchema = z.object({
+  id: z.string().regex(MEDIA_SET_ID),
+  kind: z.enum(["carousel", "image"]),
+  title: z.string().max(160),
+  caption: z.string().max(2600),
+  slides: z.array(z.object({ url: z.string().url(), text: z.string().max(600) })).min(1).max(10),
+  accent: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  createdAt: z.string(),
+});
+export type MediaSet = z.infer<typeof mediaSetSchema>;
+
 /* ---------------- video ---------------- */
 
 /** A video Relay made. Only the render's id is kept; its URL is fetched fresh (it expires). */
@@ -205,6 +222,8 @@ export const nodeDataSchema = z.object({
   /** What a memory step saved or found, as short lines. */
   memories: z.array(z.string().max(200)).max(4).optional(),
   video: z.object({ jobId: z.string() }).optional(),
+  /** A carousel's first slides, or an image. */
+  slides: z.array(z.string().url()).max(4).optional(),
   review: z.object({ score: z.number(), rubric: z.array(z.object({ label: z.string(), score: z.number() })).max(4) }).optional(),
   insights: z
     .array(z.object({ platform: PLATFORM, handle: z.string(), followers: z.number().optional(), views: z.number().optional(), interactions: z.number(), trend: z.number().optional() }))

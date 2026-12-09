@@ -6,15 +6,18 @@ import type { ToolContext } from "./context";
 import { env } from "@/config/env";
 import { AppError } from "@/http/errors";
 import { fetchOrThrow } from "@/integrations/request";
-import { publishFacebookReel, publishInstagramReel, type PublishResult } from "@/integrations/social/meta";
+import { publishFacebookPhotos, publishFacebookReel, publishInstagramPhotos, publishInstagramReel, type PublishResult } from "@/integrations/social/meta";
+import { getMediaSet } from "@/carousel/make-carousel";
+import { isMediaSetId } from "@relay/shared/schemas";
 import { getRender } from "@/integrations/media/deapi";
 import { getStory, storySeconds, waitForReel } from "@/video/make-story";
 import { publishTikTok } from "@/integrations/social/tiktok";
 import { isStoryId } from "@relay/shared/story";
 
 /**
- * publish: post a video Relay made as a Reel on a linked Facebook Page or Instagram account, or to
- * TikTok (always private while the TikTok app is unaudited).
+ * publish: post what Relay made on a linked Facebook Page, Instagram account or TikTok: a video as
+ * a Reel (TikTok: always private while the app is unaudited), or a carousel or image as a photo post
+ * (Instagram and Facebook; TikTok's photo posts need a verified domain).
  * Always behind the user's approval (see `publishApproval`), signed so it can't be forged.
  * The video is identified by its render's jobId; its URL is fetched fresh at posting time.
  * With no video in the chat, the sample reel is posted instead.
@@ -22,7 +25,7 @@ import { isStoryId } from "@relay/shared/story";
 
 export const publishInput = z.object({
   platform: z.enum(["facebook", "instagram", "tiktok"]),
-  jobId: z.string().optional().describe("The video to post: the jobId make_video returned. Omit only when no video was made."),
+  jobId: z.string().optional().describe("What to post: the jobId make_media returned (a video, carousel or image). Omit only when nothing was made."),
   caption: z.string().min(1).max(2200).describe("The post caption, in the brand's voice"),
   visibility: z
     .enum(["private", "public"])
@@ -36,17 +39,33 @@ const LABEL = { facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok" }
 export const publish = ({ writer, accounts, origin, freshTikTok }: ToolContext) =>
   tool({
     description:
-      "Post a video Relay made (pass its jobId) as a Reel on a linked Facebook Page or Instagram account, or privately to TikTok. One call per platform. " +
+      "Post what make_media made (pass its jobId): a video as a Reel on a linked Facebook Page or Instagram account, or privately to TikTok; a carousel or image as a photo post on Instagram or Facebook. One call per platform. " +
       "The user is always asked to approve first.",
     inputSchema: publishInput,
     execute: async ({ platform, jobId, caption, visibility }, { toolCallId, abortSignal }) => {
       const draft = (platform === "facebook" && visibility === "private") || platform === "tiktok";
       const node = canvasNode(writer, { action: "publish", title: `${draft ? "Save draft on" : "Post to"} ${LABEL[platform]}`, call: toolCallId });
-      node.start("Getting the video");
+      const photos = !!jobId && isMediaSetId(jobId);
+      node.start(photos ? "Getting the images" : "Getting the video");
 
       return runOnNode(node, async () => {
-        const videoUrl = await videoUrlFor(jobId, origin, abortSignal);
         let result: PublishResult;
+        if (photos) {
+          const set = await getMediaSet(jobId!);
+          if (!set) throw new AppError("bad_request", "That carousel doesn't exist (or has expired).", { retryable: false });
+          const images = set.slides.map((x) => x.url);
+          if (platform === "instagram") {
+            const a = accounts.instagram;
+            if (!a) throw new AppError("not_configured", "No Instagram account is linked.");
+            result = await publishInstagramPhotos({ userId: a.userId, token: a.token, images, caption, onStep: node.step, signal: abortSignal });
+          } else if (platform === "facebook") {
+            const a = accounts.facebook;
+            if (!a) throw new AppError("not_configured", "No Facebook Page is linked.");
+            result = await publishFacebookPhotos({ pageId: a.pageId, token: a.token, images, message: caption, draft, onStep: node.step, signal: abortSignal });
+          } else throw new AppError("bad_request", "Relay can't post photos to TikTok yet.", { retryable: false });
+          return finish(result);
+        }
+        const videoUrl = await videoUrlFor(jobId, origin, abortSignal);
         if (platform === "facebook") {
           const a = accounts.facebook;
           if (!a) throw new AppError("not_configured", "No Facebook Page is linked.");
@@ -65,11 +84,15 @@ export const publish = ({ writer, accounts, origin, freshTikTok }: ToolContext) 
           result = await publishInstagramReel({ userId: a.userId, token: a.token, videoUrl, caption, onStep: node.step, signal: abortSignal });
         }
 
+        return finish(result);
+      });
+
+      function finish(result: PublishResult) {
         const where = platform === "facebook" ? accounts.facebook?.name : platform === "tiktok" ? accounts.tiktok?.name : `@${accounts.instagram?.username}`;
         const status = platform === "tiktok" && result.status === "draft" ? "Posted privately (only you can see it)" : result.status === "draft" ? "Saved as a private draft" : result.status === "published" ? "Published" : "Uploaded, still processing";
         node.done(`${status} · ${where}`);
         return { summary: `${status} on ${LABEL[platform]} (${where}).`, platform, status: result.status, id: result.id, url: result.url, where };
-      });
+      }
     },
   });
 
@@ -95,6 +118,7 @@ export function publishApproval(ctx: ToolContext, allowed: ReadonlySet<string> =
     if (!ctx.accounts[input.platform]) return { type: "denied" as const, reason: `No ${name} account is linked.` };
     if (input.platform === "instagram" && input.visibility === "private") return { type: "denied" as const, reason: "Instagram can't post privately through its API." };
     if (input.platform === "tiktok" && input.visibility === "public") return { type: "denied" as const, reason: "TikTok posts stay private until TikTok audits this app." };
+    if (input.platform === "tiktok" && input.jobId && isMediaSetId(input.jobId)) return { type: "denied" as const, reason: "Relay can't post photos to TikTok yet: TikTok needs a verified domain for them." };
     return "user-approval" as const;
   };
 }

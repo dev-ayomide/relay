@@ -195,6 +195,68 @@ export async function publishInstagramReel(o: { userId: string; token: string; v
   return { id: m.id, status: "published", url: p.permalink };
 }
 
+/** Wait for an Instagram container to finish processing; false if it's still going after ~2 minutes. */
+async function finished(id: string, what: string, o: { token: string; onStep: Step; at: number; signal?: AbortSignal }) {
+  for (let i = 0; i < 30; i++) {
+    const s = await graph<{ status_code?: string }>(id, "check the post", { params: { fields: "status_code" }, token: o.token, signal: o.signal });
+    if (s.status_code === "FINISHED") return true;
+    if (s.status_code === "ERROR" || s.status_code === "EXPIRED") throw new AppError("upstream", `Instagram couldn't process ${what}.`, { retryable: false });
+    o.onStep(`Instagram is processing ${what} (${s.status_code ?? "queued"})`, o.at + Math.min(0.3, i * 0.015));
+    await pause(4000, o.signal);
+  }
+  return false;
+}
+
+/**
+ * Photos on Instagram: one image, or a carousel of up to 10 (a container per image, then one for the
+ * carousel) → wait until FINISHED → publish. Images must be public JPEG URLs.
+ * https://developers.facebook.com/docs/instagram-platform/content-publishing
+ */
+export async function publishInstagramPhotos(o: { userId: string; token: string; images: string[]; caption: string; onStep: Step; signal?: AbortSignal }): Promise<PublishResult> {
+  if (!o.images.length || o.images.length > 10) throw new AppError("bad_request", "Instagram takes 1 to 10 images in a post.", { retryable: false });
+  const post = (params: Record<string, string>, what: string) => graph<{ id: string }>(`${o.userId}/media`, what, { method: "POST", params, token: o.token, signal: o.signal });
+  let creation: string;
+  if (o.images.length === 1) {
+    o.onStep("Sending the image to Instagram", 0.2);
+    creation = (await post({ image_url: o.images[0], caption: o.caption }, "create the post")).id;
+  } else {
+    const children: string[] = [];
+    for (const [i, image_url] of o.images.entries()) {
+      o.onStep(`Sending slide ${i + 1} of ${o.images.length}`, 0.1 + (i / o.images.length) * 0.4);
+      children.push((await post({ image_url, is_carousel_item: "true" }, `add slide ${i + 1}`)).id);
+    }
+    creation = (await post({ media_type: "CAROUSEL", children: children.join(","), caption: o.caption }, "create the carousel")).id;
+  }
+  if (!(await finished(creation, o.images.length > 1 ? "the carousel" : "the image", { token: o.token, onStep: o.onStep, at: 0.55, signal: o.signal }))) return { id: creation, status: "processing" };
+  o.onStep("Publishing", 0.9);
+  const m = await graph<{ id: string }>(`${o.userId}/media_publish`, "publish the post", { method: "POST", params: { creation_id: creation }, token: o.token, signal: o.signal });
+  const p = await graph<{ permalink?: string }>(m.id, "get the post link", { params: { fields: "permalink" }, token: o.token, signal: o.signal }).catch(() => ({ permalink: undefined }));
+  return { id: m.id, status: "published", url: p.permalink };
+}
+
+/**
+ * Photos on a Facebook Page: each image uploaded unpublished, then one post that carries them all,
+ * published or kept as an unpublished post only Page admins see.
+ * https://developers.facebook.com/docs/pages-api/posts#publish-photos
+ */
+export async function publishFacebookPhotos(o: { pageId: string; token: string; images: string[]; message: string; draft: boolean; onStep: Step; signal?: AbortSignal }): Promise<PublishResult> {
+  const ids: string[] = [];
+  for (const [i, url] of o.images.entries()) {
+    o.onStep(`Uploading image ${i + 1} of ${o.images.length}`, 0.1 + (i / o.images.length) * 0.6);
+    ids.push((await graph<{ id: string }>(`${o.pageId}/photos`, `upload image ${i + 1}`, { method: "POST", params: { url, published: "false" }, token: o.token, signal: o.signal })).id);
+  }
+  o.onStep(o.draft ? "Saving as an unpublished post" : "Publishing", 0.8);
+  const attached = Object.fromEntries(ids.map((id, i) => [`attached_media[${i}]`, JSON.stringify({ media_fbid: id })]));
+  const post = await graph<{ id: string }>(`${o.pageId}/feed`, o.draft ? "save the post" : "publish the post", {
+    method: "POST",
+    params: { message: o.message, published: o.draft ? "false" : "true", ...attached },
+    token: o.token,
+    signal: o.signal,
+  });
+  const p = await graph<{ permalink_url?: string }>(post.id, "get the post link", { params: { fields: "permalink_url" }, token: o.token, signal: o.signal }).catch(() => ({ permalink_url: undefined }));
+  return { id: post.id, status: o.draft ? "draft" : "published", url: p.permalink_url };
+}
+
 /* ------------------------------------------------------------------ */
 /* Insights: recent posts and their public counts                      */
 /* ------------------------------------------------------------------ */

@@ -1,5 +1,5 @@
 import { BROWSER_TOOL_NAMES, type BrowserToolName } from "@relay/shared/browser-tools";
-import type { Brief, BrandProfile, NodePart, RenderedVideo, Review } from "@relay/shared/schemas";
+import type { Brief, BrandProfile, MediaSet, NodePart, RenderedVideo, Review } from "@relay/shared/schemas";
 import type { DraftOutput, RecallOutput, RelayPart, RelayUIMessage, SourceStatus } from "@relay/shared/ui";
 import type { Msg, ToolCall } from "@/lib/types";
 import type { InsightsOutput } from "@relay/shared/insights";
@@ -31,7 +31,7 @@ export type View = {
 /** When each tool call started and ended, kept by the caller across chunks (parts carry no times). */
 export type Clock = Map<string, { start: number; end?: number }>;
 
-export type ServerTool = "read_site" | "research" | "scout_niche" | "plan_week" | "write_brief" | "draft_content" | "write_copy" | "make_video" | "critique_video" | "get_insights" | "recall" | "remember" | "forget";
+export type ServerTool = "read_site" | "research" | "scout_niche" | "plan_calendar" | "plan_week" | "write_brief" | "draft_content" | "write_copy" | "make_media" | "make_video" | "critique_video" | "get_insights" | "recall" | "remember" | "forget";
 export type ToolOutput = { toolCallId: string; name: ServerTool; output: unknown };
 type ToolPart = Extract<RelayPart, { toolCallId: string }>;
 
@@ -40,6 +40,11 @@ const isBrowserTool = (n: string): n is BrowserToolName => (BROWSER_TOOL_NAMES a
 const ROW: Record<ServerTool, { via: ToolCall["via"]; action: NodePart["action"]; label: (input: Record<string, unknown>) => string }> = {
   read_site: { via: "site", action: "read", label: (i) => `Reading ${String(i.url ?? "the site")}` },
   get_insights: { via: "analytics", action: "report", label: (i) => (i.handle ? `Reading ${String(i.handle).startsWith("@") ? "" : "@"}${String(i.handle)} and your accounts` : "Reading your accounts") },
+  make_media: {
+    via: "core",
+    action: "create",
+    label: (i) => (i.format === "carousel" ? "Making the carousel" : i.format === "image" ? "Making the image" : i.format === "video" ? `Making a ${Number(i.seconds ?? 14)}s video` : "Making the media"),
+  },
   make_video: { via: "core", action: "create", label: (i) => `Making a ${Number(i.seconds ?? 5)}s video` },
   critique_video: { via: "core", action: "critique", label: (i) => (i.subject ? `Reviewing the video (tracking “${String(i.subject)}”)` : "Reviewing the video") },
   research: {
@@ -57,6 +62,18 @@ const ROW: Record<ServerTool, { via: ToolCall["via"]; action: NodePart["action"]
       const tags = Array.isArray(i.hashtags) ? (i.hashtags as string[]) : [];
       if (!tags.length) return "Scanning the niche";
       return `Scanning #${tags.slice(0, 2).join(" #")}${tags.length > 2 ? ` +${tags.length - 2}` : ""}`;
+    },
+  },
+  plan_calendar: {
+    via: "core",
+    action: "plan",
+    label: (i) => {
+      const t = (i.target ?? {}) as { day?: string };
+      const p = (i.post ?? {}) as { day?: string; title?: string };
+      if (i.action === "add") return p.title ? `Adding “${short(String(p.title), 36)}”` : "Adding a post";
+      if (i.action === "change") return t.day ? `Changing ${t.day}'s post` : "Changing a post";
+      if (i.action === "remove") return t.day ? `Removing ${t.day}'s post` : "Removing a post";
+      return `Planning ${Number(i.posts ?? 7)} posts`;
     },
   },
   plan_week: { via: "core", action: "plan", label: (i) => `Planning ${Number(i.posts ?? 7)} posts` },
@@ -111,7 +128,7 @@ function row(p: ToolPart, name: ServerTool, clock: Clock, now: number): ToolCall
 }
 
 /** Which tool made each type of saved work, so recalled work is drawn with the same card. */
-const MADE_BY: Record<string, ServerTool> = { copy: "write_copy", brief: "write_brief", draft: "draft_content", plan: "plan_week", video: "make_video", review: "critique_video", insights: "get_insights", research: "research", profile: "read_site" };
+const MADE_BY: Record<string, ServerTool> = { copy: "write_copy", brief: "write_brief", draft: "draft_content", plan: "plan_calendar", video: "make_media", carousel: "make_media", image: "make_media", review: "critique_video", insights: "get_insights", research: "research", profile: "read_site" };
 
 /** The card a finished server tool shows under its row, if any. */
 function card(p: ToolPart, name: ServerTool, id: string): Msg | null {
@@ -133,6 +150,7 @@ function cardFor(name: ServerTool, output: unknown, id: string): Msg | null {
       const o = p.output as { posts: Extract<Msg, { kind: "niche" }>["posts"]; patterns: Extract<Msg, { kind: "niche" }>["patterns"]; sources?: SourceStatus[] };
       return { kind: "niche", id, posts: o.posts, patterns: o.patterns, ...(o.sources ? { sources: o.sources } : {}) };
     }
+    case "plan_calendar":
     case "plan_week":
       return { kind: "plan", id, items: (p.output as { items: Extract<Msg, { kind: "plan" }>["items"] }).items };
     case "write_copy": {
@@ -146,6 +164,11 @@ function cardFor(name: ServerTool, output: unknown, id: string): Msg | null {
       const o = p.output as DraftOutput;
       if (!Array.isArray(o.angles) || !o.angles.length) return null;
       return { kind: "drafts", id, draft: o };
+    }
+    case "make_media": {
+      const o = p.output as { kind?: string };
+      if (o.kind === "carousel" || o.kind === "image") return { kind: "media", id, set: p.output as MediaSet };
+      return { kind: "render", id, video: p.output as RenderedVideo };
     }
     case "make_video":
       return { kind: "render", id, video: p.output as RenderedVideo };

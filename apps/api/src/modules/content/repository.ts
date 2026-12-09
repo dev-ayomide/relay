@@ -2,6 +2,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db/client";
 import { artifact } from "@/db/schema";
 import type { Brief } from "@relay/shared/schemas";
+import type { DraftOutput } from "@relay/shared/ui";
 
 /** Saved work whose words count as "already posted or drafted" for the repeat check. */
 const WRITTEN = ["copy", "draft", "post"];
@@ -16,6 +17,17 @@ export class ContentRepository {
       .orderBy(desc(artifact.createdAt))
       .limit(1);
     return (row?.body as { brief?: Brief } | undefined)?.brief;
+  };
+
+  /** Drafts by the id draft_content returned (kept as the artifact's ref). */
+  draft = async (projectId: string, ref: string): Promise<DraftOutput | undefined> => {
+    const [row] = await db()
+      .select({ body: artifact.body })
+      .from(artifact)
+      .where(and(eq(artifact.projectId, projectId), eq(artifact.type, "draft"), eq(artifact.ref, ref)))
+      .orderBy(desc(artifact.createdAt))
+      .limit(1);
+    return row?.body as DraftOutput | undefined;
   };
 
   /** The words of the last 30 pieces of copy, drafts and posts, newest first. */

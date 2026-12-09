@@ -7,6 +7,9 @@ import { PLATFORM_META, PlatformIcon } from "@/components/icons/brands";
 import { SAMPLE_REEL_URL } from "@relay/shared/sample";
 import { useRender } from "@/lib/client/use-render";
 import { ReelMedia } from "./ReelMedia";
+import { MediaThumb } from "./MediaCard";
+import { isMediaSetId } from "@relay/shared/schemas";
+import { useStore } from "@/lib/store";
 
 /**
  * A real post. Asks for the go-ahead (nothing is sent before it), then shows the outcome. The
@@ -25,7 +28,7 @@ export function PublishCard({ m, handle, onAnswer }: { m: Extract<Msg, { kind: "
         <span className="min-w-0 truncate text-muted">· {handle}</span>
       </div>
       <div className="flex gap-3 p-3">
-        <PostVideo jobId={m.input.jobId} />
+        <PostMedia jobId={m.input.jobId} />
         <div className="min-w-0 flex-1">
           <p className="text-[13.5px] leading-snug">{caption}</p>
           <span className={cn("mt-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] whitespace-nowrap", draft ? "bg-surface-2 text-ink-2" : "bg-accent-soft text-accent")}>
@@ -33,7 +36,7 @@ export function PublishCard({ m, handle, onAnswer }: { m: Extract<Msg, { kind: "
             {tiktok ? "Only me" : draft ? "Private draft" : "Public post"}
           </span>
           <p className="mt-1.5 text-[11.5px] leading-snug text-faint">
-            {tiktok ? "Only you can see it. Comments, Duet and Stitch are off." : draft ? "Only Page admins can see it." : "Visible to everyone who follows the account."}{m.input.jobId ? "" : " (Sample reel: no video was made in this chat.)"}
+            {tiktok ? "Only you can see it. Comments, Duet and Stitch are off." : draft ? "Only Page admins can see it." : "Visible to everyone who follows the account."}{m.input.jobId ? "" : " (Sample reel: nothing was made in this chat.)"}
           </p>
         </div>
       </div>
@@ -71,6 +74,16 @@ export function PublishCard({ m, handle, onAnswer }: { m: Extract<Msg, { kind: "
       </div>
     </div>
   );
+}
+
+/** What will be posted: a carousel or image from this chat, or a video. */
+function PostMedia({ jobId }: { jobId?: string }) {
+  const { chat } = useStore();
+  const set = jobId && isMediaSetId(jobId) ? chat?.messages.find((x): x is Extract<Msg, { kind: "media" }> => x.kind === "media" && x.set.id === jobId)?.set : undefined;
+  if (jobId && isMediaSetId(jobId)) {
+    return set ? <MediaThumb urls={set.slides.map((s) => s.url)} className="w-[120px] shrink-0" /> : <div className="grid aspect-[4/5] w-[72px] shrink-0 place-items-center rounded-lg bg-surface-2 text-[10px] text-muted">Photos</div>;
+  }
+  return <PostVideo jobId={jobId} />;
 }
 
 /** The video that will be posted: the chat's render, or the sample reel when none was made. */

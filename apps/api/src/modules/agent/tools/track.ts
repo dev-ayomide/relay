@@ -2,6 +2,7 @@ import type { Tool } from "ai";
 import type { StudioState } from "@relay/shared/workspace";
 import type { BrandProfile, PlanItem } from "@relay/shared/schemas";
 import type { DraftOutput, ResearchOutput } from "@relay/shared/ui";
+import { applyEdit, type CalendarEdit } from "@relay/shared/calendar";
 import { optional } from "@/utils/attempt";
 import { errorDetails } from "@/http/errors";
 import type { RunRepository } from "../repository";
@@ -22,16 +23,18 @@ const TYPE: Record<string, string> = {
   read_site: "profile",
   research: "research",
   plan_week: "plan",
+  plan_calendar: "plan",
   write_copy: "copy",
   write_brief: "brief",
   draft_content: "draft",
   make_video: "video",
+  make_media: "video",
   critique_video: "review",
   publish: "post",
   get_insights: "insights",
 };
 
-type Out = { summary?: string; title?: string; jobId?: string; id?: string; platform?: string };
+type Out = { summary?: string; title?: string; jobId?: string; id?: string; platform?: string; kind?: string };
 type In = { jobId?: string; brief?: string };
 
 /**
@@ -60,8 +63,8 @@ export function tracked<T extends Tool>(rec: RunRecorder, name: string, t: T, ne
 }
 
 async function save(rec: RunRecorder, name: string, input: In, output: Out) {
-  const type = TYPE[name] ?? name;
-  const ref = name === "make_video" ? output.jobId : name === "write_brief" ? output.id : name === "publish" && output.id ? `${output.platform}:${output.id}` : undefined;
+  const type = name === "make_media" && output.kind && output.kind !== "video" ? output.kind : (TYPE[name] ?? name);
+  const ref = name === "make_video" || name === "make_media" ? output.jobId : name === "write_brief" || name === "draft_content" ? output.id : name === "publish" && output.id ? `${output.platform}:${output.id}` : undefined;
   const id = await rec.runs.saveArtifact({ projectId: rec.projectId, runId: rec.runId, type, title: (output.summary ?? output.title ?? type).slice(0, 200), ref, body: output });
   if (input.jobId && (name === "publish" || name === "critique_video")) await rec.runs.linkByRef(rec.projectId, id, input.jobId, name === "publish" ? "posts" : "reviews");
   if (input.brief && name === "draft_content") await rec.runs.linkByRef(rec.projectId, id, input.brief, "drafts");
@@ -78,7 +81,10 @@ export async function file(rec: Pick<RunRecorder, "updateStudio" | "setProfile">
     case "read_site":
       return rec.setProfile((output as { profile: BrandProfile }).profile);
     case "plan_week":
-      return rec.updateStudio((s) => ({ ...s, calendar: (output as { items: PlanItem[] }).items }));
+    case "plan_calendar": {
+      const { items, edit } = output as { items: PlanItem[]; edit?: CalendarEdit };
+      return rec.updateStudio((s) => ({ ...s, calendar: edit ? applyEdit(s.calendar ?? [], edit) : items }));
+    }
     case "write_copy": {
       const { title, items } = output as { title: string; items: string[] };
       const now = Date.now();

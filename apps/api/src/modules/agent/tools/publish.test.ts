@@ -24,6 +24,12 @@ describe("publish approval policy", () => {
     expect(publishApproval(ctx({ instagram: ig }), both)({ platform: "instagram", caption: "c", visibility: "private" })).toEqual({ type: "denied", reason: "Instagram can't post privately through its API." });
   });
 
+  it("refuses photo posts on TikTok before asking", () => {
+    const tt = { name: "tt", token: "t" };
+    const r = publishApproval(ctx({ tiktok: tt }), new Set(["tiktok"]))({ platform: "tiktok", jobId: "ms_abcdefghijklmnopqrstuv", caption: "c", visibility: "private" });
+    expect(r).toMatchObject({ type: "denied", reason: expect.stringMatching(/photos to TikTok/) });
+  });
+
   it("is off by default: nothing posts until a platform is allowed", () => {
     expect(publishApproval(ctx({ facebook: fb }), new Set())({ platform: "facebook", caption: "c", visibility: "private" })).toMatchObject({ type: "denied" });
   });

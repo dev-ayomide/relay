@@ -54,10 +54,10 @@ Each tool is a `tool({ description, inputSchema, execute })` in [`apps/api/src/m
 |---|---|---|
 | `read_site` | Site → brand profile (audience, voice, pillars, hashtags) | Jina Reader + Muse Ember |
 | `research` | A topic, account or post across TikTok, YouTube, Bluesky and Instagram (business accounts), ranked against each account's normal and grouped into hook patterns. Results are cached per platform in `research_snapshot` | Apify, YouTube Data API, Bluesky AppView, Meta Graph + Ember |
-| `plan_week` | A week's calendar (count defaults to the user's posts-per-week goal) | Ember |
+| `plan_calendar` | A week's calendar (count defaults to the user's posts-per-week goal), or add, change or remove one post. Single-post edits match by day, platform or title words and make no model call | Ember (week only) |
 | `write_brief` | Audience, promise, proof, format and the one number a post should move | Ember |
 | `draft_content` | Three different angles on a brief, checked in code (length, safe zones, brand rules, repeats, unsupported claims, voice on frame 1), read by a critic, fixed at most twice; the best is picked with the reason | Ember writes, Spark critiques |
-| `make_video` | A video *story*: scenes, voiceover, captions, end card (§4) | Ember, Muse Image, ElevenLabs, Jina |
+| `make_media` | A video *story* (scenes, voiceover, captions, end card, §4), or a carousel or single image drawn on the server from a draft: satori → resvg → JPEG slides in Blob, last slide a real screenshot of the site | Ember, Muse Image, ElevenLabs, Jina, satori, resvg |
 | `critique_video` | An editor's review grounded in measurements (§5) | SAM 3.1 + Muse Spark |
 | `publish` | Posts to Facebook, Instagram or TikTok, only with approval (§6) | Graph API, TikTok API |
 | `get_insights` | Real numbers from linked accounts or a public TikTok profile (§7) | Graph, TikTok, Apify + Ember |
@@ -78,7 +78,7 @@ sequenceDiagram
   U->>B: "Make a video, then post it to Facebook"
   B->>A: messages + project context
   A->>M: instructions + tools
-  M->>T: make_video
+  M->>T: make_media
   T-->>B: data-node parts (canvas updates live)
   T-->>M: story id + caption
   M->>T: publish (needs approval)
@@ -182,7 +182,7 @@ A video is **data**, not pixels ([`packages/shared/src/story.ts`](../packages/sh
 
 ```mermaid
 flowchart LR
-  Idea["make_video(idea)"] --> Board["Ember: storyboard<br/>hook · 3-4 scenes · voiceover · CTA"]
+  Idea["make_media(video)"] --> Board["Ember: storyboard<br/>hook · 3-4 scenes · voiceover · CTA"]
   Board --> Scenes["Muse Image<br/>each scene, 9:16 → sharp → JPEG"]
   Board --> Voice["ElevenLabs<br/>voice + character timings"]
   Board --> Shot["Jina<br/>screenshot of the product's site"]

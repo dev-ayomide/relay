@@ -58,7 +58,7 @@ const show = (d: Draft, i: number) =>
     `Hook: ${d.hook}`,
     ...d.parts.map((p, n) => `${n + 1}. ${p.text}${p.say ? ` [says: ${p.say}]` : ""}`),
     `Caption: ${d.caption}`,
-    d.hashtags.length ? `Hashtags: ${d.hashtags.join(" ")}` : "",
+    d.hashtags.length ? `Hashtags: ${d.hashtags.map((h) => `#${h}`).join(" ")}` : "",
   ]
     .filter(Boolean)
     .join("\n");

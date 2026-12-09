@@ -9,7 +9,7 @@ import { draftContent as draft, writeBrief as brief, type Ask } from "@/modules/
 import { canvasNode, runOnNode } from "../canvas";
 import type { ToolContext } from "./context";
 
-const ask =
+export const ask =
   (abortSignal?: AbortSignal): Ask =>
   async ({ schema, system, prompt, reader }) => {
     const { output } = await generateText({ ...CALL, model: modelFor(reader ? "orchestrate" : "subtask"), abortSignal, output: Output.object({ schema }), system, prompt });
@@ -69,6 +69,7 @@ export const draftContent = ({ writer, project }: ToolContext) =>
         });
         return {
           summary: `Three angles; picked “${best.angle}”: ${r.why}`,
+          id: `draft:${toolCallId}`,
           ...(input.brief ? { briefId: input.brief } : {}),
           ...r,
         };

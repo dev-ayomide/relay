@@ -12,5 +12,5 @@ await build({
   format: "esm",
   sourcemap: true,
   tsconfig: "tsconfig.json",
-  external: ["@ai-sdk/*", "drizzle-orm", "drizzle-orm/*", "@vercel/blob", "@vercel/blob/*", "ai", "express", "pg", "sharp", "winston", "zod"],
+  external: ["@ai-sdk/*", "satori", "@resvg/resvg-js", "drizzle-orm", "drizzle-orm/*", "@vercel/blob", "@vercel/blob/*", "ai", "express", "pg", "sharp", "winston", "zod"],
 });
