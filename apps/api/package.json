@@ -13,7 +13,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/db/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/db/seed.ts",
-    "eval:memory": "tsx --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/db/memory-eval.ts"
+    "eval:memory": "tsx --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/db/memory-eval.ts",
+    "compare:bm25": "tsx --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/db/bm25-compare.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.130",

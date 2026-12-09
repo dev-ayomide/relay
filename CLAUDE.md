@@ -46,6 +46,7 @@ Keep this list current.
 | `npm run db:generate -w @relay/api` | Writes a migration from `apps/api/src/db/schema` into `apps/api/drizzle`. |
 | `npm run db:migrate -w @relay/api` | Applies migrations (uses `DATABASE_URL_UNPOOLED`). Fly runs it on each deploy. |
 | `npm run eval:memory -w @relay/api` | Memory eval with the real model, against a running API (about ten model calls). |
+| `npm run compare:bm25 -w @relay/api` | Keyword search vs Neon BM25 on a fixed question set. Needs `BM25_DATABASE_URL` set to a Neon branch, never the live database. |
 | `npm run db:seed -w @relay/api` | Creates the logins in `SEED_LOGINS` (local: `owner`/`judge`, password `relay-local`). `-- --reset <username>` restores one login's example project. |
 
 Environment variables are listed in `.env.example`; the API reads `.env` then `.env.local` from the root.
