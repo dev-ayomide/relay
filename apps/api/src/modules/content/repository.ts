@@ -31,11 +31,11 @@ export class ContentRepository {
   };
 
   /** The words of the last 30 pieces of copy, drafts and posts, newest first. */
-  recentWords = async (projectId: string, limit = 30): Promise<string[]> => {
+  recentWords = async (projectId: string, limit = 30, types = WRITTEN): Promise<string[]> => {
     const rows = await db()
       .select({ type: artifact.type, body: artifact.body })
       .from(artifact)
-      .where(and(eq(artifact.projectId, projectId), inArray(artifact.type, WRITTEN)))
+      .where(and(eq(artifact.projectId, projectId), inArray(artifact.type, types)))
       .orderBy(desc(artifact.createdAt))
       .limit(limit);
     return rows.flatMap(({ type, body }) => textsOf(type, body)).slice(0, limit * 3);

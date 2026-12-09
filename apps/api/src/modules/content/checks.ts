@@ -16,7 +16,9 @@ const SLIDE_WORDS = 40;
 /** On-screen text longer than this wraps into the bottom and right edges, under the caption and buttons. */
 const ON_SCREEN_CHARS = 60;
 
-export type CheckInput = { draft: Draft; brief: Brief; rules: string[]; recent: string[]; siblings: Draft[] };
+/** The parts of a brief the checks read. A review of finished content has only these. */
+export type CheckBrief = Pick<Brief, "platform" | "format" | "proof" | "avoid">;
+export type CheckInput = { draft: Draft; brief: CheckBrief; rules: string[]; recent: string[]; siblings: Draft[] };
 
 export function checkDraft({ draft, brief, rules, recent, siblings }: CheckInput): Check[] {
   const checks: Check[] = [length(draft, brief)];
@@ -34,7 +36,7 @@ const fail = (id: Check["id"], problems: string[]): Check => (problems.length ? 
 export const words = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
 const allText = (d: Draft) => [d.hook, ...d.parts.flatMap((p) => [p.text, p.say ?? ""]), d.caption].join("\n");
 
-function length(d: Draft, b: Brief): Check {
+function length(d: Draft, b: CheckBrief): Check {
   const problems: string[] = [];
   const hook = words(d.hook).length;
   if (hook > HOOK_WORDS) problems.push(`Hook is ${hook} words; keep it to ${HOOK_WORDS}.`);
@@ -117,7 +119,7 @@ function repeat(d: Draft, recent: string[], siblings: Draft[]): Check {
 /** Statistics and superlatives: the kinds of claim a viewer would believe and a platform could flag. */
 const CLAIM = /\b\d+(?:[.,]\d+)?\s?(?:%|percent\b|x\b|×)|#1\b|\b(?:number one|the best|fastest|proven|guaranteed|clinically|scientifically)\b/giu;
 
-function supported(proof: string | undefined, brief: Brief) {
+function supported(proof: string | undefined, brief: CheckBrief) {
   if (!proof?.trim()) return false;
   const p = new Set(words(proof));
   return brief.proof.some((b) => {
@@ -126,7 +128,7 @@ function supported(proof: string | undefined, brief: Brief) {
   });
 }
 
-function claims(d: Draft, brief: Brief): Check {
+function claims(d: Draft, brief: CheckBrief): Check {
   const problems: string[] = [];
   const backed = d.claims.filter((c) => supported(c.proof, brief));
   for (const c of d.claims) if (!backed.includes(c)) problems.push(`“${c.text.slice(0, 80)}” has no proof in the brief.`);

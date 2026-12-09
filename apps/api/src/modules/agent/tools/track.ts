@@ -30,12 +30,13 @@ const TYPE: Record<string, string> = {
   make_video: "video",
   make_media: "video",
   critique_video: "review",
+  review_content: "review",
   publish: "post",
   get_insights: "insights",
 };
 
 type Out = { summary?: string; title?: string; jobId?: string; id?: string; platform?: string; kind?: string };
-type In = { jobId?: string; brief?: string };
+type In = { jobId?: string; brief?: string; draft?: string };
 
 /**
  * Wraps a server tool so its work is recorded as it happens: a run step while it runs, then an
@@ -66,7 +67,8 @@ async function save(rec: RunRecorder, name: string, input: In, output: Out) {
   const type = name === "make_media" && output.kind && output.kind !== "video" ? output.kind : (TYPE[name] ?? name);
   const ref = name === "make_video" || name === "make_media" ? output.jobId : name === "write_brief" || name === "draft_content" ? output.id : name === "publish" && output.id ? `${output.platform}:${output.id}` : undefined;
   const id = await rec.runs.saveArtifact({ projectId: rec.projectId, runId: rec.runId, type, title: (output.summary ?? output.title ?? type).slice(0, 200), ref, body: output });
-  if (input.jobId && (name === "publish" || name === "critique_video")) await rec.runs.linkByRef(rec.projectId, id, input.jobId, name === "publish" ? "posts" : "reviews");
+  if (input.jobId && (name === "publish" || name === "critique_video" || name === "review_content")) await rec.runs.linkByRef(rec.projectId, id, input.jobId, name === "publish" ? "posts" : "reviews");
+  if (input.draft && name === "review_content") await rec.runs.linkByRef(rec.projectId, id, input.draft, "reviews");
   if (input.brief && name === "draft_content") await rec.runs.linkByRef(rec.projectId, id, input.brief, "drafts");
   void rec.index?.(id, [output.title, output.summary].filter(Boolean).join(". ") || type);
   return id;

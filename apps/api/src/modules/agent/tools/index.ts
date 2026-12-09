@@ -6,7 +6,8 @@ import { planCalendar } from "./create";
 import { draftContent, writeBrief } from "./content";
 import { readSite, research } from "./research";
 import { publish } from "./publish";
-import { critiqueVideo, makeMedia } from "./media";
+import { makeMedia } from "./media";
+import { reviewContent } from "./review";
 import { getInsights } from "./insights";
 import { tracked, type RunRecorder } from "./track";
 import { forget, recall, remember } from "./memory";
@@ -22,7 +23,7 @@ export function createTools(ctx: ToolContext, rec?: RunRecorder) {
     write_brief: t("write_brief", writeBrief(ctx)),
     draft_content: t("draft_content", draftContent(ctx)),
     make_media: t("make_media", makeMedia(ctx)),
-    critique_video: t("critique_video", critiqueVideo(ctx)),
+    review_content: t("review_content", reviewContent(ctx)),
     publish: t("publish", publish(ctx)),
     get_insights: t("get_insights", getInsights(ctx)),
     // Memory tools write their own trail (memory_event), not artifacts.

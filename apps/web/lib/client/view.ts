@@ -31,7 +31,7 @@ export type View = {
 /** When each tool call started and ended, kept by the caller across chunks (parts carry no times). */
 export type Clock = Map<string, { start: number; end?: number }>;
 
-export type ServerTool = "read_site" | "research" | "scout_niche" | "plan_calendar" | "plan_week" | "write_brief" | "draft_content" | "write_copy" | "make_media" | "make_video" | "critique_video" | "get_insights" | "recall" | "remember" | "forget";
+export type ServerTool = "read_site" | "research" | "scout_niche" | "plan_calendar" | "plan_week" | "write_brief" | "draft_content" | "write_copy" | "make_media" | "make_video" | "review_content" | "critique_video" | "get_insights" | "recall" | "remember" | "forget";
 export type ToolOutput = { toolCallId: string; name: ServerTool; output: unknown };
 type ToolPart = Extract<RelayPart, { toolCallId: string }>;
 
@@ -46,6 +46,12 @@ const ROW: Record<ServerTool, { via: ToolCall["via"]; action: NodePart["action"]
     label: (i) => (i.format === "carousel" ? "Making the carousel" : i.format === "image" ? "Making the image" : i.format === "video" ? `Making a ${Number(i.seconds ?? 14)}s video` : "Making the media"),
   },
   make_video: { via: "core", action: "create", label: (i) => `Making a ${Number(i.seconds ?? 5)}s video` },
+  review_content: {
+    via: "core",
+    action: "critique",
+    label: (i) =>
+      i.draft ? "Reviewing the draft" : i.text ? "Reviewing your post" : String(i.jobId ?? "").startsWith("ms_") ? "Reviewing the slides" : i.subject ? `Reviewing the video (tracking “${String(i.subject)}”)` : "Reviewing the video",
+  },
   critique_video: { via: "core", action: "critique", label: (i) => (i.subject ? `Reviewing the video (tracking “${String(i.subject)}”)` : "Reviewing the video") },
   research: {
     via: "scraper",
@@ -128,7 +134,7 @@ function row(p: ToolPart, name: ServerTool, clock: Clock, now: number): ToolCall
 }
 
 /** Which tool made each type of saved work, so recalled work is drawn with the same card. */
-const MADE_BY: Record<string, ServerTool> = { copy: "write_copy", brief: "write_brief", draft: "draft_content", plan: "plan_calendar", video: "make_media", carousel: "make_media", image: "make_media", review: "critique_video", insights: "get_insights", research: "research", profile: "read_site" };
+const MADE_BY: Record<string, ServerTool> = { copy: "write_copy", brief: "write_brief", draft: "draft_content", plan: "plan_calendar", video: "make_media", carousel: "make_media", image: "make_media", review: "review_content", insights: "get_insights", research: "research", profile: "read_site" };
 
 /** The card a finished server tool shows under its row, if any. */
 function card(p: ToolPart, name: ServerTool, id: string): Msg | null {
@@ -172,6 +178,7 @@ function cardFor(name: ServerTool, output: unknown, id: string): Msg | null {
     }
     case "make_video":
       return { kind: "render", id, video: p.output as RenderedVideo };
+    case "review_content":
     case "critique_video":
       return { kind: "review", id, review: p.output as Review };
     case "get_insights":

@@ -58,7 +58,7 @@ Each tool is a `tool({ description, inputSchema, execute })` in [`apps/api/src/m
 | `write_brief` | Audience, promise, proof, format and the one number a post should move | Ember |
 | `draft_content` | Three different angles on a brief, checked in code (length, safe zones, brand rules, repeats, unsupported claims, voice on frame 1), read by a critic, fixed at most twice; the best is picked with the reason | Ember writes, Spark critiques |
 | `make_media` | A video *story* (scenes, voiceover, captions, end card, §4), or a carousel or single image drawn on the server from a draft: satori → resvg → JPEG slides in Blob, last slide a real screenshot of the site | Ember, Muse Image, ElevenLabs, Jina, satori, resvg |
-| `critique_video` | An editor's review grounded in measurements (§5) | SAM 3.1 + Muse Spark |
+| `review_content` | An editor's review grounded in measurements (§5): a video, a carousel or image (Spark looks at the slides), a draft or a pasted post. Written content goes through the same checks in code as drafts | SAM 3.1 + Muse Spark |
 | `publish` | Posts to Facebook, Instagram or TikTok, only with approval (§6) | Graph API, TikTok API |
 | `get_insights` | Real numbers from linked accounts or a public TikTok profile (§7) | Graph, TikTok, Apify + Ember |
 | `request_connection` | Shows the account-linking card | Runs in the browser |
@@ -190,7 +190,7 @@ flowchart LR
   Story --> Player["Remotion Player<br/>plays immediately"]
   Story --> Web["Remotion web renderer<br/>H.264 + AAC in the tab, ~15 s"]
   Web --> MP4[("reel.mp4<br/>Blob")]
-  MP4 --> Use["critique_video · publish"]
+  MP4 --> Use["review_content · publish"]
 ```
 
 - **Making the story** ([`make-story.ts`](../apps/api/src/video/make-story.ts)) takes about 40 s. Scenes, voice and the site screenshot run in parallel. If the voiceover or the screenshot fails, the video is made without it.
@@ -204,7 +204,7 @@ There's no render server, no queue and no extra service. A server renderer (`@re
 
 ## 5. Review: measured, then judged
 
-[`critique_video`](../apps/api/src/modules/agent/tools/media.ts) reviews a Relay video or an uploaded one.
+[`review_content`](../apps/api/src/modules/agent/tools/review.ts) reviews a Relay video or an uploaded one as below. Carousels, images, drafts and pasted posts take a shorter path ([`content/review.ts`](../apps/api/src/modules/content/review.ts)): the checks in code run first, then Spark reads the words (and looks at the slides) with the failed checks as facts.
 
 ```mermaid
 flowchart LR

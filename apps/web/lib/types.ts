@@ -46,7 +46,7 @@ export type Msg =
   | { kind: "brief"; id: string; brief: Brief }
   /** Three checked angles on a brief, one picked (draft_content). */
   | { kind: "drafts"; id: string; draft: DraftOutput }
-  /** A review of a video (critique_video). */
+  /** A review of a video, slides, a draft or a pasted post (review_content). */
   | { kind: "review"; id: string; review: Review }
   /** How posts are really doing (get_insights). */
   | { kind: "insights"; id: string; insights: InsightsOutput }

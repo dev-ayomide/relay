@@ -11,8 +11,11 @@ import type { ToolContext } from "./context";
 
 export const ask =
   (abortSignal?: AbortSignal): Ask =>
-  async ({ schema, system, prompt, reader }) => {
-    const { output } = await generateText({ ...CALL, model: modelFor(reader ? "orchestrate" : "subtask"), abortSignal, output: Output.object({ schema }), system, prompt });
+  async ({ schema, system, prompt, reader, images }) => {
+    const input = images?.length
+      ? { messages: [{ role: "user" as const, content: [...images.map((url) => ({ type: "file" as const, mediaType: "image/jpeg", data: new URL(url) })), { type: "text" as const, text: prompt }] }] }
+      : { prompt };
+    const { output } = await generateText({ ...CALL, model: modelFor(reader ? "orchestrate" : "subtask"), abortSignal, output: Output.object({ schema }), system, ...input });
     return output as z.infer<typeof schema>;
   };
 

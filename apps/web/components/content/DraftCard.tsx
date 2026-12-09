@@ -43,7 +43,7 @@ export function BriefCard({ brief }: { brief: Brief }) {
   );
 }
 
-function Checks({ checks }: { checks: Check[] }) {
+export function Checks({ checks }: { checks: Check[] }) {
   return (
     <div className="flex flex-wrap gap-1">
       {checks.map((c) => (

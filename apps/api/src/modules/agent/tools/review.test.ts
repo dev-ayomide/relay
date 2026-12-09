@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeScores } from "./media";
+import { normalizeScores } from "@/modules/content/review";
 import { parseTracking } from "@/integrations/media/meta-media";
 
 describe("normalizeScores", () => {

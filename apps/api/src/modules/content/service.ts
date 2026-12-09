@@ -5,9 +5,10 @@ import { checkDraft, passes } from "./checks";
 
 /**
  * One structured model call. Tools pass the real one; tests pass a fake. `reader` asks for the
- * critic's model, a different one from the writer's, so it doesn't grade its own habits.
+ * critic's model, a different one from the writer's, so it doesn't grade its own habits. `images`
+ * are URLs the model looks at before the prompt.
  */
-export type Ask = <S extends z.ZodType>(o: { schema: S; system: string; prompt: string; reader?: boolean }) => Promise<z.infer<S>>;
+export type Ask = <S extends z.ZodType>(o: { schema: S; system: string; prompt: string; reader?: boolean; images?: string[] }) => Promise<z.infer<S>>;
 
 type Platform = PlanItem["platform"];
 

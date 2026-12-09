@@ -42,6 +42,11 @@ export type RelayUITools = {
   };
   /** Replaced by `make_media`; kept so chats saved before the change still draw. */
   make_video: { input: { idea: string; seconds?: number }; output: RenderedVideo & { summary: string } };
+  review_content: {
+    input: { jobId?: string; videoUrl?: string; fileId?: string; name?: string; subject?: string; draft?: string; angle?: number; text?: string; platform?: Platform; format?: "video" | "carousel" | "post" };
+    output: Review & { summary: string };
+  };
+  /** Replaced by `review_content`; kept so chats saved before the change still draw. */
   critique_video: { input: { jobId?: string; videoUrl?: string; fileId?: string; name?: string; subject: string }; output: Review };
   publish: {
     input: { platform: InsightPlatform; jobId?: string; caption: string; visibility?: "private" | "public" };
@@ -58,7 +63,7 @@ export type RelayUITools = {
 };
 
 /** Tools the agent no longer has, kept in the contract only for old saved messages. */
-export type RetiredTools = "scout_niche" | "write_copy" | "make_video" | "plan_week";
+export type RetiredTools = "scout_niche" | "write_copy" | "make_video" | "plan_week" | "critique_video";
 
 /** A video (its MP4 finishes in the browser) or a finished carousel or image. `jobId` is what publish and review take. */
 export type MakeMediaOutput = (RenderedVideo & { kind: "video"; summary: string }) | (MediaSet & { summary: string; jobId: string });

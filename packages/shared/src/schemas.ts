@@ -198,8 +198,14 @@ export const renderedVideoSchema = z.object({
 export type RenderedVideo = z.infer<typeof renderedVideoSchema>;
 
 /** A review of a video: Spark's judgement, grounded in SAM's measurements when it found the subject. */
+export const checkSchema = z.object({ id: z.enum(CHECK_IDS), ok: z.boolean(), note: z.string().optional() });
+
+/**
+ * A review of a video, a carousel or image, a draft or pasted text. `at` on a fix is seconds for a
+ * video, and the slide or paragraph number (1 = the hook, 0 = the caption) for everything else.
+ */
 export const reviewSchema = z.object({
-  source: z.object({ kind: z.enum(["render", "upload"]), id: z.string(), name: z.string() }),
+  source: z.object({ kind: z.enum(["render", "upload", "set", "draft", "text"]), id: z.string(), name: z.string() }),
   score: z.number().min(0).max(100),
   summary: z.string(),
   rubric: z.array(z.object({ label: z.string(), score: z.number().min(0).max(100), note: z.string() })),
@@ -207,8 +213,13 @@ export const reviewSchema = z.object({
   tracking: z
     .object({ concept: z.string(), firstSeenSec: z.number().nullable(), onScreenPct: z.number(), sizePct: z.number() })
     .optional(),
+  /** What the checks in code found, for anything that isn't a video. */
+  checks: z.array(checkSchema).optional(),
+  /** A carousel's or image's slides, to show beside the review. */
+  slides: z.array(z.string().url()).max(10).optional(),
 });
 export type Review = z.infer<typeof reviewSchema>;
+export const reviewUnit = (r: Pick<Review, "source">) => (r.source.kind === "render" || r.source.kind === "upload" ? "sec" : "part");
 
 /* ---------------- canvas ---------------- */
 
