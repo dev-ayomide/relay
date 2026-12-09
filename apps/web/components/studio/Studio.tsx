@@ -14,7 +14,7 @@ import { MemoryTab } from "./MemoryTab";
 
 /**
  * Studio: the project's working material, beside the canvas. Whatever the agent produces lands here
- * (the calendar from plan_week, copy from write_copy, posts from scout_niche) and the user edits it
+ * (the calendar from plan_week, copy from write_copy, posts from research) and the user edits it
  * directly instead of asking in chat. The agent sees the edited calendar on its next request. Memory
  * shows what Relay knows about the brand, with edit and forget.
  */
@@ -350,8 +350,8 @@ function ResearchTab({ wide }: { wide: boolean }) {
   return (
     <div className="p-3">
       <div className="mb-2 flex items-center justify-between gap-2 px-1 text-[12px] text-muted">
-        <span className="min-w-0 truncate">{r.posts.length} posts · #{r.hashtags.join(" #")}</span>
-        <button onClick={() => send("Refresh the niche research")} disabled={chat.busy} className="flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 hover:bg-surface hover:text-ink disabled:opacity-40">
+        <span className="min-w-0 truncate">{r.posts.length} posts · {[r.query ? `“${r.query}”` : "", r.hashtags.length ? `#${r.hashtags.join(" #")}` : ""].filter(Boolean).join(" · ")}</span>
+        <button onClick={() => send(r.query ? `Refresh the research on “${r.query}”` : "Refresh the niche research")} disabled={chat.busy} className="flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 hover:bg-surface hover:text-ink disabled:opacity-40">
           <RefreshCw className="size-3" />Refresh
         </button>
       </div>

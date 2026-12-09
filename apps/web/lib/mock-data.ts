@@ -18,7 +18,7 @@ export const NICHE: NichePost[] = [
   { id: "n3", creator: "@deepwork.daily", platform: "instagram", views: "880k", viewsN: 0.88, er: "6.1%", hook: "The 3‑block day that replaced my to‑do list", why: ["Carousel", "Saves bait", "Framework"], length: "8 slides", bg: ["#B8F2E6", "#5ED0B5"], h: 270 },
   { id: "n4", creator: "@studywithmira", platform: "tiktok", views: "1.1M", viewsN: 1.1, er: "9.4%", hook: "Things that ended my phone addiction (no apps)", why: ["Listicle", "Contrarian"], length: "0:31", bg: ["#FFE29A", "#FFB547"], h: 210 },
   { id: "n5", creator: "@pomo.club", platform: "instagram", views: "640k", viewsN: 0.64, er: "5.3%", hook: "Rate my desk setup for deep work", why: ["Comment bait", "Aesthetic"], length: "0:19", bg: ["#E3E3FF", "#9AA8FF"], h: 290 },
-  { id: "n6", creator: "@deepwork.daily", platform: "facebook", views: "410k", viewsN: 0.41, er: "4.0%", hook: "Why 25 minutes is the wrong number", why: ["Myth‑busting", "Authority"], length: "0:48", bg: ["#FFC2D1", "#F25CA2"], h: 240 },
+  { id: "n6", creator: "Deep Work Daily", platform: "youtube", views: "410k", viewsN: 0.41, er: "4.0%", hook: "Why 25 minutes is the wrong number", why: ["Myth‑busting", "Authority"], length: "0:48", bg: ["#FFC2D1", "#F25CA2"], h: 240 },
 ];
 
 export { DAYS as PLAN_DAYS } from "@relay/shared/schemas";

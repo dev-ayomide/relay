@@ -8,7 +8,8 @@ import { NICHE, VIDEO, type NichePost, type Scene } from "@/lib/mock-data";
 import type { RenderedVideo } from "@relay/shared/schemas";
 import { useRender } from "@/lib/client/use-render";
 import { ReelMedia } from "./ReelMedia";
-import { PlatformIcon, PLATFORM_META, ToolMark, type Platform } from "@/components/icons/brands";
+import { PlatformIcon, PLATFORM_META, SOURCE_META, SourceIcon, ToolMark, type Platform } from "@/components/icons/brands";
+import type { Source } from "@relay/shared/schemas";
 import { FakeFrame, usePlayback, fmt } from "./FakeVideo";
 
 /** `posts` defaults to the sample board; research results pass their own. */
@@ -92,7 +93,7 @@ export function LightboxProvider({ children, onAction }: { children: ReactNode; 
 
 /* ---------------- the player ---------------- */
 
-function Player({ scenes, duration, aspect = "9/16", platform, handle, caption }: { scenes: Scene[]; duration: number; aspect?: string; platform: Platform; handle: string; caption: string }) {
+function Player({ scenes, duration, aspect = "9/16", platform, handle, caption }: { scenes: Scene[]; duration: number; aspect?: string; platform: Platform | Source; handle: string; caption: string }) {
   const pb = usePlayback(duration, scenes);
   const [muted, setMuted] = useState(true);
   const bar = useRef<HTMLDivElement>(null);
@@ -125,7 +126,7 @@ function Player({ scenes, duration, aspect = "9/16", platform, handle, caption }
         ))}
       </div>
       <div className="pointer-events-none absolute inset-x-3 top-6 flex items-center gap-2 text-white">
-        <span className="grid size-7 place-items-center rounded-full bg-white/90"><PlatformIcon platform={platform} size={13} /></span>
+        <span className="grid size-7 place-items-center rounded-full bg-white/90">{platform === "facebook" ? <PlatformIcon platform={platform} size={13} /> : <SourceIcon source={platform} size={13} />}</span>
         <span className="text-[12.5px] font-semibold drop-shadow">{handle}</span>
       </div>
       <AnimatePresence>
@@ -175,26 +176,36 @@ function Stat({ icon: I, label, value }: { icon: typeof Eye; label: string; valu
 }
 
 /**
- * A real TikTok post. Opens on our own poster (the real cover, with play and open buttons) and only
- * loads TikTok's embed player when asked: the embed brings TikTok's cookie prompt and, in some
+ * A real TikTok or YouTube post. Opens on our own poster (the real cover, with play and open buttons)
+ * and only loads the platform's embed player when asked: embeds bring cookie prompts and, in some
  * browsers, an "open in the app" screen, which shouldn't greet someone just browsing the board.
- * https://developers.tiktok.com/doc/embed-player
+ * https://developers.tiktok.com/doc/embed-player · https://developers.google.com/youtube/player_parameters
  */
-function TikTokPlayer({ post }: { post: NichePost }) {
+const EMBED: Partial<Record<Source, (id: string) => string>> = {
+  tiktok: (id) => `https://www.tiktok.com/player/v1/${encodeURIComponent(id)}?autoplay=1&loop=1&rel=0&description=0&music_info=0`,
+  youtube: (id) => `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0`,
+};
+
+function EmbedPlayer({ post }: { post: NichePost }) {
   const [play, setPlay] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const name = SOURCE_META[post.platform].name;
+  const wide = post.platform === "youtube";
   return (
-    <div className="relative h-[min(80vh,740px)] max-w-[calc(100vw-420px)] overflow-hidden rounded-[28px] bg-black shadow-[0_30px_80px_-20px_rgba(0,0,0,0.6)] ring-1 ring-white/10" style={{ aspectRatio: "9/16" }}>
+    <div
+      className={cn("relative max-w-[calc(100vw-420px)] overflow-hidden rounded-[28px] bg-black shadow-[0_30px_80px_-20px_rgba(0,0,0,0.6)] ring-1 ring-white/10", wide ? "w-[min(62vw,960px)]" : "h-[min(80vh,740px)]")}
+      style={{ aspectRatio: wide ? "16/9" : "9/16" }}
+    >
       {post.cover && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={post.cover} alt="" referrerPolicy="no-referrer" className={cn("absolute inset-0 size-full object-cover transition-opacity", play ? "opacity-30" : "opacity-100")} />
       )}
       {play ? (
         <>
-          {!loaded && <div className="absolute inset-0 grid place-items-center text-[12px] text-white/80">Loading TikTok’s player…</div>}
+          {!loaded && <div className="absolute inset-0 grid place-items-center text-[12px] text-white/80">Loading {name}’s player…</div>}
           <iframe
-            src={`https://www.tiktok.com/player/v1/${encodeURIComponent(post.videoId!)}?autoplay=1&loop=1&rel=0&description=0&music_info=0`}
-            title="TikTok video"
+            src={EMBED[post.platform]!(post.videoId!)}
+            title={`${name} video`}
             allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
             referrerPolicy="strict-origin-when-cross-origin"
             onLoad={() => setLoaded(true)}
@@ -207,44 +218,87 @@ function TikTokPlayer({ post }: { post: NichePost }) {
             <Play className="size-6 translate-x-0.5 fill-ink text-ink" />
           </button>
           <div className="flex items-center gap-2 text-[12.5px] font-semibold drop-shadow">
-            <span className="grid size-7 place-items-center rounded-full bg-white/90"><PlatformIcon platform={post.platform} size={13} /></span>
+            <span className="grid size-7 place-items-center rounded-full bg-white/90"><SourceIcon source={post.platform} size={13} /></span>
             {post.creator}
-            <span className="ml-auto flex items-center gap-1 rounded-full bg-black/40 px-2 py-0.5 text-[11px] font-medium backdrop-blur"><Eye className="size-3" />{post.views}</span>
+            <span className="ml-auto flex items-center gap-1 rounded-full bg-black/40 px-2 py-0.5 text-[11px] font-medium backdrop-blur">{post.metric === "likes" ? <Heart className="size-3" /> : <Eye className="size-3" />}{post.views}</span>
           </div>
           <div className="mt-2 line-clamp-3 text-[15px] leading-snug font-semibold drop-shadow">“{post.hook}”</div>
           <div className="mt-4 flex gap-2">
             <button onClick={() => setPlay(true)} className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-white text-[12.5px] font-medium text-ink"><Play className="size-3.5 fill-current" />Play here</button>
             {post.url && (
               <a href={post.url} target="_blank" rel="noopener noreferrer" className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-white/15 text-[12.5px] font-medium backdrop-blur hover:bg-white/25">
-                Open on TikTok<ArrowUpRight className="size-3.5" />
+                Open on {name}<ArrowUpRight className="size-3.5" />
               </a>
             )}
           </div>
-          <div className="mt-2 text-center text-[10.5px] text-white/60">Playing here loads TikTok’s player, which may ask about cookies.</div>
+          <div className="mt-2 text-center text-[10.5px] text-white/60">Playing here loads {name}’s player, which may ask about cookies.</div>
         </div>
       )}
     </div>
   );
 }
 
+/** A real post with no video to play (a Bluesky thread, an image post): its picture or its words. */
+function StillPost({ post }: { post: NichePost }) {
+  const name = SOURCE_META[post.platform].name;
+  return (
+    <div className="relative flex h-[min(80vh,740px)] max-w-[calc(100vw-420px)] flex-col overflow-hidden rounded-[28px] bg-white shadow-[0_30px_80px_-20px_rgba(0,0,0,0.6)] ring-1 ring-white/10" style={{ aspectRatio: "4/5" }}>
+      {post.cover ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={post.cover} alt="" referrerPolicy="no-referrer" className="min-h-0 flex-1 object-cover" />
+      ) : (
+        <div className="grid min-h-0 flex-1 place-items-center px-10">
+          <p className="line-clamp-[12] font-serif text-[28px] leading-[1.15] tracking-tight text-ink">“{post.hook}”</p>
+        </div>
+      )}
+      <div className="flex items-center gap-2 border-t border-line px-5 py-4 text-[12.5px]">
+        <SourceIcon source={post.platform} size={14} />
+        <span className="font-medium">{post.creator}</span>
+        <span className="ml-auto flex items-center gap-1 text-muted">{post.metric === "likes" ? <Heart className="size-3.5" /> : <Eye className="size-3.5" />}{post.views}</span>
+        {post.url && (
+          <a href={post.url} target="_blank" rel="noopener noreferrer" className="ml-2 flex items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-[12px] font-medium text-white">
+            Open on {name}<ArrowUpRight className="size-3.5" />
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function NicheView({ post, onAction }: { post: NichePost; onAction: (t: string) => void }) {
+  const stats = [
+    post.metric === "likes" ? { icon: Heart, label: "Likes", value: post.views } : { icon: Eye, label: "Views", value: post.views },
+    post.metric !== "likes" && post.er ? { icon: Sparkles, label: "Engage", value: post.er } : undefined,
+    post.length ? { icon: Clock, label: "Length", value: post.length } : undefined,
+  ].filter((s) => s !== undefined && !!s.value) as { icon: typeof Eye; label: string; value: string }[];
   return (
     <>
-      {post.videoId ? <TikTokPlayer post={post} /> : <Player scenes={nicheScenes(post)} duration={seconds(post.length)} platform={post.platform} handle={post.creator} caption={`“${post.hook}”`} />}
+      {post.videoId && EMBED[post.platform] ? (
+        <EmbedPlayer post={post} />
+      ) : post.url ? (
+        <StillPost post={post} />
+      ) : (
+        <Player scenes={nicheScenes(post)} duration={seconds(post.length)} platform={post.platform} handle={post.creator} caption={`“${post.hook}”`} />
+      )}
       <Side>
-        <div className="flex items-center gap-2 text-[12px] text-muted"><PlatformIcon platform={post.platform} size={12} />{PLATFORM_META[post.platform].name} · {post.creator}</div>
-        <h3 className="mt-2 font-serif text-[26px] leading-[1.08] tracking-tight">“{post.hook}”</h3>
-        <div className="mt-4 grid grid-cols-3 gap-1.5">
-          <Stat icon={Eye} label="Views" value={post.views} />
-          <Stat icon={Heart} label="Engage" value={post.er} />
-          <Stat icon={Clock} label="Length" value={post.length} />
+        <div className="flex items-center gap-2 text-[12px] text-muted">
+          <SourceIcon source={post.platform} size={12} />
+          {SOURCE_META[post.platform].name} · {post.creator}
+          {post.date && <span className="ml-auto">{new Date(post.date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>}
         </div>
+        <h3 className="mt-2 font-serif text-[26px] leading-[1.08] tracking-tight">“{post.hook}”</h3>
+        {post.beats && <div className="mt-3 inline-flex self-start rounded-full bg-mint/10 px-2.5 py-1 text-[12px] font-medium text-mint">{post.beats}</div>}
+        {stats.length > 0 && (
+          <div className="mt-4 grid grid-cols-3 gap-1.5">
+            {stats.map((st) => <Stat key={st.label} icon={st.icon} label={st.label} value={st.value} />)}
+          </div>
+        )}
         <div className="mt-5 flex items-center gap-1.5 text-[12px] font-medium"><Sparkles className="size-3.5 text-accent" />Why it works</div>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {post.why.map((w) => <span key={w} className="rounded-full bg-accent-soft px-2.5 py-1 text-[12px] text-accent">{w}</span>)}
         </div>
         {post.url ? (
-          <a href={post.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1 text-[12.5px] text-muted underline-offset-2 hover:text-ink hover:underline">Open on {PLATFORM_META[post.platform].name}<ArrowUpRight className="size-3.5" /></a>
+          <a href={post.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1 text-[12.5px] text-muted underline-offset-2 hover:text-ink hover:underline">Open on {SOURCE_META[post.platform].name}<ArrowUpRight className="size-3.5" /></a>
         ) : (
           <p className="mt-3 text-[12.5px] leading-relaxed text-muted">The hook names a specific, slightly embarrassing number in the first second. Viewers stay to see whether theirs is worse.</p>
         )}

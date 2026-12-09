@@ -1,6 +1,6 @@
 import type { UIMessage } from "ai";
 import type { InsightPlatform, InsightsOutput } from "./insights";
-import type { BrandProfile, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review } from "./schemas";
+import type { BrandProfile, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review, Source } from "./schemas";
 
 type Platform = PlanItem["platform"];
 
@@ -11,6 +11,8 @@ type Platform = PlanItem["platform"];
  */
 export type RelayUITools = {
   read_site: { input: { url: string }; output: { summary: string; profile: BrandProfile } };
+  research: { input: ResearchInput; output: ResearchOutput };
+  /** Replaced by `research`; kept so chats saved before the change still draw. */
   scout_niche: { input: { hashtags?: string[] }; output: { summary: string; hashtags: string[]; patterns: NichePattern[]; posts: NichePost[]; note?: string } };
   plan_week: { input: { posts?: number; platforms?: Platform[]; notes?: string }; output: { summary: string; items: PlanItem[] } };
   write_copy: {
@@ -31,6 +33,26 @@ export type RelayUITools = {
     output: { summary: string; saved: { id: string; text: string }[]; refused?: string[]; note?: string };
   };
   forget: { input: { id: string }; output: { summary: string; forgotten: boolean; text?: string; note?: string } };
+};
+
+/** Tools the agent no longer has, kept in the contract only for old saved messages. */
+export type RetiredTools = "scout_niche";
+
+export type ResearchInput = { about: "topic" | "account" | "post"; query: string; platforms?: Source[]; hashtags?: string[]; detail?: "short" | "full" };
+
+/** What each platform managed: how many posts it returned, or why it couldn't help. */
+export type SourceStatus = { platform: Source; found: number; ranked?: "account" | "followers" | "mixed"; cached?: string; error?: string };
+
+export type ResearchOutput = {
+  summary: string;
+  about: ResearchInput["about"];
+  query: string;
+  sources: SourceStatus[];
+  patterns: NichePattern[];
+  posts: NichePost[];
+  /** Hashtags searched on TikTok, if any. */
+  hashtags: string[];
+  note?: string;
 };
 
 /**

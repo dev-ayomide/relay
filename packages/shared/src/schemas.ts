@@ -5,6 +5,9 @@
 import { z } from "zod";
 
 export const PLATFORM = z.enum(["instagram", "tiktok", "facebook"]);
+/** Where research can read public posts from. Wider than PLATFORM: Relay reads YouTube and Bluesky but doesn't post there. */
+export const SOURCE = z.enum(["tiktok", "youtube", "bluesky", "instagram"]);
+export type Source = z.infer<typeof SOURCE>;
 export const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 
 /*
@@ -79,10 +82,12 @@ export type PlanItem = z.infer<typeof planItemSchema>;
 export const nichePostSchema = z.object({
   id: z.string(),
   creator: z.string(),
-  platform: PLATFORM,
+  platform: SOURCE,
+  /** The headline count, formatted: views where the platform shares them, else likes (see `metric`). */
   views: z.string(),
-  /** Views in millions, for bar widths. */
+  /** That count in millions, for bar widths. */
   viewsN: z.number(),
+  metric: z.enum(["views", "likes"]).optional(),
   er: z.string(),
   hook: z.string(),
   why: z.array(z.string()).max(4),
@@ -91,8 +96,14 @@ export const nichePostSchema = z.object({
   h: z.number(),
   cover: z.string().url().optional(),
   url: z.string().url().optional(),
-  /** TikTok video id, used for the embedded player. */
+  /** TikTok or YouTube video id, used for the embedded player. */
   videoId: z.string().optional(),
+  /** When it was posted (ISO). */
+  date: z.string().optional(),
+  /** How far it beat the account's normal, e.g. "12× their usual". */
+  beats: z.string().optional(),
+  /** What "normal" was: the account's own recent posts, or what's typical for its follower count. */
+  basis: z.enum(["account", "followers"]).optional(),
 });
 export type NichePost = z.infer<typeof nichePostSchema>;
 

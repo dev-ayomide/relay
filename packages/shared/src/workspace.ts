@@ -11,7 +11,7 @@ export type Platform = PlanItem["platform"];
 export type Me = { user: { id: string; username: string; role: "owner" | "judge" }; workspace: { id: string; timezone: string } };
 
 export type CopyItem = { id: string; text: string; batch: string; createdAt: number; pinned?: boolean };
-export type ResearchState = { posts: NichePost[]; patterns: NichePattern[]; hashtags: string[]; at: number };
+export type ResearchState = { posts: NichePost[]; patterns: NichePattern[]; hashtags: string[]; at: number; query?: string };
 /** What the Studio panel edits. Tools file their results here too, even with no browser open. */
 export type StudioState = { calendar?: PlanItem[]; library?: CopyItem[]; research?: ResearchState };
 

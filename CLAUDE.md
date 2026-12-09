@@ -12,7 +12,7 @@ Relay is an AI agent that runs social media for one product: it researches, plan
 - [x] Error handling, middleware, structured logs
 - [x] Phase 1: sign-in and foundation (owner still to run with real keys: TikTok link, approvals, deploy)
 - [x] Phase 2: memory and context (Voyage vector search tested locally with the real key; owner still to add a Voyage payment method for more than 3 requests a minute, and to run the BM25 comparison on Neon)
-- [ ] **Phase 3: better tools (next)**
+- [ ] **Phase 3: better tools (in progress)**: `research` across TikTok, YouTube, Bluesky done; Instagram needs the Meta app's business discovery permission. Next: brief, drafts and checks; then media, calendar edits and publish-at
 - [ ] Phase 4: waking up and the inbox
 - [ ] Phase 5: learning
 - [ ] Phase 6: ready for judges

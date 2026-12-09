@@ -2,7 +2,7 @@ import type { InsightsOutput } from "@relay/shared/insights";
 import type { Platform, ToolId } from "@/components/icons/brands";
 import type { AgentRun } from "@/components/vendor/aicss/agent-runs/AgentRuns";
 import type { BrandProfile, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review } from "@relay/shared/schemas";
-import type { RelayUIMessage } from "@relay/shared/ui";
+import type { RelayUIMessage, SourceStatus } from "@relay/shared/ui";
 
 export type CallStatus = "running" | "done" | "error";
 
@@ -35,7 +35,7 @@ export type Msg =
   | { kind: "runs"; id: string; runs: AgentRun[] }
   | { kind: "connect"; id: string; reason?: string }
   /** Real research carries its posts; without them the card shows the sample board. */
-  | { kind: "niche"; id: string; posts?: NichePost[]; patterns?: NichePattern[] }
+  | { kind: "niche"; id: string; posts?: NichePost[]; patterns?: NichePattern[]; sources?: SourceStatus[] }
   | { kind: "plan"; id: string; items?: PlanItem[] }
   | { kind: "error"; id: string; text: string; retryable: boolean }
   /** A video Relay rendered (make_video). */

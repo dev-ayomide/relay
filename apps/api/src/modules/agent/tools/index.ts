@@ -1,9 +1,9 @@
 import type { InferUITools } from "ai";
-import type { RelayUITools } from "@relay/shared/ui";
+import type { RelayUITools, RetiredTools } from "@relay/shared/ui";
 import { BROWSER_TOOLS } from "@relay/shared/browser-tools";
 import type { ToolContext } from "./context";
 import { planWeek, writeCopy } from "./create";
-import { readSite, scoutNiche } from "./research";
+import { readSite, research } from "./research";
 import { publish } from "./publish";
 import { critiqueVideo, makeVideo } from "./media";
 import { getInsights } from "./insights";
@@ -16,7 +16,7 @@ export function createTools(ctx: ToolContext, rec?: RunRecorder) {
   const t = <T extends Parameters<typeof tracked>[2]>(name: string, tool: T) => (rec ? tracked(rec, name, tool, () => ++n) : tool);
   return {
     read_site: t("read_site", readSite(ctx)),
-    scout_niche: t("scout_niche", scoutNiche(ctx)),
+    research: t("research", research(ctx)),
     plan_week: t("plan_week", planWeek(ctx)),
     write_copy: t("write_copy", writeCopy(ctx)),
     make_video: t("make_video", makeVideo(ctx)),
@@ -34,4 +34,4 @@ export type RelayTools = ReturnType<typeof createTools>;
 
 /** Compile-time check: the real tools match the contract the web app draws from (@relay/shared/ui). */
 type Matches<Actual extends Contract, Contract> = Actual;
-export type CheckedTools = Matches<InferUITools<RelayTools>, RelayUITools>;
+export type CheckedTools = Matches<InferUITools<RelayTools>, Omit<RelayUITools, RetiredTools>>;

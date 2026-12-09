@@ -6,8 +6,8 @@ import { CALL, modelFor } from "@/ai/models";
 import type { ToolContext } from "./context";
 import { AppError, reportError } from "@/http/errors";
 import { analyze, describe, label, nicheBenchmark, versusNiche, type AccountData, type InsightPlatform, type InsightsOutput } from "@relay/shared/insights";
-import { lastScrape } from "@/integrations/research/cache";
-import { normalizeHandle, profileTikToks } from "@/integrations/research/tiktok";
+import { ResearchService } from "@/modules/research/service";
+import { normalizeHandle, profileTikToks } from "@/integrations/sources/tiktok-scraper";
 import { facebookPosts, instagramPosts } from "@/integrations/social/meta";
 import { tiktokPosts } from "@/integrations/social/tiktok";
 
@@ -19,6 +19,7 @@ import { tiktokPosts } from "@/integrations/social/tiktok";
  */
 
 const PLATFORMS = ["facebook", "instagram", "tiktok"] as const;
+const research = new ResearchService();
 
 const advice = z.object({
   headline: z.string().max(140).describe("One sentence: the single most important thing these numbers say, with a number"),
@@ -51,9 +52,9 @@ export const getInsights = (ctx: ToolContext) => {
         if (!jobs.length)
           throw new AppError("bad_request", "There's no linked account to read. Link Facebook, Instagram or TikTok, or give me a public TikTok handle (yours or a competitor's).");
 
-        const [settled, research] = await Promise.all([
+        const [settled, niche] = await Promise.all([
           Promise.allSettled(jobs.map((j) => j.run())),
-          project.profile?.hashtags.length ? lastScrape(project.profile.hashtags.slice(0, 3)).catch(() => null) : Promise.resolve(null),
+          project.profile?.hashtags.length ? research.latestForHashtags(project.profile.hashtags.slice(0, 3)).catch(() => undefined) : Promise.resolve(undefined),
         ]);
         abortSignal?.throwIfAborted();
 
@@ -63,7 +64,8 @@ export const getInsights = (ctx: ToolContext) => {
         if (!data.length) throw new AppError("upstream", `Couldn't read any account. ${skipped.map((s) => `${s.what}: ${s.why}`).join(" ")}`);
 
         const stats = data.map((d) => analyze(d));
-        const bench = research ? nicheBenchmark(research.posts) : undefined;
+        // Missing counts were left out of the research, not zeroed; the benchmark only uses posts with views.
+        const bench = niche ? nicheBenchmark(niche.posts.filter((p) => p.counts.views !== undefined).map((p) => ({ views: p.counts.views!, likes: p.counts.likes ?? 0, comments: p.counts.comments ?? 0, shares: p.counts.shares ?? 0 }))) : undefined;
         node.step(`Read ${stats.reduce((n, s) => n + s.posts, 0)} posts · comparing`, 0.7);
 
         const facts = stats.map((s) => describe(s, s.platform === "tiktok" ? bench : undefined)).join("\n\n");

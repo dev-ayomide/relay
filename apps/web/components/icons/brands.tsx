@@ -1,4 +1,5 @@
-import { siInstagram, siFacebook, siTiktok, siYoutube, siX, siElevenlabs, siGoogle } from "simple-icons";
+import { siInstagram, siFacebook, siTiktok, siYoutube, siX, siElevenlabs, siGoogle, siBluesky } from "simple-icons";
+import type { Source } from "@relay/shared/schemas";
 import { cn } from "@/lib/cn";
 
 export type Platform = "instagram" | "facebook" | "tiktok";
@@ -49,6 +50,20 @@ export function PlatformIcon({ platform, size = 16, mode = "glyph", className }:
       )}
     </span>
   );
+}
+
+/** Platforms research reads from, including ones Relay doesn't post to. */
+export const SOURCE_META: Record<Source, { name: string; color: string }> = {
+  tiktok: { name: "TikTok", color: "#0B0B0C" },
+  youtube: { name: "YouTube", color: "#FF0000" },
+  bluesky: { name: "Bluesky", color: "#1185FE" },
+  instagram: { name: "Instagram", color: "#FF0069" },
+};
+
+/** A research platform's glyph: the same marks as PlatformIcon where they overlap. */
+export function SourceIcon({ source, size = 16, className }: { source: Source; size?: number; className?: string }) {
+  if (source === "tiktok" || source === "instagram") return <PlatformIcon platform={source} size={size} className={className} />;
+  return <SimpleIcon path={(source === "youtube" ? siYoutube : siBluesky).path} size={size} color={SOURCE_META[source].color} className={className} />;
 }
 
 export function OtherBrand({ name, size = 16, className }: { name: "youtube" | "x" | "elevenlabs" | "google"; size?: number; className?: string }) {

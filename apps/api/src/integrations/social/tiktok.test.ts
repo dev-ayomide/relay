@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { normalizeHandle } from "@/integrations/research/tiktok";
+import { normalizeHandle } from "@/integrations/sources/tiktok-scraper";
 import { tiktokPosts } from "./tiktok";
 
 describe("normalizeHandle", () => {

@@ -3,12 +3,13 @@ import { z } from "zod";
 import { brandFromSite } from "@/modules/site/service";
 import { canvasNode, runOnNode } from "../canvas";
 import { CALL, modelFor } from "@/ai/models";
-import { nichePatternSchema, type NichePost } from "@relay/shared/schemas";
+import { nichePatternSchema, SOURCE, type NichePost, type Source } from "@relay/shared/schemas";
+import type { ResearchInput, ResearchOutput, SourceStatus } from "@relay/shared/ui";
 import type { ToolContext } from "./context";
-import { topTikToks, type TikTokPost } from "@/integrations/research/tiktok";
-import { lastScrape, saveScrape } from "@/integrations/research/cache";
-import { logger } from "@/config/logger";
-import { AppError, errorDetails } from "@/http/errors";
+import { sources } from "@/integrations/sources";
+import { AppError } from "@/http/errors";
+import { beats, compact, rank, type Ranked } from "@/modules/research/rank";
+import { label, ResearchService, tagsOf } from "@/modules/research/service";
 
 /* ------------------------------------------------------------------ */
 /* read_site                                                           */
@@ -32,7 +33,7 @@ export const readSite = ({ writer }: ToolContext) =>
   });
 
 /* ------------------------------------------------------------------ */
-/* scout_niche                                                         */
+/* research                                                            */
 /* ------------------------------------------------------------------ */
 
 const PALETTE: [string, string][] = [
@@ -44,113 +45,160 @@ const PALETTE: [string, string][] = [
   ["#FFC2D1", "#F25CA2"],
 ];
 const HEIGHTS = [300, 230, 270, 210, 290, 240, 260, 220];
+const ORDER: Source[] = ["tiktok", "youtube", "bluesky", "instagram"];
+const RECENT_DAYS = 90;
 
-const compact = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
-const engagement = (p: TikTokPost) => (p.views ? ((p.likes + p.comments + p.shares + p.saves) / p.views) * 100 : 0);
-/** Views relative to audience size, so a small account's breakout beats a big account's average post. */
-const outlier = (p: TikTokPost) => p.views / Math.sqrt((p.followers ?? 0) + 5_000);
+const service = new ResearchService();
+
+const clock = (s?: number) => (s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "");
+const day = (iso: string) => (iso ? iso.slice(0, 10) : "date unknown");
+const engagement = (p: Ranked) => {
+  const { views, likes, comments, shares } = p.counts;
+  return views ? `${((((likes ?? 0) + (comments ?? 0) + (shares ?? 0)) / views) * 100).toFixed(1)}%` : likes !== undefined ? `${compact(likes)} likes` : "";
+};
 
 const annotation = z.object({
-  summary: z.string().max(800).describe("2 sentences: what's working in this niche right now, with one number"),
-  patterns: z.array(nichePatternSchema).min(2).max(5),
+  summary: z.string().max(800).describe("2 sentences: what's working right now, with one number and the platforms it holds on"),
+  patterns: z.array(nichePatternSchema).min(1).max(5),
   posts: z
     .array(
       z.object({
         id: z.string(),
-        hook: z.string().max(200).describe("The post's hook as a viewer would read it in the first second, at most 12 words"),
+        hook: z.string().max(200).describe("The post's hook as a viewer meets it in the first second, at most 12 words"),
         why: z.array(z.string().max(60)).min(1).max(3).describe("1-3 tags for why it works, 1-3 words each, e.g. 'Confession hook'"),
       }),
     )
     .describe("One entry per post in TOP, same ids"),
 });
 
-export const scoutNiche = ({ writer, project }: ToolContext) =>
+/**
+ * The best posts to show: each platform's top post first, so every platform that answered is seen,
+ * then the rest by rank, at most two per account so one creator can't fill the board.
+ */
+export function pick(ranked: Ranked[], n: number) {
+  const out: Ranked[] = [];
+  const per = new Map<string, number>();
+  const take = (p: Ranked) => {
+    out.push(p);
+    per.set(`${p.platform}:${p.author}`, (per.get(`${p.platform}:${p.author}`) ?? 0) + 1);
+  };
+  for (const platform of ORDER) {
+    const best = ranked.find((p) => p.platform === platform);
+    if (best && out.length < n) take(best);
+  }
+  for (const p of ranked) if (out.length < n && !out.includes(p) && (per.get(`${p.platform}:${p.author}`) ?? 0) < 2) take(p);
+  return out.sort((a, b) => ranked.indexOf(a) - ranked.indexOf(b));
+}
+
+function line(p: Ranked, i: number) {
+  const count = p.value === undefined ? "" : `${compact(p.value)} ${p.metric}`;
+  const vs = beats(p) ?? (p.normal ? "about its usual" : "no baseline");
+  return `- id=${i} ${label(p.platform)} ${p.format} by ${p.author}, ${day(p.postedAt)}: ${count} (${vs}). "${p.text.replace(/\s+/g, " ").slice(0, 220)}"`;
+}
+
+function titleFor({ about, query }: Pick<ResearchInput, "about" | "query">) {
+  const q = query.length > 28 ? `${query.slice(0, 27)}…` : query;
+  return about === "topic" ? `Research “${q}”` : about === "account" ? `Study ${q.startsWith("@") ? q : `@${q}`}` : "Study a post";
+}
+
+export const research = ({ writer, project, accounts }: ToolContext) =>
   tool({
     description:
-      "Research what's working in the product's niche right now: pulls top recent TikToks for niche hashtags, ranks them by views " +
-      "relative to follower count, and groups their hooks into patterns. Shows a board of real posts to the user.",
+      "Research what's working on social media right now. about='topic' searches a subject across TikTok, YouTube and Bluesky; " +
+      "about='account' studies one account (a competitor, a creator); about='post' studies a single post from its link. " +
+      "Posts are ranked by how far they beat their own account's usual numbers. Every post comes with its platform, date and link: " +
+      "cite them, and say which platforms couldn't answer rather than guessing for them. Shows a board of real posts to the user.",
     inputSchema: z.object({
-      hashtags: z.array(z.string()).max(3).optional().describe("Niche hashtags without '#'. Defaults to the brand profile's hashtags."),
+      about: z.enum(["topic", "account", "post"]),
+      query: z.string().min(1).max(200).describe("Topic words ('focus apps'), a handle ('@flowtime'), or a post link"),
+      platforms: z.array(SOURCE).min(1).max(4).optional().describe("Only these platforms. Default: every platform that can answer"),
+      hashtags: z.array(z.string()).max(3).optional().describe("TikTok hashtags to search as well, without '#'. Pass the brand's niche hashtags when researching its own niche"),
+      detail: z.enum(["short", "full"]).optional().describe("short (default): hooks, numbers and links; full: also each post's text"),
     }),
-    execute: async ({ hashtags }, { toolCallId, abortSignal }) => {
-      const tags = (hashtags?.length ? hashtags : project.profile?.hashtags ?? []).slice(0, 3);
-      const node = canvasNode(writer, { action: "scout", title: "Scan the niche", call: toolCallId });
-      node.start(tags.length ? `Searching #${tags.join(" #")}` : "Finding niche hashtags");
+    execute: async (input, { toolCallId, abortSignal }): Promise<ResearchOutput> => {
+      const all = sources({ instagram: accounts.instagram });
+      const asked = (input.platforms?.length ? input.platforms : ORDER).filter((p) => all[p].supports.includes(input.about) || input.platforms?.includes(p));
+      const node = canvasNode(writer, { action: "scout", title: titleFor(input), call: toolCallId });
+      node.start(`Searching ${asked.map(label).join(", ")}`);
 
       return runOnNode(node, async () => {
-        if (!tags.length) throw new AppError("bad_request", "No hashtags to search. Read the site first or give me some.");
-        // Live scrape; if the scraper fails, fall back to the last good one for these hashtags (and say so).
-        let cachedAt: string | undefined;
-        let all: TikTokPost[];
-        try {
-          all = await topTikToks(tags, { perTag: 12, signal: abortSignal });
-          await saveScrape(tags, all);
-        } catch (e) {
-          if (abortSignal?.aborted) throw e;
-          const snap = await lastScrape(tags);
-          if (!snap) throw e;
-          logger.warn("Live research failed; using the cached scrape", { error: errorDetails(e) });
-          cachedAt = snap.at;
-          node.step(`Live search failed; using research from ${ago(snap.at)}`, 0.4);
-          all = snap.posts;
-        }
-        const creators = new Set(all.map((p) => p.author)).size;
-        node.step(`Read ${all.length} posts from ${creators} creators`, 0.6);
+        const hashtags = tagsOf(input.hashtags);
+        const { posts: found, statuses } = await service.gather(
+          asked.map((p) => all[p]),
+          { about: input.about, query: input.query, hashtags, signal: abortSignal },
+        );
+        const answered = statuses.filter((s) => s.found > 0);
+        if (!answered.length) throw new AppError("upstream", `No posts found. ${statuses.map((s) => `${label(s.platform)}: ${s.error ?? "nothing matched"}`).join(" ")}`, { retryable: false });
+        node.step(`Read ${found.length} posts from ${answered.map((s) => label(s.platform)).join(", ")}`, 0.55);
 
-        const ranked = [...all].sort((a, b) => outlier(b) - outlier(a));
-        const top = ranked.slice(0, 8);
-        node.step("Grouping hook patterns", 0.8);
-
+        // TikTok's search isn't limited by date the way the others are: keep topic research recent.
+        const since = Date.now() - RECENT_DAYS * 86_400_000;
+        const ranked = rank(input.about === "topic" ? found.filter((p) => !p.postedAt || Date.parse(p.postedAt) >= since) : found);
+        if (!ranked.length) throw new AppError("upstream", `Nothing from the last ${RECENT_DAYS} days matched.`, { retryable: false });
+        const top = pick(ranked, input.detail === "full" ? 12 : 8);
+        node.step("Finding the patterns", 0.8);
         const { output } = await generateText({
           ...CALL,
           model: modelFor("subtask"),
           abortSignal,
           output: Output.object({ schema: annotation }),
-          system: `You analyse short-form video for ${project.name} (${project.tagline}). Be concrete and brief.`,
-          prompt:
-            `TOP (annotate each):\n${top.map(line).join("\n")}\n\n` +
-            `OTHERS (for patterns only):\n${ranked.slice(8, 24).map(line).join("\n")}`,
+          system: `You analyse social media posts for ${project.name} (${project.tagline}). Be concrete and brief. Use only the posts given.`,
+          prompt: `TOP (annotate each):\n${top.map(line).join("\n")}\n\nOTHERS (for patterns only):\n${ranked.filter((p) => !top.includes(p)).slice(0, 16).map((p, i) => line(p, i + 100)).join("\n")}`,
         });
 
         const notes = new Map(output.posts.map((p) => [p.id, p]));
         const posts: NichePost[] = top.map((p, i) => ({
-          id: p.id,
-          creator: `@${p.author}`,
-          platform: "tiktok",
-          views: compact(p.views),
-          viewsN: p.views / 1e6,
-          er: `${engagement(p).toFixed(1)}%`,
-          hook: notes.get(p.id)?.hook ?? (p.caption.split(/[.!?\n]/)[0] || "Untitled").slice(0, 90),
-          why: notes.get(p.id)?.why ?? [],
+          id: `${p.platform}:${p.id}`,
+          creator: p.author.startsWith("@") || p.platform === "youtube" ? p.author : `@${p.author}`,
+          platform: p.platform,
+          views: p.value === undefined ? "–" : compact(p.value),
+          viewsN: (p.value ?? 0) / 1e6,
+          metric: p.metric,
+          er: engagement(p),
+          hook: notes.get(String(i))?.hook ?? (p.text.split(/[.!?\n]/)[0] || "Untitled").slice(0, 90),
+          why: notes.get(String(i))?.why ?? [],
           length: clock(p.seconds),
           bg: PALETTE[i % PALETTE.length],
           h: HEIGHTS[i % HEIGHTS.length],
-          cover: p.cover,
+          ...(p.cover ? { cover: p.cover } : {}),
           url: p.url,
-          videoId: p.id,
+          ...(p.videoId ? { videoId: p.videoId } : {}),
+          ...(p.postedAt ? { date: p.postedAt } : {}),
+          ...(beats(p) ? { beats: beats(p) } : {}),
+          ...(p.basis ? { basis: p.basis } : {}),
         }));
 
+        const missing = statuses.filter((s) => s.error && !s.cached).map((s) => `${label(s.platform)} (${s.error})`);
+        const stale = statuses.filter((s) => s.cached).map((s) => `${label(s.platform)} failed live, so its posts are from ${day(s.cached!)}`);
+        const note = [missing.length ? `Couldn't use: ${missing.join("; ")}.` : "", stale.length ? `${stale.join("; ")}. Tell the user.` : ""].filter(Boolean).join(" ");
         const lead = output.patterns[0];
-        node.done(`${output.patterns.length} patterns · ${lead ? `${lead.name} leads` : `${posts.length} posts`}`, {
-          posts,
-        });
+        node.done(`${posts.length} posts · ${answered.map((s) => label(s.platform)).join(", ")}${lead ? ` · ${lead.name} leads` : ""}`, { posts: posts.slice(0, 8) });
         return {
           summary: output.summary,
-          hashtags: tags,
+          about: input.about,
+          query: input.query,
+          sources: statuses,
           patterns: output.patterns,
           posts,
-          ...(cachedAt ? { note: `Live TikTok search failed, so this uses the last research for these hashtags, from ${ago(cachedAt)}. Tell the user.` } : {}),
+          hashtags,
+          ...(note ? { note } : {}),
         };
       });
     },
+    toModelOutput: ({ input, output }) => ({ type: "text" as const, value: forModel(output, input.detail === "full") }),
   });
 
-function ago(iso: string) {
-  const h = Math.round((Date.now() - Date.parse(iso)) / 3_600_000);
-  return h < 1 ? "the last hour" : h < 48 ? `${h} hour${h === 1 ? "" : "s"} ago` : `${Math.round(h / 24)} days ago`;
-}
-
-function line(p: TikTokPost) {
-  return `- id=${p.id} @${p.author} (${compact(p.followers ?? 0)} followers) ${compact(p.views)} views, ${engagement(p).toFixed(1)}% eng, ${Math.round(p.seconds)}s: "${p.caption.replace(/\s+/g, " ").slice(0, 220)}"`;
+/** What the model reads: the findings with links and dates, not the board's colours and sizes. */
+export function forModel(o: ResearchOutput, full: boolean) {
+  const status = (s: SourceStatus) => `${label(s.platform)}: ${s.found ? `${s.found} posts${s.cached ? ` (saved ${day(s.cached)})` : ""}` : `none (${s.error ?? "nothing matched"})`}`;
+  return [
+    o.summary,
+    `Sources: ${o.sources.map(status).join("; ")}`,
+    `Patterns: ${o.patterns.map((p) => `${p.name} (${p.share}%): ${p.why}`).join(" | ")}`,
+    "Posts:",
+    ...o.posts.map((p) => `- ${label(p.platform)} ${p.creator}, ${p.date ? day(p.date) : "date unknown"}, ${p.views} ${p.metric ?? "views"}${p.beats ? `, ${p.beats}` : ""}: "${p.hook}"${full && p.why.length ? ` [${p.why.join(", ")}]` : ""} ${p.url ?? ""}`),
+    o.note ?? "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }

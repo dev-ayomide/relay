@@ -1,6 +1,6 @@
 import { BROWSER_TOOL_NAMES, type BrowserToolName } from "@relay/shared/browser-tools";
 import type { BrandProfile, NodePart, RenderedVideo, Review } from "@relay/shared/schemas";
-import type { RecallOutput, RelayPart, RelayUIMessage } from "@relay/shared/ui";
+import type { RecallOutput, RelayPart, RelayUIMessage, SourceStatus } from "@relay/shared/ui";
 import type { Msg, ToolCall } from "@/lib/types";
 import type { InsightsOutput } from "@relay/shared/insights";
 
@@ -31,7 +31,7 @@ export type View = {
 /** When each tool call started and ended, kept by the caller across chunks (parts carry no times). */
 export type Clock = Map<string, { start: number; end?: number }>;
 
-export type ServerTool = "read_site" | "scout_niche" | "plan_week" | "write_copy" | "make_video" | "critique_video" | "get_insights" | "recall" | "remember" | "forget";
+export type ServerTool = "read_site" | "research" | "scout_niche" | "plan_week" | "write_copy" | "make_video" | "critique_video" | "get_insights" | "recall" | "remember" | "forget";
 export type ToolOutput = { toolCallId: string; name: ServerTool; output: unknown };
 type ToolPart = Extract<RelayPart, { toolCallId: string }>;
 
@@ -42,6 +42,14 @@ const ROW: Record<ServerTool, { via: ToolCall["via"]; action: NodePart["action"]
   get_insights: { via: "analytics", action: "report", label: (i) => (i.handle ? `Reading ${String(i.handle).startsWith("@") ? "" : "@"}${String(i.handle)} and your accounts` : "Reading your accounts") },
   make_video: { via: "core", action: "create", label: (i) => `Making a ${Number(i.seconds ?? 5)}s video` },
   critique_video: { via: "core", action: "critique", label: (i) => (i.subject ? `Reviewing the video (tracking “${String(i.subject)}”)` : "Reviewing the video") },
+  research: {
+    via: "scraper",
+    action: "scout",
+    label: (i) => {
+      const q = short(String(i.query ?? ""), 40);
+      return i.about === "account" ? `Studying ${q.startsWith("@") ? q : `@${q}`}` : i.about === "post" ? "Studying a post" : q ? `Researching “${q}”` : "Researching";
+    },
+  },
   scout_niche: {
     via: "scraper",
     action: "scout",
@@ -101,7 +109,7 @@ function row(p: ToolPart, name: ServerTool, clock: Clock, now: number): ToolCall
 }
 
 /** Which tool made each type of saved work, so recalled work is drawn with the same card. */
-const MADE_BY: Record<string, ServerTool> = { copy: "write_copy", plan: "plan_week", video: "make_video", review: "critique_video", insights: "get_insights", research: "scout_niche", profile: "read_site" };
+const MADE_BY: Record<string, ServerTool> = { copy: "write_copy", plan: "plan_week", video: "make_video", review: "critique_video", insights: "get_insights", research: "research", profile: "read_site" };
 
 /** The card a finished server tool shows under its row, if any. */
 function card(p: ToolPart, name: ServerTool, id: string): Msg | null {
@@ -118,9 +126,10 @@ function card(p: ToolPart, name: ServerTool, id: string): Msg | null {
 function cardFor(name: ServerTool, output: unknown, id: string): Msg | null {
   const p = { output };
   switch (name) {
+    case "research":
     case "scout_niche": {
-      const o = p.output as { posts: Extract<Msg, { kind: "niche" }>["posts"]; patterns: Extract<Msg, { kind: "niche" }>["patterns"] };
-      return { kind: "niche", id, posts: o.posts, patterns: o.patterns };
+      const o = p.output as { posts: Extract<Msg, { kind: "niche" }>["posts"]; patterns: Extract<Msg, { kind: "niche" }>["patterns"]; sources?: SourceStatus[] };
+      return { kind: "niche", id, posts: o.posts, patterns: o.patterns, ...(o.sources ? { sources: o.sources } : {}) };
     }
     case "plan_week":
       return { kind: "plan", id, items: (p.output as { items: Extract<Msg, { kind: "plan" }>["items"] }).items };

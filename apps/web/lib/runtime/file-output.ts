@@ -16,9 +16,10 @@ export function fileOutput(p: Project, o: ToolOutput): Project {
       const added: CopyItem[] = items.map((text, i) => ({ id: `${o.toolCallId}-${i}`, text, batch: title, createdAt: now }));
       return { ...p, library: [...added, ...(p.library ?? [])].slice(0, 200) };
     }
+    case "research":
     case "scout_niche": {
-      const { posts, patterns, hashtags } = o.output as { posts: NichePost[]; patterns: NichePattern[]; hashtags: string[] };
-      return { ...p, research: { posts, patterns, hashtags, at: Date.now() } };
+      const { posts, patterns, hashtags, query } = o.output as { posts: NichePost[]; patterns: NichePattern[]; hashtags: string[]; query?: string };
+      return { ...p, research: { posts, patterns, hashtags, ...(query ? { query } : {}), at: Date.now() } };
     }
     default:
       return p;

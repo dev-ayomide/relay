@@ -13,7 +13,7 @@ import { handleFor, useStore } from "@/lib/store";
 import { ThinkingFold } from "@/components/agent/Thinking";
 import { ToolRows } from "@/components/agent/ToolCalls";
 import { ConnectCards } from "@/components/onboarding/Connect";
-import { NicheMasonry } from "@/components/content/Niche";
+import { NicheMasonry, SourceStrip } from "@/components/content/Niche";
 import { VideoPhone } from "@/components/content/Video";
 import { CritiqueScore } from "@/components/content/Critique";
 import { PlanBoard, PostedSummary } from "@/components/content/Plan";
@@ -130,6 +130,7 @@ export function Message({ m }: { m: Msg }) {
               ))}
             </div>
           ) : null}
+          {m.sources?.length ? <SourceStrip sources={m.sources} /> : null}
           <NicheMasonry posts={m.posts} />
           {m.posts && <CardFooter label={`${m.posts.length} posts · saved to Research`} action="Open Research" onClick={() => openStudio("research")} bare />}
         </motion.div>

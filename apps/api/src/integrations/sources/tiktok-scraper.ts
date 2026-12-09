@@ -14,10 +14,10 @@ const ACTOR = "clockworks~tiktok-scraper";
 const rawPost = z.object({
   id: z.string(),
   text: z.string().default(""),
-  playCount: z.number().default(0),
-  diggCount: z.number().default(0),
-  commentCount: z.number().default(0),
-  shareCount: z.number().default(0),
+  playCount: z.number().optional(),
+  diggCount: z.number().optional(),
+  commentCount: z.number().optional(),
+  shareCount: z.number().optional(),
   collectCount: z.number().optional(),
   webVideoUrl: z.string().url().optional(),
   createTimeISO: z.string().optional(),
@@ -43,6 +43,9 @@ export type TikTokPost = {
   url?: string;
   /** When it was posted (ISO), if the scraper said. */
   at?: string;
+  slideshow?: boolean;
+  /** The counts as the scraper gave them: one it left out stays out, where the fields above read 0. */
+  counts: { views?: number; likes?: number; comments?: number; shares?: number };
 };
 
 export async function topTikToks(hashtags: string[], opts: { perTag?: number; signal?: AbortSignal } = {}): Promise<TikTokPost[]> {
@@ -51,6 +54,19 @@ export async function topTikToks(hashtags: string[], opts: { perTag?: number; si
   const posts = await scrape({ hashtags: tags, resultsPerPage: opts.perTag ?? 12 }, opts.signal);
   if (!posts.length) throw new AppError("upstream", `No public TikToks found for #${tags.join(", #")}.`, { retryable: false });
   return posts.sort((a, b) => b.views - a.views);
+}
+
+/** Top TikToks for a search phrase, as TikTok's own search ranks them. */
+export async function searchTikToks(query: string, opts: { count?: number; signal?: AbortSignal } = {}): Promise<TikTokPost[]> {
+  const q = query.trim().slice(0, 100);
+  if (!q) throw new AppError("bad_request", "Give me something to search for on TikTok.");
+  return scrape({ searchQueries: [q], resultsPerPage: opts.count ?? 20, searchSection: "/video" }, opts.signal);
+}
+
+/** One TikTok post by its link. */
+export async function tiktokPost(url: string, signal?: AbortSignal): Promise<TikTokPost[]> {
+  if (!/^https:\/\/(www\.|vm\.|vt\.)?tiktok\.com\//i.test(url)) throw new AppError("bad_request", "That isn't a TikTok link.");
+  return scrape({ postURLs: [url], resultsPerPage: 1 }, signal, { keepAds: true });
 }
 
 /** A public TikTok account's latest posts (newest first). Private or missing accounts return none. */
@@ -101,15 +117,17 @@ async function scrape(input: Record<string, unknown>, signal?: AbortSignal, o: {
       caption: p.data.text,
       author: p.data.authorMeta?.name ?? "unknown",
       followers: p.data.authorMeta?.fans,
-      views: p.data.playCount,
-      likes: p.data.diggCount,
-      comments: p.data.commentCount,
-      shares: p.data.shareCount,
+      views: p.data.playCount ?? 0,
+      likes: p.data.diggCount ?? 0,
+      comments: p.data.commentCount ?? 0,
+      shares: p.data.shareCount ?? 0,
       saves: p.data.collectCount ?? 0,
       seconds: p.data.videoMeta?.duration ?? 0,
       cover: p.data.videoMeta?.coverUrl,
       url: p.data.webVideoUrl,
       at: p.data.createTimeISO,
+      slideshow: p.data.isSlideshow,
+      counts: { views: p.data.playCount, likes: p.data.diggCount, comments: p.data.commentCount, shares: p.data.shareCount },
     });
   }
   return posts;

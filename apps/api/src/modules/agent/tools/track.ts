@@ -1,6 +1,7 @@
 import type { Tool } from "ai";
 import type { StudioState } from "@relay/shared/workspace";
-import type { BrandProfile, NichePattern, NichePost, PlanItem } from "@relay/shared/schemas";
+import type { BrandProfile, PlanItem } from "@relay/shared/schemas";
+import type { ResearchOutput } from "@relay/shared/ui";
 import { optional } from "@/utils/attempt";
 import { errorDetails } from "@/http/errors";
 import type { RunRepository } from "../repository";
@@ -19,7 +20,7 @@ export type RunRecorder = {
 
 const TYPE: Record<string, string> = {
   read_site: "profile",
-  scout_niche: "research",
+  research: "research",
   plan_week: "plan",
   write_copy: "copy",
   make_video: "video",
@@ -81,9 +82,9 @@ export async function file(rec: Pick<RunRecorder, "updateStudio" | "setProfile">
       const added = items.map((text, i) => ({ id: `${toolCallId}-${i}`, text, batch: title, createdAt: now }));
       return rec.updateStudio((s) => ({ ...s, library: [...added, ...(s.library ?? []).filter((x) => !added.some((a) => a.id === x.id))].slice(0, 200) }));
     }
-    case "scout_niche": {
-      const { posts, patterns, hashtags } = output as { posts: NichePost[]; patterns: NichePattern[]; hashtags: string[] };
-      return rec.updateStudio((s) => ({ ...s, research: { posts, patterns, hashtags, at: Date.now() } }));
+    case "research": {
+      const { posts, patterns, hashtags, query } = output as ResearchOutput;
+      return rec.updateStudio((s) => ({ ...s, research: { posts, patterns, hashtags, query, at: Date.now() } }));
     }
   }
 }

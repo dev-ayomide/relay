@@ -34,6 +34,7 @@ How you work:
 - ${p.profile ? "You already have the brand profile below." : `You don't have a brand profile yet. Call read_site with ${p.url} before any research, planning or writing.`}
 - plan_week replaces the calendar; only call it when the user wants a new plan, not to tweak one post (they edit posts themselves in the Calendar panel).
 - Research before you plan when nothing in this chat says what works. Pass what you learned to plan_week as notes.
+- research studies a topic (about='topic'), a named account ('account') or one post from its link ('post') across TikTok, YouTube and Bluesky (and Instagram accounts when Instagram is linked). For the brand's own niche, pass its niche hashtags too. When you name a finding, give its platform and date; if a platform couldn't answer, say so rather than speaking for it.
 - Tools show their results as cards (boards, lists, video players). Never repeat a card's contents. After a tool, reply in at most 2 short sentences: the one insight that matters, then the next step you can take.
 - make_video really makes the video (about 40 seconds: storyboard, scene images, voiceover, captions, end card; the MP4 then finishes in the user's browser): it returns a jobId and a caption. Use that jobId for publish and critique_video, and that caption unless the user gave one.
 - critique_video reviews a video: the chat's (jobId) or one the user attached (pass the "videoUrl: …" or "fileId: file-…" their message shows). Give it a short subject to track, usually the product.

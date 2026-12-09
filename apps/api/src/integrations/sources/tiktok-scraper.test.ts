@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/config/env", () => ({ env: { apifyToken: "test-token" } }));
-const { profileTikToks, topTikToks } = await import("./tiktok");
+const { profileTikToks, topTikToks } = await import("./tiktok-scraper");
 
 const item = (id: string, o: Record<string, unknown> = {}) => ({
   id,

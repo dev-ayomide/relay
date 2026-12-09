@@ -3,7 +3,7 @@ import { AppError } from "@/http/errors";
 import type { InsightsOutput } from "@relay/shared/insights";
 import type { ToolContext } from "./context";
 
-// Every network edge is mocked: the platforms, the scraper, the research cache and the model.
+// Every network edge is mocked: the platforms, the scraper, the research service and the model.
 const facebookPosts = vi.fn();
 const profileTikToks = vi.fn();
 const lastScrape = vi.fn();
@@ -11,8 +11,8 @@ const generateText = vi.fn();
 
 vi.mock("@/integrations/social/meta", () => ({ facebookPosts: (...a: unknown[]) => facebookPosts(...a), instagramPosts: vi.fn() }));
 vi.mock("@/integrations/social/tiktok", () => ({ freshTikTok: vi.fn(), tiktokPosts: vi.fn() }));
-vi.mock("@/integrations/research/tiktok", async (orig) => ({ ...(await orig<typeof import("@/integrations/research/tiktok")>()), profileTikToks: (...a: unknown[]) => profileTikToks(...a) }));
-vi.mock("@/integrations/research/cache", () => ({ lastScrape: (...a: unknown[]) => lastScrape(...a) }));
+vi.mock("@/integrations/sources/tiktok-scraper", async (orig) => ({ ...(await orig<typeof import("@/integrations/sources/tiktok-scraper")>()), profileTikToks: (...a: unknown[]) => profileTikToks(...a) }));
+vi.mock("@/modules/research/service", () => ({ ResearchService: class { latestForHashtags = (...a: unknown[]) => lastScrape(...a); } }));
 vi.mock("@/ai/models", () => ({ CALL: {}, modelFor: () => "test-model" }));
 vi.mock("ai", async (orig) => ({ ...(await orig<typeof import("ai")>()), generateText: (...a: unknown[]) => generateText(...a) }));
 
@@ -38,7 +38,7 @@ function run(input: { handle?: string }, accounts: ToolContext["accounts"] = {})
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
-  lastScrape.mockResolvedValue({ at: recent, posts: [1, 2, 3].map((i) => ({ views: i * 10_000, likes: i * 500, comments: 0, shares: 0, saves: 0 })) });
+  lastScrape.mockResolvedValue({ fetchedAt: new Date(recent), posts: [1, 2, 3].map((i) => ({ counts: { views: i * 10_000, likes: i * 500, comments: 0, shares: 0 } })) });
   generateText.mockResolvedValue({ output: { headline: "Views are up 20%.", takeaways: ["Best post: 15k views."], next: ["Post the confession format again."] } });
 });
 
@@ -88,7 +88,7 @@ describe("get_insights", () => {
   });
 
   it("works without research: no benchmark, no comparison", async () => {
-    lastScrape.mockResolvedValue(null);
+    lastScrape.mockResolvedValue(undefined);
     facebookPosts.mockResolvedValue({ name: "Tempo", followers: 50, posts: [{ id: "a", caption: "Hi", at: recent, likes: 4, comments: 1, shares: 0 }] });
     const r = await run({}, { facebook: { pageId: "1", name: "Tempo", token: "t" } }).out;
     expect(r.benchmark).toBeUndefined();

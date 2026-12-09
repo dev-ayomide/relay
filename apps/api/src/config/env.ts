@@ -35,6 +35,8 @@ export const env = {
   /** Vercel Blob: lets the browser upload review videos directly (past the 4.5 MB function body limit). */
   blobToken: read("BLOB_READ_WRITE_TOKEN"),
   apifyToken: read("APIFY_TOKEN"),
+  /** YouTube Data API: 10,000 units a day; a search costs 100, a lookup 1. */
+  youtubeKey: read("YOUTUBE_API_KEY"),
   /** Signs the per-visitor usage cookie. */
   usageSecret: read("APPROVAL_SECRET") ?? read("SESSION_SECRET"),
   /** Signs tool approvals, so a browser can't send back a forged "approved". */

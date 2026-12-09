@@ -37,6 +37,16 @@ describe("project (stream → view)", () => {
     expect(v.browserCalls).toEqual([]);
   });
 
+  it("draws research with its platforms, and still draws chats saved before research replaced scout_niche", () => {
+    const sources = [{ platform: "tiktok" as const, found: 20 }, { platform: "youtube" as const, found: 0, error: "no key" }];
+    const v = project(msg([{ type: "tool-research", toolCallId: "r1", state: "output-available", input: { about: "topic", query: "focus apps" }, output: { summary: "Honest numbers win", about: "topic", query: "focus apps", sources, patterns: [], posts: [post], hashtags: [] } }]), new Map(), 1);
+    const row = v.msgs[0];
+    expect(row.kind === "tools" && row.calls[0]).toMatchObject({ fn: "research", title: "Researching “focus apps”" });
+    expect(v.msgs[1]).toMatchObject({ kind: "niche", posts: [post], sources });
+    const account = project(msg([{ type: "tool-research", toolCallId: "r2", state: "input-available", input: { about: "account", query: "flowtime" } }]), new Map(), 1);
+    expect(account.activity).toBe("Studying @flowtime");
+  });
+
   it("keeps ids stable as the message grows, so redraws replace rather than append", () => {
     const clock: Clock = new Map();
     const first = project(msg([{ type: "text", text: "Hi", state: "streaming" }]), clock, 1);

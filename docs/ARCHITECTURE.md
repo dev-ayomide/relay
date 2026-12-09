@@ -53,7 +53,7 @@ Each tool is a `tool({ description, inputSchema, execute })` in [`apps/api/src/m
 | Tool | What it does | Built on |
 |---|---|---|
 | `read_site` | Site → brand profile (audience, voice, pillars, hashtags) | Jina Reader + Muse Ember |
-| `scout_niche` | Top recent TikToks for the niche, ranked and grouped into hook patterns | Apify + Ember |
+| `research` | A topic, account or post across TikTok, YouTube, Bluesky and Instagram (business accounts), ranked against each account's normal and grouped into hook patterns. Results are cached per platform in `research_snapshot` | Apify, YouTube Data API, Bluesky AppView, Meta Graph + Ember |
 | `plan_week` | A week's calendar (count defaults to the user's posts-per-week goal) | Ember |
 | `write_copy` | Hooks, captions, hashtag sets or script beats | Ember |
 | `make_video` | A video *story*: scenes, voiceover, captions, end card (§4) | Ember, Muse Image, ElevenLabs, Jina |

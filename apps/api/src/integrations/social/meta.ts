@@ -238,3 +238,19 @@ export async function instagramPosts(userId: string, token: string, signal?: Abo
     posts: media.data.map((m) => ({ id: m.id, caption: m.caption ?? "", at: m.timestamp, url: m.permalink, cover: m.thumbnail_url ?? (m.media_type === "IMAGE" ? m.media_url : undefined), likes: m.like_count ?? 0, comments: m.comments_count ?? 0, shares: 0 })),
   };
 }
+
+type DiscoveredMedia = { id: string; caption?: string; timestamp?: string; permalink?: string; thumbnail_url?: string; media_url?: string; media_type?: string; like_count?: number; comments_count?: number; view_count?: number };
+
+/**
+ * Another Instagram business or creator account's public numbers, through the user's own linked
+ * account (business discovery). Needs the app's business discovery permission.
+ */
+export async function instagramDiscovery(userId: string, token: string, username: string, signal?: AbortSignal) {
+  const fields = `business_discovery.username(${username}){username,followers_count,media.limit(25){id,caption,timestamp,permalink,thumbnail_url,media_url,media_type,like_count,comments_count,view_count}}`;
+  const { business_discovery: b } = await graph<{ business_discovery: { username: string; followers_count?: number; media?: { data: DiscoveredMedia[] } } }>(userId, `look up @${username} on Instagram`, {
+    params: { fields },
+    token,
+    signal,
+  });
+  return { username: b.username, followers: b.followers_count, media: b.media?.data ?? [] };
+}
