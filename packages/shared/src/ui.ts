@@ -1,6 +1,6 @@
 import type { UIMessage } from "ai";
 import type { InsightPlatform, InsightsOutput } from "./insights";
-import type { BrandProfile, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review, Source } from "./schemas";
+import type { Brief, BrandProfile, CheckedDraft, ContentFormat, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review, Source } from "./schemas";
 
 type Platform = PlanItem["platform"];
 
@@ -15,6 +15,9 @@ export type RelayUITools = {
   /** Replaced by `research`; kept so chats saved before the change still draw. */
   scout_niche: { input: { hashtags?: string[] }; output: { summary: string; hashtags: string[]; patterns: NichePattern[]; posts: NichePost[]; note?: string } };
   plan_week: { input: { posts?: number; platforms?: Platform[]; notes?: string }; output: { summary: string; items: PlanItem[] } };
+  write_brief: { input: BriefInput; output: { summary: string; id: string; brief: Brief } };
+  draft_content: { input: Omit<BriefInput, "topic"> & { brief?: string; topic?: string }; output: DraftOutput };
+  /** Replaced by `draft_content`; kept so chats saved before the change still draw. */
   write_copy: {
     input: { kind: "hooks" | "captions" | "hashtags" | "scripts"; count?: number; platform?: Platform; topic?: string };
     output: { summary: string; title: string; items: string[] };
@@ -36,7 +39,12 @@ export type RelayUITools = {
 };
 
 /** Tools the agent no longer has, kept in the contract only for old saved messages. */
-export type RetiredTools = "scout_niche";
+export type RetiredTools = "scout_niche" | "write_copy";
+
+type BriefInput = { topic: string; platform?: Platform; format?: ContentFormat; notes?: string };
+
+/** Three angles on one brief, checked and read by a critic; `chosen` is the one Relay recommends, for `why`. */
+export type DraftOutput = { summary: string; briefId?: string; brief: Brief; angles: CheckedDraft[]; chosen: number; why: string; rounds: number };
 
 export type ResearchInput = { about: "topic" | "account" | "post"; query: string; platforms?: Source[]; hashtags?: string[]; detail?: "short" | "full" };
 

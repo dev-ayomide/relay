@@ -1,7 +1,7 @@
 import type { Tool } from "ai";
 import type { StudioState } from "@relay/shared/workspace";
 import type { BrandProfile, PlanItem } from "@relay/shared/schemas";
-import type { ResearchOutput } from "@relay/shared/ui";
+import type { DraftOutput, ResearchOutput } from "@relay/shared/ui";
 import { optional } from "@/utils/attempt";
 import { errorDetails } from "@/http/errors";
 import type { RunRepository } from "../repository";
@@ -23,6 +23,8 @@ const TYPE: Record<string, string> = {
   research: "research",
   plan_week: "plan",
   write_copy: "copy",
+  write_brief: "brief",
+  draft_content: "draft",
   make_video: "video",
   critique_video: "review",
   publish: "post",
@@ -30,7 +32,7 @@ const TYPE: Record<string, string> = {
 };
 
 type Out = { summary?: string; title?: string; jobId?: string; id?: string; platform?: string };
-type In = { jobId?: string };
+type In = { jobId?: string; brief?: string };
 
 /**
  * Wraps a server tool so its work is recorded as it happens: a run step while it runs, then an
@@ -59,9 +61,10 @@ export function tracked<T extends Tool>(rec: RunRecorder, name: string, t: T, ne
 
 async function save(rec: RunRecorder, name: string, input: In, output: Out) {
   const type = TYPE[name] ?? name;
-  const ref = name === "make_video" ? output.jobId : name === "publish" && output.id ? `${output.platform}:${output.id}` : undefined;
+  const ref = name === "make_video" ? output.jobId : name === "write_brief" ? output.id : name === "publish" && output.id ? `${output.platform}:${output.id}` : undefined;
   const id = await rec.runs.saveArtifact({ projectId: rec.projectId, runId: rec.runId, type, title: (output.summary ?? output.title ?? type).slice(0, 200), ref, body: output });
   if (input.jobId && (name === "publish" || name === "critique_video")) await rec.runs.linkByRef(rec.projectId, id, input.jobId, name === "publish" ? "posts" : "reviews");
+  if (input.brief && name === "draft_content") await rec.runs.linkByRef(rec.projectId, id, input.brief, "drafts");
   void rec.index?.(id, [output.title, output.summary].filter(Boolean).join(". ") || type);
   return id;
 }
@@ -80,6 +83,13 @@ export async function file(rec: Pick<RunRecorder, "updateStudio" | "setProfile">
       const { title, items } = output as { title: string; items: string[] };
       const now = Date.now();
       const added = items.map((text, i) => ({ id: `${toolCallId}-${i}`, text, batch: title, createdAt: now }));
+      return rec.updateStudio((s) => ({ ...s, library: [...added, ...(s.library ?? []).filter((x) => !added.some((a) => a.id === x.id))].slice(0, 200) }));
+    }
+    case "draft_content": {
+      const { angles, chosen, brief } = output as DraftOutput;
+      const now = Date.now();
+      const order = [chosen, ...angles.map((_, i) => i).filter((i) => i !== chosen)];
+      const added = order.map((i) => ({ id: `${toolCallId}-${i}`, text: angles[i].hook, batch: `Draft: ${brief.topic}`.slice(0, 80), createdAt: now }));
       return rec.updateStudio((s) => ({ ...s, library: [...added, ...(s.library ?? []).filter((x) => !added.some((a) => a.id === x.id))].slice(0, 200) }));
     }
     case "research": {

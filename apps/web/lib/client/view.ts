@@ -1,6 +1,6 @@
 import { BROWSER_TOOL_NAMES, type BrowserToolName } from "@relay/shared/browser-tools";
-import type { BrandProfile, NodePart, RenderedVideo, Review } from "@relay/shared/schemas";
-import type { RecallOutput, RelayPart, RelayUIMessage, SourceStatus } from "@relay/shared/ui";
+import type { Brief, BrandProfile, NodePart, RenderedVideo, Review } from "@relay/shared/schemas";
+import type { DraftOutput, RecallOutput, RelayPart, RelayUIMessage, SourceStatus } from "@relay/shared/ui";
 import type { Msg, ToolCall } from "@/lib/types";
 import type { InsightsOutput } from "@relay/shared/insights";
 
@@ -31,7 +31,7 @@ export type View = {
 /** When each tool call started and ended, kept by the caller across chunks (parts carry no times). */
 export type Clock = Map<string, { start: number; end?: number }>;
 
-export type ServerTool = "read_site" | "research" | "scout_niche" | "plan_week" | "write_copy" | "make_video" | "critique_video" | "get_insights" | "recall" | "remember" | "forget";
+export type ServerTool = "read_site" | "research" | "scout_niche" | "plan_week" | "write_brief" | "draft_content" | "write_copy" | "make_video" | "critique_video" | "get_insights" | "recall" | "remember" | "forget";
 export type ToolOutput = { toolCallId: string; name: ServerTool; output: unknown };
 type ToolPart = Extract<RelayPart, { toolCallId: string }>;
 
@@ -60,6 +60,8 @@ const ROW: Record<ServerTool, { via: ToolCall["via"]; action: NodePart["action"]
     },
   },
   plan_week: { via: "core", action: "plan", label: (i) => `Planning ${Number(i.posts ?? 7)} posts` },
+  write_brief: { via: "core", action: "brief", label: (i) => (i.topic ? `Briefing “${short(String(i.topic), 40)}”` : "Writing a brief") },
+  draft_content: { via: "core", action: "captions", label: (i) => (i.topic ? `Drafting “${short(String(i.topic), 40)}”` : "Drafting three angles") },
   write_copy: { via: "core", action: "captions", label: (i) => `Writing ${Number(i.count ?? 5)} ${String(i.kind ?? "hooks")}` },
   recall: { via: "core", action: "memory", label: (i) => (i.id ? "Opening saved work" : i.query ? `Searching memory for “${short(String(i.query), 40)}”` : "Searching past work") },
   remember: {
@@ -109,7 +111,7 @@ function row(p: ToolPart, name: ServerTool, clock: Clock, now: number): ToolCall
 }
 
 /** Which tool made each type of saved work, so recalled work is drawn with the same card. */
-const MADE_BY: Record<string, ServerTool> = { copy: "write_copy", plan: "plan_week", video: "make_video", review: "critique_video", insights: "get_insights", research: "research", profile: "read_site" };
+const MADE_BY: Record<string, ServerTool> = { copy: "write_copy", brief: "write_brief", draft: "draft_content", plan: "plan_week", video: "make_video", review: "critique_video", insights: "get_insights", research: "research", profile: "read_site" };
 
 /** The card a finished server tool shows under its row, if any. */
 function card(p: ToolPart, name: ServerTool, id: string): Msg | null {
@@ -137,6 +139,13 @@ function cardFor(name: ServerTool, output: unknown, id: string): Msg | null {
       const o = p.output as { title: string; items: string[] };
       if (!Array.isArray(o.items)) return null;
       return { kind: "list", id, title: o.title, items: o.items, library: true };
+    }
+    case "write_brief":
+      return { kind: "brief", id, brief: (p.output as { brief: Brief }).brief };
+    case "draft_content": {
+      const o = p.output as DraftOutput;
+      if (!Array.isArray(o.angles) || !o.angles.length) return null;
+      return { kind: "drafts", id, draft: o };
     }
     case "make_video":
       return { kind: "render", id, video: p.output as RenderedVideo };

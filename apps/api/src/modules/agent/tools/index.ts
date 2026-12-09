@@ -2,7 +2,8 @@ import type { InferUITools } from "ai";
 import type { RelayUITools, RetiredTools } from "@relay/shared/ui";
 import { BROWSER_TOOLS } from "@relay/shared/browser-tools";
 import type { ToolContext } from "./context";
-import { planWeek, writeCopy } from "./create";
+import { planWeek } from "./create";
+import { draftContent, writeBrief } from "./content";
 import { readSite, research } from "./research";
 import { publish } from "./publish";
 import { critiqueVideo, makeVideo } from "./media";
@@ -18,7 +19,8 @@ export function createTools(ctx: ToolContext, rec?: RunRecorder) {
     read_site: t("read_site", readSite(ctx)),
     research: t("research", research(ctx)),
     plan_week: t("plan_week", planWeek(ctx)),
-    write_copy: t("write_copy", writeCopy(ctx)),
+    write_brief: t("write_brief", writeBrief(ctx)),
+    draft_content: t("draft_content", draftContent(ctx)),
     make_video: t("make_video", makeVideo(ctx)),
     critique_video: t("critique_video", critiqueVideo(ctx)),
     publish: t("publish", publish(ctx)),

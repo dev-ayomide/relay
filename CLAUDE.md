@@ -11,8 +11,8 @@ Relay is an AI agent that runs social media for one product: it researches, plan
 - [x] Backend split out: Express API on Fly.io, web on Vercel, shared contract
 - [x] Error handling, middleware, structured logs
 - [x] Phase 1: sign-in and foundation (owner still to run with real keys: TikTok link, approvals, deploy)
-- [x] Phase 2: memory and context (Voyage vector search tested locally with the real key; owner still to add a Voyage payment method for more than 3 requests a minute, and to run the BM25 comparison on Neon)
-- [ ] **Phase 3: better tools (in progress)**: `research` across TikTok, YouTube, Bluesky done; Instagram needs the Meta app's business discovery permission. Next: brief, drafts and checks; then media, calendar edits and publish-at
+- [x] Phase 2: memory and context (Voyage vector search tested locally with the real key; owner still to add a Voyage payment method for more than 3 requests a minute. BM25 compared on Neon: it ranks better, switch not made yet)
+- [ ] **Phase 3: better tools (in progress)**: `research` across TikTok, YouTube, Bluesky done; Instagram needs the Meta app's business discovery permission. `write_brief` and `draft_content` (three angles, checks in code, critic, up to two fix rounds) done, replacing `write_copy`. Next: media, assets, calendar edits and publish-at
 - [ ] Phase 4: waking up and the inbox
 - [ ] Phase 5: learning
 - [ ] Phase 6: ready for judges
@@ -46,7 +46,7 @@ Keep this list current.
 | `npm run db:generate -w @relay/api` | Writes a migration from `apps/api/src/db/schema` into `apps/api/drizzle`. |
 | `npm run db:migrate -w @relay/api` | Applies migrations (uses `DATABASE_URL_UNPOOLED`). Fly runs it on each deploy. |
 | `npm run eval:memory -w @relay/api` | Memory eval with the real model, against a running API (about ten model calls). |
-| `npm run compare:bm25 -w @relay/api` | Keyword search vs Neon BM25 on a fixed question set. Needs `BM25_DATABASE_URL` set to a Neon branch, never the live database. |
+| `npm run compare:bm25 -w @relay/api` | Keyword search vs Neon BM25 on a fixed question set. Needs `BM25_DATABASE_URL` set to a Neon branch, never the live database. Add `-- --http` where port 5432 is blocked (cloud sessions). |
 | `npm run db:seed -w @relay/api` | Creates the logins in `SEED_LOGINS` (local: `owner`/`judge`, password `relay-local`). `-- --reset <username>` restores one login's example project. |
 
 Environment variables are listed in `.env.example`; the API reads `.env` then `.env.local` from the root.

@@ -1,8 +1,8 @@
 import type { InsightsOutput } from "@relay/shared/insights";
 import type { Platform, ToolId } from "@/components/icons/brands";
 import type { AgentRun } from "@/components/vendor/aicss/agent-runs/AgentRuns";
-import type { BrandProfile, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review } from "@relay/shared/schemas";
-import type { RelayUIMessage, SourceStatus } from "@relay/shared/ui";
+import type { Brief, BrandProfile, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review } from "@relay/shared/schemas";
+import type { DraftOutput, RelayUIMessage, SourceStatus } from "@relay/shared/ui";
 
 export type CallStatus = "running" | "done" | "error";
 
@@ -40,6 +40,10 @@ export type Msg =
   | { kind: "error"; id: string; text: string; retryable: boolean }
   /** A video Relay rendered (make_video). */
   | { kind: "render"; id: string; video: RenderedVideo }
+  /** What a post is for (write_brief). */
+  | { kind: "brief"; id: string; brief: Brief }
+  /** Three checked angles on a brief, one picked (draft_content). */
+  | { kind: "drafts"; id: string; draft: DraftOutput }
   /** A review of a video (critique_video). */
   | { kind: "review"; id: string; review: Review }
   /** How posts are really doing (get_insights). */

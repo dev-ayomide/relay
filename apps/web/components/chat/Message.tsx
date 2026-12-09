@@ -8,6 +8,7 @@ import { PublishCard } from "@/components/content/PublishCard";
 import { RenderCard } from "@/components/content/RenderCard";
 import { ReviewCard } from "@/components/content/ReviewCard";
 import { InsightsCard } from "@/components/content/InsightsCard";
+import { BriefCard, DraftCard } from "@/components/content/DraftCard";
 import type { Msg } from "@/lib/types";
 import { handleFor, useStore } from "@/lib/store";
 import { ThinkingFold } from "@/components/agent/Thinking";
@@ -54,7 +55,7 @@ function CardFooter({ label, action, onClick, bare }: { label: string; action: s
 }
 
 export function Message({ m }: { m: Msg }) {
-  const { connected, connect, approve, focus, retry, chat, openStudio, state } = useStore();
+  const { connected, connect, approve, focus, retry, chat, openStudio, state, send } = useStore();
   const enter = { initial: { opacity: 0, y: 8, filter: "blur(4px)" }, animate: { opacity: 1, y: 0, filter: "blur(0px)" }, transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] as const } };
 
   switch (m.kind) {
@@ -197,6 +198,19 @@ export function Message({ m }: { m: Msg }) {
       return (
         <motion.div {...enter}>
           <ReviewCard review={m.review} />
+        </motion.div>
+      );
+    case "brief":
+      return (
+        <motion.div {...enter}>
+          <BriefCard brief={m.brief} />
+        </motion.div>
+      );
+    case "drafts":
+      return (
+        <motion.div {...enter}>
+          <DraftCard draft={m.draft} onAction={chat?.busy ? undefined : send} />
+          <CardFooter bare label="Hooks saved to Hooks" action="Open Hooks" onClick={() => openStudio("copy")} />
         </motion.div>
       );
     case "insights":

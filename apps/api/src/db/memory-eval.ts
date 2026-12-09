@@ -114,8 +114,8 @@ async function main() {
 
   // 4. Past work: make something small, then find it from another chat.
   const wrote = await ask(await newChat(projectId), "Write 3 hooks about focus timers for TikTok.");
-  const hooks = (wrote.tools.find((x) => x.name === "write_copy")?.output as { items?: string[] } | undefined)?.items ?? [];
-  const [made] = await db().select({ id: artifact.id }).from(artifact).where(and(eq(artifact.projectId, projectId), eq(artifact.type, "copy"))).orderBy(desc(artifact.createdAt)).limit(1);
+  const hooks = (wrote.tools.find((x) => x.name === "draft_content")?.output as { angles?: { hook: string }[] } | undefined)?.angles?.map((a) => a.hook) ?? [];
+  const [made] = await db().select({ id: artifact.id }).from(artifact).where(and(eq(artifact.projectId, projectId), eq(artifact.type, "draft"))).orderBy(desc(artifact.createdAt)).limit(1);
   r = await ask(await newChat(projectId), "Find the hooks you wrote about focus timers.");
   const used = r.tools.find((x) => x.name === "recall");
   const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, " ");

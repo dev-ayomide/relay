@@ -13,7 +13,8 @@ export const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 /*
  * Length limits on model-filled schemas are generous on purpose: Meta's structured output enforces
  * `maxLength` by cutting the string mid-word. The wanted length goes in `.describe()`; the limit is
- * only a safety net (and still bounds what a browser can send back).
+ * only a safety net (and still bounds what a browser can send back). Its strict mode also needs
+ * every field required, so model-filled fields are never `.optional()`: "empty if none" instead.
  */
 
 /* ---------------- brand ---------------- */
@@ -114,6 +115,59 @@ export const nichePatternSchema = z.object({
 });
 export type NichePattern = z.infer<typeof nichePatternSchema>;
 
+/* ---------------- briefs and drafts ---------------- */
+
+export const CONTENT_FORMAT = z.enum(["video", "carousel", "post"]);
+export type ContentFormat = z.infer<typeof CONTENT_FORMAT>;
+
+/**
+ * What a post is for, before any words are written. `signal` is the one thing the post should earn
+ * (Instagram names watch time, likes and sends as its top signals); `metric` and `target` are the
+ * number it should move.
+ */
+export const briefSchema = z.object({
+  topic: z.string().max(300).describe("What the post is about, in a few words"),
+  platform: PLATFORM,
+  format: CONTENT_FORMAT,
+  audience: z.string().max(300).describe("Who exactly it's for, in one line: a person in a moment, not a demographic"),
+  promise: z.string().max(300).describe("The one thing the viewer gets, in one sentence"),
+  proof: z
+    .array(z.object({ text: z.string().max(400), source: z.enum(["research", "site", "memory", "user"]) }))
+    .max(6)
+    .describe("Facts the post may lean on, each from the notes, the brand or the user. Never invented"),
+  signal: z.enum(["watch", "like", "send"]).describe("watch: hold attention; like: earn a like or save; send: worth sending to a friend"),
+  metric: z.string().max(80).describe("The number this post should move, e.g. '3-second hold', 'saves', 'shares'"),
+  target: z.string().max(200).describe("What good looks like for that number, against the account's normal if known"),
+  avoid: z.array(z.string().max(200)).max(6).describe("Brand rules and things this post must not do"),
+});
+export type Brief = z.infer<typeof briefSchema>;
+
+/**
+ * One angle on a brief. `parts` are a video's beats (on-screen text plus what's said), a carousel's
+ * slides, or a post's paragraphs. `claims` lists every factual claim with the brief proof it rests on.
+ */
+export const draftSchema = z.object({
+  angle: z.string().max(80).describe("2-4 words naming the idea, e.g. 'The confession'"),
+  idea: z.string().max(300).describe("One sentence: why this angle should work"),
+  experiment: z.boolean().describe("True for the one angle that tries something new rather than a known pattern"),
+  hook: z.string().max(200).describe("The first line or first frame, at most 10 words"),
+  parts: z
+    .array(z.object({ text: z.string().max(600).describe("On-screen text, slide text or paragraph"), say: z.string().max(600).describe("Video only: the voiceover for this beat. Empty for slides and posts") }))
+    .min(1)
+    .max(12),
+  caption: z.string().max(2600),
+  hashtags: z.array(z.string().max(60)).max(10),
+  claims: z.array(z.object({ text: z.string().max(300), proof: z.string().max(400).describe("The brief proof this rests on, quoted. Empty if none") })).max(8),
+});
+export type Draft = z.infer<typeof draftSchema>;
+
+export const CHECK_IDS = ["length", "safe_zone", "brand", "repeat", "claims", "voice"] as const;
+export type CheckId = (typeof CHECK_IDS)[number];
+export type Check = { id: CheckId; ok: boolean; note?: string };
+
+/** A draft after the checks in code and the critic. */
+export type CheckedDraft = Draft & { checks: Check[]; score: number; fixes: string[] };
+
 /* ---------------- video ---------------- */
 
 /** A video Relay made. Only the render's id is kept; its URL is fetched fresh (it expires). */
@@ -141,7 +195,7 @@ export type Review = z.infer<typeof reviewSchema>;
 
 /* ---------------- canvas ---------------- */
 
-export const ACTION_KINDS = ["scout", "plan", "create", "publish", "critique", "captions", "report", "answer", "read", "memory"] as const;
+export const ACTION_KINDS = ["scout", "plan", "create", "publish", "critique", "captions", "report", "answer", "read", "memory", "brief"] as const;
 
 /** Small preview a node can carry so the canvas shows real results, not placeholders. */
 export const nodeDataSchema = z.object({

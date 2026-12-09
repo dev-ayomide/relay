@@ -7,6 +7,8 @@
  *
  * Everything happens in a scratch schema, `bm25_compare`, dropped at the end (pass --keep to look
  * at it afterwards). Without `lakebase_text` it measures the current search alone, so it runs locally.
+ * Pass --http where port 5432 is blocked: it then goes through Neon's SQL-over-HTTPS endpoint, and
+ * the timings include a network round trip per search.
  */
 import { Client } from "pg";
 
@@ -89,15 +91,51 @@ async function score(m: Method) {
   return { name: m.name, top1, top5, mrr: rr / CASES.length, ms, misses };
 }
 
+type Row = Record<string, unknown>;
+/** `setup` runs first in the same session (a SET for that query). */
+type Db = { query: (sql: string, params?: unknown[], setup?: string) => Promise<{ rows: Row[] }>; end: () => Promise<void> };
+
+async function tcp(url: string): Promise<Db> {
+  const c = new Client({ connectionString: url });
+  await c.connect();
+  return {
+    query: async (sql, params, setup) => {
+      if (setup) await c.query(setup);
+      return c.query(sql, params);
+    },
+    end: () => c.end(),
+  };
+}
+
+/** Neon's SQL over HTTPS: every call is its own transaction, so a SET goes in with its query. */
+function http(url: string): Db {
+  const endpoint = `https://${new URL(url).host}/sql`;
+  const headers = { "Neon-Connection-String": url, "Content-Type": "application/json" };
+  const post = async (body: unknown) => {
+    const res = await fetch(endpoint, { method: "POST", headers, body: JSON.stringify(body) });
+    const json = (await res.json()) as { message?: string; rows?: Row[]; results?: { rows: Row[] }[] };
+    if (!res.ok) throw new Error(json.message ?? `HTTP ${res.status}`);
+    return json;
+  };
+  return {
+    query: async (sql, params = [], setup) => {
+      if (!setup) return { rows: (await post({ query: sql, params })).rows ?? [] };
+      const { results } = await post({ queries: [{ query: setup.replace(/^SET /, "SET LOCAL "), params: [] }, { query: sql, params }] });
+      return { rows: results?.[1]?.rows ?? [] };
+    },
+    end: async () => {},
+  };
+}
+
 async function main() {
   const url = process.env.BM25_DATABASE_URL;
   if (!url) throw new Error("Set BM25_DATABASE_URL to a Neon branch (not the live database).");
   const keep = process.argv.includes("--keep");
-  const c = new Client({ connectionString: url });
-  await c.connect();
+  const c = process.argv.includes("--http") ? http(url) : await tcp(url);
   out(`Database: ${new URL(url).host}`);
 
-  await c.query("DROP SCHEMA IF EXISTS bm25_compare CASCADE; CREATE SCHEMA bm25_compare");
+  await c.query("DROP SCHEMA IF EXISTS bm25_compare CASCADE");
+  await c.query("CREATE SCHEMA bm25_compare");
   await c.query(`CREATE TABLE bm25_compare.docs (id text PRIMARY KEY, text text NOT NULL,
     tsv tsvector GENERATED ALWAYS AS (to_tsvector('english', text)) STORED)`);
   for (const d of DOCS) await c.query("INSERT INTO bm25_compare.docs (id, text) VALUES ($1, $2)", [d.id, d.text]);
@@ -111,7 +149,7 @@ async function main() {
           "SELECT id FROM bm25_compare.docs WHERE tsv @@ to_tsquery('english', $1) ORDER BY ts_rank_cd(tsv, to_tsquery('english', $1)) DESC LIMIT $2",
           [orQuery(q), LIMIT],
         );
-        return rows.map((r) => r.id);
+        return rows.map((r) => String(r.id));
       },
     },
   ];
@@ -120,7 +158,6 @@ async function main() {
   try {
     await c.query("CREATE EXTENSION IF NOT EXISTS lakebase_text");
     await c.query("CREATE INDEX docs_bm25 ON bm25_compare.docs USING lakebase_bm25 (tsv tsvector_bm25_ops)");
-    await c.query(`SET lakebase_bm25.default_limit TO ${LIMIT}`);
     bm25 = true;
     methods.push({
       name: "BM25 (lakebase_text)",
@@ -130,8 +167,9 @@ async function main() {
           `SELECT id, tsv <@> to_bm25query(to_tsvector('english', $1), 'bm25_compare.docs_bm25') AS score
              FROM bm25_compare.docs ORDER BY score LIMIT $2`,
           [q, LIMIT],
+          `SET lakebase_bm25.default_limit TO ${LIMIT}`,
         );
-        return rows.filter((r) => Number(r.score) < 0).map((r) => r.id);
+        return rows.filter((r) => Number(r.score) < 0).map((r) => String(r.id));
       },
     });
   } catch (e) {

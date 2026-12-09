@@ -202,7 +202,7 @@ export const ACTIONS: Record<ActionKind | "connect", Action> = {
     r.status("Writing…");
     const a = r.action("captions", "Write hooks & captions", "Drafting in your voice");
     await r.think(["Hooks that scored best here: confession, POV, myth‑bust.", "Keep it calm and a little dry — no hype words.", /hashtag/i.test(text) ? "Mix 2 broad tags with 3 niche ones." : "Under 9 words each so they fit on screen."], 700);
-    await r.tools([{ via: "core", fn: "write_copy", title: "Drafting hooks", args: { n: 5, voice: "calm, witty" }, result: "5 hooks · 3 captions", ms: 1300, node: a.id }]);
+    await r.tools([{ via: "core", fn: "draft_content", title: "Drafting hooks", args: { n: 5, voice: "calm, witty" }, result: "5 hooks · 3 captions", ms: 1300, node: a.id }]);
     a.done("5 hooks ready to use");
     await r.say("Five hooks in your voice — each is built on a pattern that's working right now:");
     r.push({
@@ -232,6 +232,11 @@ export const ACTIONS: Record<ActionKind | "connect", Action> = {
     await r.sleep(900);
     a.done("Brand profile ready");
     return "Read the site.";
+  },
+
+  /** The demo has no separate brief step: briefs lead straight into drafting. */
+  brief(r, text) {
+    return ACTIONS.captions(r, text);
   },
 
   async memory(r, text) {

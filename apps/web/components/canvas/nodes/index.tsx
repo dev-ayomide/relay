@@ -190,6 +190,16 @@ function Preview({ node }: AProps) {
           {(node.data?.hooks ?? ["I worked 8 hours. Real focus: 47 minutes.", "POV: your timer saw you open Instagram."]).slice(0, 2).map((h) => <div key={h} className="truncate rounded-lg bg-surface px-2 py-1 text-[11px] text-ink-2">“{h}”</div>)}
         </button>
       );
+    case "brief": {
+      const [promise, moves] = node.data?.hooks ?? [];
+      if (!promise) return null;
+      return (
+        <div className="space-y-1 px-3 pb-3">
+          <div className="line-clamp-2 rounded-lg bg-surface px-2 py-1 text-[11px] leading-snug text-ink-2">{promise}</div>
+          {moves && <div className="truncate px-0.5 text-[10.5px] text-muted">{moves}</div>}
+        </div>
+      );
+    }
     case "memory": {
       const lines = node.data?.memories;
       if (!lines?.length) return null;

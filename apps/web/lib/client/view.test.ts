@@ -47,6 +47,26 @@ describe("project (stream → view)", () => {
     expect(account.activity).toBe("Studying @flowtime");
   });
 
+  it("draws a brief and the three angles, and finds a saved draft again through recall", () => {
+    const brief = { topic: "focus timers", platform: "tiktok" as const, format: "video" as const, audience: "Developers", promise: "Two protected hours", proof: [], signal: "watch" as const, metric: "3-second hold", target: "above 40%", avoid: [] };
+    const angle = { angle: "Confession", idea: "", experiment: false, hook: "I lost every afternoon", parts: [{ text: "x", say: "x" }], caption: "", hashtags: [], claims: [], checks: [{ id: "length" as const, ok: true }], score: 8, fixes: [] };
+    const output = { summary: "Picked Confession", brief, angles: [angle, { ...angle, angle: "Other" }, { ...angle, angle: "Try" }], chosen: 0, why: "Clearest hook", rounds: 1 };
+    const v = project(
+      msg([
+        { type: "tool-write_brief", toolCallId: "b1", state: "output-available", input: { topic: "focus timers" }, output: { summary: "Brief", id: "brief:b1", brief } },
+        { type: "tool-draft_content", toolCallId: "d1", state: "output-available", input: { brief: "brief:b1" }, output },
+      ]),
+      new Map(),
+      1,
+    );
+    const rows = v.msgs[0];
+    expect(rows.kind === "tools" && rows.calls.map((c) => c.title)).toEqual(["Briefing “focus timers”"]);
+    expect(v.msgs.map((m) => m.kind)).toEqual(["tools", "brief", "tools", "drafts"]);
+    expect(v.outputs.map((o) => o.name)).toEqual(["write_brief", "draft_content"]);
+    const again = project(msg([{ type: "tool-recall", toolCallId: "r1", state: "output-available", input: { id: "a1" }, output: { summary: "", found: [], detail: { id: "a1", type: "draft", title: "", date: "", body: output } } }]), new Map(), 1);
+    expect(again.msgs[1]).toMatchObject({ kind: "drafts", draft: { why: "Clearest hook" } });
+  });
+
   it("keeps ids stable as the message grows, so redraws replace rather than append", () => {
     const clock: Clock = new Map();
     const first = project(msg([{ type: "text", text: "Hi", state: "streaming" }]), clock, 1);
