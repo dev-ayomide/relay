@@ -138,6 +138,7 @@ describe.skipIf(!hasDb)("memory", async () => {
   it("forgets only when the user asks", async () => {
     const [m] = await memory.recall(projectId, "post at 8pm", { include: "memory" });
     expect((await exec<{ forgotten: boolean }>(forget(toolCtx("make a video")), { id: m.id })).forgotten).toBe(false);
+    expect((await exec<{ forgotten: boolean }>(forget(toolCtx("remove the emoji from slide 2")), { id: m.id })).forgotten).toBe(false);
     expect((await exec<{ forgotten: boolean }>(forget(toolCtx("forget the posting time, it's wrong")), { id: m.id })).forgotten).toBe(true);
     expect(await memory.recall(projectId, "post at 8pm", { include: "memory" })).toEqual([]);
   });
@@ -148,6 +149,13 @@ describe.skipIf(!hasDb)("memory", async () => {
     const out = await assemble(chatA, "write 5 hooks");
     expect(out.rules).toEqual(["Never say cheap", "No emoji", "Don't mention competitors by name"]);
     expect(out.system).toContain("<rules>");
+    // A full brand block and calendar can't push the rules out of the prompt.
+    await memory.editBlock(projectId, "brand", "Tempo is a focus timer for students. ".repeat(32));
+    await memory.editBlock(projectId, "voice", "Warm, direct, a little dry. ".repeat(21));
+    await memory.editBlock(projectId, "goals", "Grow signups from students. ".repeat(21));
+    const calendar = Array.from({ length: 21 }, (_, i) => ({ day: `Day ${i}`, time: "18:00", platform: "tiktok", format: "video", title: `A focus tip for exam week, number ${i}` }));
+    const full = await memory.assemble("chat", { project: { ...context(projectId), calendar } as never, threadId: chatA, messages: [user("write 5 hooks")], instructions: "You are Relay." });
+    expect(full.system).toContain("Never say cheap");
     await memory.editBlock(projectId, "rules", "Never say cheap");
     const blocks = await memory.blocks(context(projectId));
     expect(blocks.find((b) => b.label === "rules")).toMatchObject({ text: "Never say cheap", version: 2, source: "user" });

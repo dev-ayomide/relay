@@ -214,6 +214,14 @@ export const forget = (ctx: ToolContext) => {
               forgotten: false,
               note: "Only the user can ask for that.",
             };
+          // The user has to have pointed at this memory, not just asked to remove something.
+          const target = await memory.service.get(project.id, id);
+          if (target && !target.invalidAt && !backedBy(target.text, memory.latest, 0.25))
+            return {
+              summary: "Not forgotten",
+              forgotten: false,
+              note: "The user's message doesn't mention this memory. Ask which one they mean.",
+            };
           const row = await memory.service.forget(project.id, id, "user", memory.runId);
           return row ? { summary: "Forgotten", forgotten: true, text: row.text } : { summary: "Nothing to forget", forgotten: false };
         },

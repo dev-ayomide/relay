@@ -215,14 +215,14 @@ export class MemoryService {
     // Pinned: brand, voice, goals, the live calendar, then rules and the user's own limits.
     const rules = [...ruleLines(blocks.find((b) => b.label === "rules")?.text ?? ""), ...constraints.filter((c) => c.source === "user").map((c) => c.text)];
     const cal = a.project.calendar?.length ? `Current calendar (the user may have edited it):\n${a.project.calendar.map((c) => `- ${c.day} ${c.time} ${c.platform} ${c.format}: ${c.title}`).join("\n")}` : "No content calendar yet.";
-    const pinned = fit(
-      [
-        ...blocks.filter((b) => b.label !== "rules" && b.text).map((b) => `<${b.label}>\n${b.text}\n</${b.label}>`),
-        cal,
-        rules.length ? `<rules>\nHard rules from the user. Follow them in everything you write:\n${rules.map((r) => `- ${r}`).join("\n")}\n</rules>` : "",
-      ].filter(Boolean),
-      budget.brand,
+    // Rules are fitted first, with their own share of the budget, so a long brand block can't push them out.
+    const ruleFit = fit(rules.map((r) => `- ${r}`), Math.floor(budget.brand / 2));
+    const ruleBlock = ruleFit.kept.length ? `<rules>\nHard rules from the user. Follow them in everything you write:\n${ruleFit.kept.join("\n")}\n</rules>` : "";
+    const rest = fit(
+      [...blocks.filter((b) => b.label !== "rules" && b.text).map((b) => `<${b.label}>\n${b.text}\n</${b.label}>`), cal],
+      budget.brand - ruleFit.used,
     );
+    const pinned = { kept: [...rest.kept, ruleBlock].filter(Boolean), used: rest.used + ruleFit.used };
     sections.push(`# The brand (pinned)\n${pinned.kept.join("\n")}`);
     usage.brand = pinned.used;
 
