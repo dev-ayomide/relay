@@ -35,6 +35,8 @@ const TYPE: Record<string, string> = {
   publish: "post",
   get_insights: "insights",
   get_performance: "insights",
+  reply: "replies",
+  send_reply: "reply",
 };
 
 type Out = { summary?: string; title?: string; jobId?: string; id?: string; platform?: string; kind?: string; source?: { url?: string; title?: string } };

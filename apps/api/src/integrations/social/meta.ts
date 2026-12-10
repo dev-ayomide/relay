@@ -316,3 +316,82 @@ export async function instagramDiscovery(userId: string, token: string, username
   });
   return { username: b.username, followers: b.followers_count, media: b.media?.data ?? [] };
 }
+
+/* ------------------------------------------------------------------ */
+/* Comments: read them, answer one                                     */
+/* ------------------------------------------------------------------ */
+
+/** A top-level comment on one of the account's posts. `answered` is true once the account replied under it. */
+export type SocialComment = { id: string; postId: string; postUrl?: string; post: string; postedAt?: string; author: string; mine: boolean; text: string; at?: string; likes: number; answered: boolean };
+
+type IgComment = { id: string; text?: string; timestamp?: string; username?: string; like_count?: number; replies?: { data: { username?: string }[] } };
+
+/**
+ * Comments on an Instagram account's recent posts, with whether the account already answered.
+ * Needs instagram_manage_comments on the Instagram configuration.
+ * https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-media/comments
+ */
+export async function instagramComments(userId: string, username: string, token: string, o: { posts?: number; signal?: AbortSignal } = {}): Promise<SocialComment[]> {
+  const fields = "id,caption,permalink,timestamp,comments.limit(25){id,text,timestamp,username,like_count,replies.limit(20){username}}";
+  const { data } = await graph<{ data: { id: string; caption?: string; permalink?: string; timestamp?: string; comments?: { data: IgComment[] } }[] }>(`${userId}/media`, "read the Instagram comments", {
+    params: { fields, limit: String(o.posts ?? 8) },
+    token,
+    signal: o.signal,
+  });
+  const me = username.replace(/^@/, "").toLowerCase();
+  return data.flatMap((m) =>
+    (m.comments?.data ?? []).map((c) => ({
+      id: c.id,
+      postId: m.id,
+      postUrl: m.permalink,
+      post: m.caption ?? "",
+      postedAt: m.timestamp,
+      author: c.username ?? "someone",
+      mine: c.username?.toLowerCase() === me,
+      text: c.text ?? "",
+      at: c.timestamp,
+      likes: c.like_count ?? 0,
+      answered: (c.replies?.data ?? []).some((r) => r.username?.toLowerCase() === me),
+    })),
+  );
+}
+
+type FbComment = { id: string; message?: string; created_time?: string; from?: { id: string; name?: string }; like_count?: number; comments?: { data: { from?: { id: string } }[] } };
+
+/**
+ * Top-level comments on a Page's recent posts. Who wrote a comment needs pages_read_user_content;
+ * without it Meta leaves the author out, and the comment still shows.
+ */
+export async function facebookComments(pageId: string, token: string, o: { posts?: number; signal?: AbortSignal } = {}): Promise<SocialComment[]> {
+  const fields = "id,message,permalink_url,created_time,comments.limit(25).filter(toplevel){id,message,created_time,from,like_count,comments.limit(20){from}}";
+  const { data } = await graph<{ data: { id: string; message?: string; permalink_url?: string; created_time?: string; comments?: { data: FbComment[] } }[] }>(`${pageId}/posts`, "read the Page's comments", {
+    params: { fields, limit: String(o.posts ?? 8) },
+    token,
+    signal: o.signal,
+  });
+  return data.flatMap((p) =>
+    (p.comments?.data ?? []).map((c) => ({
+      id: c.id,
+      postId: p.id,
+      postUrl: p.permalink_url,
+      post: p.message ?? "",
+      postedAt: p.created_time,
+      author: c.from?.name ?? "someone",
+      mine: c.from?.id === pageId,
+      text: c.message ?? "",
+      at: c.created_time,
+      likes: c.like_count ?? 0,
+      answered: (c.comments?.data ?? []).some((r) => r.from?.id === pageId),
+    })),
+  );
+}
+
+/**
+ * Answer one comment, publicly, as the account. Instagram needs instagram_manage_comments, a Page
+ * needs pages_manage_engagement.
+ */
+export async function replyToComment(o: { platform: SocialPlatform; commentId: string; message: string; token: string; signal?: AbortSignal }) {
+  const path = o.platform === "instagram" ? `${o.commentId}/replies` : `${o.commentId}/comments`;
+  const r = await graph<{ id: string }>(path, "post the reply", { method: "POST", params: { message: o.message }, token: o.token, signal: o.signal });
+  return { id: r.id };
+}

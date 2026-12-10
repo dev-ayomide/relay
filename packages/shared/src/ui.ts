@@ -1,5 +1,6 @@
 import type { UIMessage } from "ai";
 import type { InsightPlatform, InsightsOutput } from "./insights";
+import type { ReplyOutput, ReplyPlatform, SendReplyOutput } from "./replies";
 import type { CalendarEdit, PostMatch } from "./calendar";
 import type { Asset, Brief, SourceDoc, BrandProfile, CheckedDraft, ContentFormat, MediaSet, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review, Source } from "./schemas";
 
@@ -61,6 +62,8 @@ export type RelayUITools = {
   get_performance: { input: { handle?: string; platforms?: InsightPlatform[] }; output: InsightsOutput };
   /** Replaced by `get_performance`; kept so chats saved before the change still draw. */
   get_insights: { input: { handle?: string; platforms?: InsightPlatform[] }; output: InsightsOutput };
+  reply: { input: { platforms?: ReplyPlatform[]; post?: string }; output: ReplyOutput };
+  send_reply: { input: { platform: ReplyPlatform; replies: { commentId: string; text: string }[] }; output: SendReplyOutput };
   request_connection: { input: { reason: string }; output: { connected: string[] } };
   recall: { input: { query?: string; id?: string; past?: boolean; types?: string[] }; output: RecallOutput };
   remember: {

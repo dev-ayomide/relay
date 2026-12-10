@@ -40,10 +40,11 @@ flowchart LR
 | Setting | Value | Why |
 |---|---|---|
 | `model` | `modelFor("orchestrate")`: Muse Spark, then Ember | See §2 |
-| `instructions` | [`agentInstructions(project)`](../apps/api/src/modules/agent/instructions.ts) | The brand profile, goals, linked accounts and the calendar *as the user edited it*, so "write hooks for Tuesday" means their Tuesday |
+| `instructions` | [`agentInstructions(project, tools)`](../apps/api/src/modules/agent/instructions.ts) | The brand profile, goals, linked accounts and the calendar *as the user edited it*, so "write hooks for Tuesday" means their Tuesday |
 | `stopWhen` | `isStepCount(8)` | A step is a model call plus maybe a tool (research takes about 40 s), so 8 steps fit inside Vercel's 300 s limit |
 | `parallelToolCalls` | `false` | One tool per step keeps the canvas in the order the user asked for things |
-| `toolApproval` | `{ publish: publishApproval(ctx) }` | Posting is refused or waits for the user (§6) |
+| `activeTools` | [`pickTools`](../apps/api/src/modules/agent/phases.ts) | Only the tools this run needs (below) |
+| `toolApproval` | `{ publish, send_reply }` | Posting and replying are refused or wait for the user (§6) |
 | `experimental_toolApprovalSecret` | `APPROVAL_SECRET` | Approvals are signed, so a browser can't forge a "yes" |
 
 ### The tools
@@ -62,7 +63,11 @@ Each tool is a `tool({ description, inputSchema, execute })` in [`apps/api/src/m
 | `review_content` | An editor's review grounded in measurements (§5): a video, a carousel or image (Spark looks at the slides), a draft or a pasted post. Written content goes through the same checks in code as drafts | SAM 3.1 + Muse Spark |
 | `publish` | Posts to Facebook, Instagram or TikTok, only with approval (§6) | Graph API, TikTok API |
 | `get_performance` | Real numbers from linked accounts or a public TikTok profile, each post against the account's own normal and each account against its niche on the same platform (§7) | Graph, TikTok, Apify + Ember |
+| `reply` | Reads comments on the linked Instagram and Facebook accounts' recent posts. Code leaves out the account's own, ones it already answered, ones over 30 days old, spam and lone emoji, and ranks questions first (at most 6). Ember drafts an answer to each from the brand facts only, skipping anything not to answer in public; replies are checked in code (length, hashtags, links other than the product's site, stock openers, emoji, near-copies) with one fix round. Sends nothing | Meta Graph + Ember |
+| `send_reply` | Posts the agreed answers under their comments, one at a time, only with approval (§6) | Meta Graph |
 | `request_connection` | Shows the account-linking card | Runs in the browser |
+
+**Only the tools a run needs.** The tools fall into three groups: understand (`research`, `read_source`, `get_performance`), create (`write_brief`, `draft_content`, `find_assets`, `make_media`, `review_content`) and distribute (`plan_calendar`, `publish`, `reply`, `send_reply`, plus `research` for planning). Memory tools and `request_connection` are always there. A chat run gets the groups its latest message points at, matched by words in code with no model call; a message that names none ("yes, do it"), or a run resuming after an approval, gets every group. The instruction lines about hidden tools are left out too, so a "how are my posts doing?" run has a shorter prompt and can't wander into making a video. Wake-ups (phase 4) get understand plus `plan_calendar`; content runs get create plus `read_source`. A compile-time check fails if a new tool isn't in a group.
 
 ### How a turn runs across browser and server
 
@@ -242,6 +247,8 @@ flowchart TD
 | Facebook Page | `video_reels`: start → upload → finish, then wait for processing | **Private draft** (`video_state=DRAFT`) |
 | Instagram | Reel container from the MP4's URL → publish | Public (the API has no private option) |
 | TikTok | Direct Post with `FILE_UPLOAD`, single chunk | **Only me**, with comments, Duet and Stitch off, until TikTok audits the app |
+
+**Replies** go through the same gate: [`sendReplyApproval`](../apps/api/src/modules/agent/tools/reply.ts) refuses a platform not in `PUBLISH_ALLOW` or not linked, and otherwise shows the replies, each under the comment it answers, with "Send" and "Don't send". The agent is told to send only replies `reply` drafted, as the user agreed them. TikTok has no public API for comments.
 
 **Linking accounts** opens a login popup with a state cookie. Facebook stores the Page token, which doesn't expire. TikTok tokens last a day and are refreshed automatically ([`tiktok.ts`](../apps/api/src/integrations/social/tiktok.ts)). The browser only ever sees account names.
 

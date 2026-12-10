@@ -12,6 +12,8 @@ import { BriefCard, DraftCard } from "@/components/content/DraftCard";
 import { MediaCard } from "@/components/content/MediaCard";
 import { AssetsCard } from "@/components/content/AssetsCard";
 import { SourceCard } from "@/components/content/SourceCard";
+import { RepliesCard } from "@/components/content/RepliesCard";
+import { SendReplyCard } from "@/components/content/SendReplyCard";
 import type { Msg } from "@/lib/types";
 import { handleFor, useStore } from "@/lib/store";
 import { ThinkingFold } from "@/components/agent/Thinking";
@@ -249,6 +251,18 @@ export function Message({ m }: { m: Msg }) {
           <PublishCard m={m} handle={handleFor(state.social, m.input.platform)} onAnswer={(a) => m.approvalId && approve(m.approvalId, a)} />
         </motion.div>
       );
+    case "replies":
+      return (
+        <motion.div {...enter}>
+          <RepliesCard replies={m.replies} />
+        </motion.div>
+      );
+    case "send_reply":
+      return (
+        <motion.div {...enter}>
+          <SendReplyCard m={m} handle={handleFor(state.social, m.input.platform)} comments={commentsIn(chat?.messages ?? [])} onAnswer={(a) => m.approvalId && approve(m.approvalId, a)} />
+        </motion.div>
+      );
     case "posted":
       return (
         <motion.div {...enter}>
@@ -256,4 +270,11 @@ export function Message({ m }: { m: Msg }) {
         </motion.div>
       );
   }
+}
+
+/** Every comment the chat's reply cards showed, by id, so an approval card can show what it answers. */
+function commentsIn(messages: Msg[]) {
+  const out = new Map<string, { author: string; text: string }>();
+  for (const x of messages) if (x.kind === "replies") for (const d of x.replies.drafts) out.set(d.id, { author: d.author, text: d.text });
+  return out;
 }

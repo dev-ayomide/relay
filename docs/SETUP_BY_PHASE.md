@@ -46,8 +46,7 @@ What has to exist outside the code for each phase to work for real: keys, platfo
 | Facebook view counts: `read_insights` on the Pages configuration | Meta dashboard (`META_FB_CONFIG_ID`) | ⬜ | Facebook numbers have reactions, comments and shares, but no views |
 | TikTok numbers: add `user.info.stats,video.list` to `TIKTOK_SCOPES`, enable them on the TikTok app, then **re-link** TikTok | Fly secrets + TikTok dashboard | ⬜ | `get_performance` can't read your TikTok videos or follower count, so there's no "your normal" for TikTok |
 | Carousel and image posting to **TikTok**: TikTok must verify the domain the photos are served from. Blob's domain can't be verified, so this needs a custom domain proxying the images | DNS + TikTok dashboard | ⬜ (decided against for now) | Photos post to Instagram and Facebook only |
-| `reply` (built last): `instagram_manage_comments` and `pages_manage_engagement` on the Meta configurations; TikTok has no public API for replying to comments | Meta dashboard | ⬜ | No reply drafting |
-| Fix the example project's site address: tempo.so's page currently reads "Think it through, together", which doesn't match a focus timer | Seed data / project settings | ⬜ | Screenshots and site facts describe a different product |
+| `reply` / `send_reply`: reading Instagram comments already works with the current login; **answering** them needs `instagram_manage_comments` on the Instagram configuration. Facebook needs `pages_read_user_content` (to read comments with their authors) and `pages_manage_engagement` (to answer) on the Pages configuration. Re-link both after adding. Replies use `PUBLISH_ALLOW` like posting. TikTok has no public API for comments | Meta dashboard (`META_IG_CONFIG_ID`, `META_FB_CONFIG_ID`), then App Review for other people's accounts | ⬜ | `reply` still drafts from Instagram; sending is refused by Meta, and Facebook comments can't be read |
 
 ## Phase 4: waking up and the inbox
 

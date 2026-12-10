@@ -2,6 +2,7 @@ import type { InferUITools } from "ai";
 import type { RelayUITools, RetiredTools } from "@relay/shared/ui";
 import { BROWSER_TOOLS } from "@relay/shared/browser-tools";
 import type { ToolContext } from "./context";
+import type { ToolName } from "../phases";
 import { planCalendar } from "./create";
 import { draftContent, writeBrief } from "./content";
 import { readSource, research } from "./research";
@@ -10,6 +11,7 @@ import { makeMedia } from "./media";
 import { findAssets } from "./assets";
 import { reviewContent } from "./review";
 import { getPerformance } from "./performance";
+import { reply, sendReply } from "./reply";
 import { tracked, type RunRecorder } from "./track";
 import { forget, recall, remember } from "./memory";
 
@@ -29,6 +31,8 @@ export function createTools(ctx: ToolContext, rec?: RunRecorder) {
     review_content: t("review_content", reviewContent(ctx)),
     publish: t("publish", publish(ctx)),
     get_performance: t("get_performance", getPerformance(ctx)),
+    reply: t("reply", reply(ctx)),
+    send_reply: t("send_reply", sendReply(ctx)),
     // Memory tools write their own trail (memory_event), not artifacts.
     recall: recall(ctx),
     remember: remember(ctx),
@@ -41,3 +45,6 @@ export type RelayTools = ReturnType<typeof createTools>;
 /** Compile-time check: the real tools match the contract the web app draws from (@relay/shared/ui). */
 type Matches<Actual extends Contract, Contract> = Actual;
 export type CheckedTools = Matches<InferUITools<RelayTools>, Omit<RelayUITools, RetiredTools>>;
+
+/** Compile-time check: every tool belongs to a group in phases.ts, so none is hidden from every run by mistake. */
+export type GroupedTools = Matches<keyof RelayTools, ToolName>;

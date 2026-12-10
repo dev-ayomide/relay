@@ -19,6 +19,20 @@ describe("project (stream → view)", () => {
     expect(v.browserCalls).toEqual([]);
   });
 
+  it("draws drafted replies as a card, and asks before sending them", () => {
+    const replies = { summary: "1 of 3", drafts: [{ id: "c1", platform: "instagram", postId: "m", post: "Launch", author: "sam", text: "Offline?", why: "Question", reply: "Yes." }], skipped: { "already answered": 2 }, sources: [{ platform: "instagram", comments: 3 }] };
+    const drafted = project(msg([{ type: "tool-reply", toolCallId: "r1", state: "output-available", input: {}, output: replies }]), new Map(), 1000);
+    expect(drafted.msgs.map((x) => x.kind)).toEqual(["tools", "replies"]);
+    expect(drafted.msgs[0].kind === "tools" && drafted.msgs[0].calls[0]).toMatchObject({ title: "Reading your comments", node: "answer-r1" });
+
+    const input = { platform: "instagram", replies: [{ commentId: "c1", text: "Yes." }] };
+    const asking = project(msg([{ type: "tool-send_reply", toolCallId: "s1", input, state: "approval-requested", approval: { id: "ap9" } }]), new Map(), 1000);
+    expect(asking.msgs).toEqual([expect.objectContaining({ kind: "send_reply", state: "asking", approvalId: "ap9", input })]);
+    expect(asking.approvals).toEqual([{ approvalId: "ap9", toolCallId: "s1" }]);
+    const refused = project(msg([{ type: "tool-send_reply", toolCallId: "s1", input, state: "output-denied", approval: { id: "ap9", isAutomatic: true, reason: "Replying on Instagram is turned off on this server." } }]), new Map(), 1000);
+    expect(refused.msgs[0]).toMatchObject({ state: "declined", reason: "Replying on Instagram is turned off on this server." });
+  });
+
   it("draws read_source as a source card for a link, and as the brand profile for the site", () => {
     const source = { title: "Changelog", kind: "changelog", summary: "s", facts: [], updates: [], ideas: [], name: "Changelog", readAt: "2026-12-10" };
     const link = project(msg([{ type: "tool-read_source", toolCallId: "c1", state: "output-available", input: { url: "https://tempo.so/changelog" }, output: { kind: "source", summary: "s", source } }]), new Map(), 1000);

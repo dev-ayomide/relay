@@ -1,3 +1,4 @@
+import type { ReplyOutput, ReplyPlatform, SendReplyOutput } from "@relay/shared/replies";
 import type { InsightsOutput } from "@relay/shared/insights";
 import type { Platform, ToolId } from "@/components/icons/brands";
 import type { AgentRun } from "@/components/vendor/aicss/agent-runs/AgentRuns";
@@ -67,6 +68,20 @@ export type Msg =
       /** The user answered "Don't post". */
       byUser?: boolean;
       result?: { status: "published" | "draft" | "processing"; id: string; url?: string; where?: string };
+    }
+  /** Comments worth answering, each with a drafted reply (reply). */
+  | { kind: "replies"; id: string; replies: ReplyOutput }
+  /** Answers to comments: asks for approval, then shows what went out (send_reply). */
+  | {
+      kind: "send_reply";
+      id: string;
+      toolCallId: string;
+      input: { platform: ReplyPlatform; replies: { commentId: string; text: string }[] };
+      state: "checking" | "asking" | "posting" | "done" | "failed" | "declined";
+      approvalId?: string;
+      reason?: string;
+      byUser?: boolean;
+      result?: SendReplyOutput;
     }
   | { kind: "video"; id: string }
   | { kind: "approval"; id: string; answered?: string }

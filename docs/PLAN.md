@@ -175,10 +175,10 @@ type SourcePost = {
 | `review_content` | `critique_video`, for any format |
 | `plan_calendar` | Edits single posts; `plan_week` replaced the whole week |
 | `publish` | Still always approved. "Post at this time" moved to phase 4: it needs the job runner |
-| `reply` | New. Drafts replies; needs extra platform permissions, so build it last |
+| `reply` | New. Finds comments worth answering and drafts replies; `send_reply` posts them, always approved. Needs extra Meta permissions to send |
 | `suggest`, `follow_up`, `watch` | New (phase 4) |
 
-Show the model only the tools a phase needs (`activeTools`). Renaming a tool means updating `packages/shared/src/ui.ts`, its card in the web app, and old saved messages that use the previous name.
+Show the model only the tools a phase needs (`activeTools`, done: `agent/phases.ts`). Renaming a tool means updating `packages/shared/src/ui.ts`, its card in the web app, and old saved messages that use the previous name.
 
 ### Quality path
 

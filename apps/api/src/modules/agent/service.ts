@@ -17,6 +17,7 @@ import { ThreadRepository } from "@/modules/threads/repository";
 import { optional } from "@/utils/attempt";
 import { createRelayAgent } from "./agent";
 import { agentInstructions } from "./instructions";
+import { pickTools } from "./phases";
 import type { RunBody } from "./dto";
 import { runHub, type Chunk, type LiveRun } from "./hub";
 import { RunRepository } from "./repository";
@@ -68,7 +69,7 @@ export class AgentService {
     const accounts = await this.social.forProject(project.id);
     const runId = await this.runs.create(project.id, thread.id);
     const controller = new AbortController();
-    const stream = this.stream(valid.data, project, accounts, runId, thread.id, controller.signal);
+    const stream = this.stream(valid.data, project, accounts, runId, thread.id, controller.signal, !("message" in body));
     const [forBrowsers, forDb] = stream.tee();
     const run = runHub.start({ id: runId, threadId: thread.id, workspaceId: me.workspace.id, base, controller, stream: forBrowsers });
     void this.persist(run, thread.id, base, forDb).then((status) => {
@@ -101,13 +102,15 @@ export class AgentService {
     return withToolOutput(last, toolCallId, parsed.data);
   }
 
-  private stream(messages: RelayUIMessage[], project: ProjectRow, accounts: LinkedAccounts, runId: string, threadId: string, signal: AbortSignal) {
+  private stream(messages: RelayUIMessage[], project: ProjectRow, accounts: LinkedAccounts, runId: string, threadId: string, signal: AbortSignal, resuming: boolean) {
     const context = toContext(project, accounts);
     const tiktok = accounts.tiktok;
     const users = messages.filter((m) => m.role === "user");
+    const pick = pickTools("chat", { latest: users.length ? textOf(users.at(-1)!) : undefined, resuming, hasProfile: !!context.profile });
+    logger.info("Run tools", { runId, groups: pick.groups.join(",") });
     return createUIMessageStream<RelayUIMessage>({
       execute: async ({ writer }) => {
-        const prompt = await this.memory.assemble("chat", { project: context, threadId, messages, instructions: agentInstructions(context), runId });
+        const prompt = await this.memory.assemble("chat", { project: context, threadId, messages, instructions: agentInstructions(context, pick.tools), runId });
         context.rules = prompt.rules;
         void this.memory.saveUsage(runId, { ...prompt.usage, toolRoom: BUDGETS.chat.toolRoom });
         const agent = createRelayAgent(
@@ -122,7 +125,7 @@ export class AgentService {
             },
             memory: { service: this.memory, runId, said: users.map(textOf).join("\n"), latest: users.length ? textOf(users.at(-1)!) : "", messageId: users.at(-1)?.id },
           },
-          { system: prompt.system, toolRoom: BUDGETS.chat.toolRoom },
+          { system: prompt.system, toolRoom: BUDGETS.chat.toolRoom, tools: pick.tools },
           {
             runId,
             projectId: project.id,
