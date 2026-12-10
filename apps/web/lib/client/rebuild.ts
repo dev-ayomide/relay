@@ -8,7 +8,7 @@ export const BASE_NODES: CanvasNode[] = [
   { id: "site", kind: "site" },
 ];
 
-const NOTE = /\n\n\[Attached (video|picture) "([^"]*)"([^\]]*)\]$/;
+const NOTE = /\n\n\[Attached (video|picture|file) "([^"]*)"([^\]]*)\]$/;
 
 /** What the user typed, and what they attached, from the note an attachment adds for the agent. */
 function said(m: RelayUIMessage): { text: string; attachment?: Extract<Msg, { kind: "user" }>["attachment"] } {
@@ -21,6 +21,7 @@ function said(m: RelayUIMessage): { text: string; attachment?: Extract<Msg, { ki
     const imageUrl = rest.match(/imageUrl: (https:\/\/[^\s,)]+)/)?.[1];
     return { text, ...(imageUrl ? { attachment: { name, size: "", duration: "", imageUrl } } : {}) };
   }
+  if (kind === "file") return { text, attachment: { name, size: rest.match(/^ \(([^,)]*)/)?.[1] ?? "", duration: "", file: true } };
   const [duration = "", size = ""] = rest.match(/^ \(([^,)]*), ([^,)]*)/)?.slice(1) ?? [];
   return { text, attachment: { name, size, duration } };
 }

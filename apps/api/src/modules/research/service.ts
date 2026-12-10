@@ -51,7 +51,7 @@ export class ResearchService {
     }
   };
 
-  latestForHashtags = (tags: string[]) => this.repo.latestForHashtags(tagsOf(tags));
+  latestForHashtags = (tags: string[], platform?: string) => this.repo.latestForHashtags(tagsOf(tags), platform);
 }
 
 export const label = (p: Source) => ({ tiktok: "TikTok", youtube: "YouTube", bluesky: "Bluesky", instagram: "Instagram" })[p];

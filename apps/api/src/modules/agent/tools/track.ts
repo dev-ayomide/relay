@@ -1,7 +1,7 @@
 import type { Tool } from "ai";
 import type { StudioState } from "@relay/shared/workspace";
 import type { BrandProfile, PlanItem } from "@relay/shared/schemas";
-import type { DraftOutput, ResearchOutput } from "@relay/shared/ui";
+import type { DraftOutput, ReadSourceOutput, ResearchOutput } from "@relay/shared/ui";
 import { applyEdit, type CalendarEdit } from "@relay/shared/calendar";
 import { optional } from "@/utils/attempt";
 import { errorDetails } from "@/http/errors";
@@ -21,6 +21,7 @@ export type RunRecorder = {
 
 const TYPE: Record<string, string> = {
   read_site: "profile",
+  read_source: "source",
   research: "research",
   plan_week: "plan",
   plan_calendar: "plan",
@@ -33,9 +34,10 @@ const TYPE: Record<string, string> = {
   review_content: "review",
   publish: "post",
   get_insights: "insights",
+  get_performance: "insights",
 };
 
-type Out = { summary?: string; title?: string; jobId?: string; id?: string; platform?: string; kind?: string };
+type Out = { summary?: string; title?: string; jobId?: string; id?: string; platform?: string; kind?: string; source?: { url?: string; title?: string } };
 type In = { jobId?: string; brief?: string; draft?: string };
 
 /**
@@ -64,9 +66,9 @@ export function tracked<T extends Tool>(rec: RunRecorder, name: string, t: T, ne
 }
 
 async function save(rec: RunRecorder, name: string, input: In, output: Out) {
-  const type = name === "make_media" && output.kind && output.kind !== "video" ? output.kind : (TYPE[name] ?? name);
-  const ref = name === "make_video" || name === "make_media" ? output.jobId : name === "write_brief" || name === "draft_content" ? output.id : name === "publish" && output.id ? `${output.platform}:${output.id}` : undefined;
-  const id = await rec.runs.saveArtifact({ projectId: rec.projectId, runId: rec.runId, type, title: (output.summary ?? output.title ?? type).slice(0, 200), ref, body: output });
+  const type = name === "make_media" && output.kind && output.kind !== "video" ? output.kind : name === "read_source" && output.kind === "site" ? "profile" : (TYPE[name] ?? name);
+  const ref = name === "make_video" || name === "make_media" ? output.jobId : name === "write_brief" || name === "draft_content" ? output.id : name === "publish" && output.id ? `${output.platform}:${output.id}` : name === "read_source" ? output.source?.url : undefined;
+  const id = await rec.runs.saveArtifact({ projectId: rec.projectId, runId: rec.runId, type, title: (output.source?.title ?? output.summary ?? output.title ?? type).slice(0, 200), ref, body: output });
   if (input.jobId && (name === "publish" || name === "critique_video" || name === "review_content")) await rec.runs.linkByRef(rec.projectId, id, input.jobId, name === "publish" ? "posts" : "reviews");
   if (input.draft && name === "review_content") await rec.runs.linkByRef(rec.projectId, id, input.draft, "reviews");
   if (input.brief && name === "draft_content") await rec.runs.linkByRef(rec.projectId, id, input.brief, "drafts");
@@ -82,6 +84,10 @@ export async function file(rec: Pick<RunRecorder, "updateStudio" | "setProfile">
   switch (name) {
     case "read_site":
       return rec.setProfile((output as { profile: BrandProfile }).profile);
+    case "read_source": {
+      const o = output as ReadSourceOutput;
+      return o.kind === "site" ? rec.setProfile(o.profile) : undefined;
+    }
     case "plan_week":
     case "plan_calendar": {
       const { items, edit } = output as { items: PlanItem[]; edit?: CalendarEdit };

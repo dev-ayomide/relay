@@ -31,7 +31,13 @@ export type AccountData = {
   note?: string;
 };
 
-export type RankedPost = InsightPost & { interactions: number; /** interactions per 100 views, when views are known */ rate?: number };
+export type RankedPost = InsightPost & {
+  interactions: number;
+  /** interactions per 100 views, when views are known */
+  rate?: number;
+  /** This post against the account's normal (its median), by views when known, else interactions: 2 = twice the usual. */
+  vsNormal?: number;
+};
 
 export type AccountStats = {
   platform: InsightPlatform;
@@ -56,14 +62,23 @@ export type AccountStats = {
   worst?: RankedPost;
   /** Newest first, up to 6. */
   recent: RankedPost[];
+  /** The newest post, against the account's normal. */
+  latest?: RankedPost;
+  /** Posts far from the account's normal (at least 2× or at most half), newest first. Empty with too few posts to know a normal. */
+  standouts: RankedPost[];
+  /** Against the niche on the same platform (ratios), when research has a recent benchmark. */
+  niche?: { views?: number; engagement?: number };
 };
 
 export type NicheBenchmark = { posts: number; medianViews: number; engagementRate: number };
 
-/** What get_insights returns (and the chat card shows). */
+/** What get_performance returns (and the chat card shows). */
 export type InsightsOutput = {
   summary: string;
   accounts: AccountStats[];
+  /** The niche's typical post per platform, from recent research. */
+  benchmarks?: Partial<Record<InsightPlatform, NicheBenchmark>>;
+  /** Before get_performance: one TikTok benchmark. Kept so saved chats still draw. */
   benchmark?: NicheBenchmark & { versus: { handle: string; views?: number; engagement?: number }[] };
   headline: string;
   takeaways: string[];
@@ -73,6 +88,9 @@ export type InsightsOutput = {
 };
 
 const DAY = 86_400_000;
+/** Posts needed before an account has a "normal" worth comparing with. */
+export const MIN_FOR_NORMAL = 4;
+const STANDOUT = 2;
 
 export function median(xs: number[]): number {
   if (!xs.length) return 0;
@@ -101,8 +119,11 @@ export function analyze(a: AccountData, now = Date.now()): AccountStats {
   const trend = week.length && before.length ? ratioChange(median(week.map((p) => p.interactions)), median(before.map((p) => p.interactions))) : undefined;
 
   // Best and worst by views when the platform gives them (reach is what a post earns), else by interactions.
-  const score = (p: RankedPost) => p.views ?? p.interactions;
+  const score = (p: RankedPost) => (withViews.length ? (p.views ?? 0) : p.interactions);
   const byScore = [...posts].sort((x, y) => score(y) - score(x));
+  const normal = median(posts.map(score));
+  if (posts.length >= MIN_FOR_NORMAL && normal > 0) for (const p of posts) p.vsNormal = sig3(score(p) / normal);
+  const ordered = dated.length ? dated : posts;
 
   return {
     platform: a.platform,
@@ -119,7 +140,9 @@ export function analyze(a: AccountData, now = Date.now()): AccountStats {
     trend,
     best: byScore[0],
     worst: byScore.length > 1 ? byScore.at(-1) : undefined,
-    recent: (dated.length ? dated : posts).slice(0, 6),
+    recent: ordered.slice(0, 6),
+    latest: dated[0],
+    standouts: ordered.filter((p) => p.vsNormal !== undefined && (p.vsNormal >= STANDOUT || p.vsNormal <= 1 / STANDOUT)).slice(0, 4),
   };
 }
 
@@ -151,6 +174,9 @@ export function describe(s: AccountStats, b?: NicheBenchmark): string {
     `Median per post: ${s.medianViews !== undefined ? `${Math.round(s.medianViews)} views, ` : ""}${Math.round(s.medianInteractions)} interactions${s.engagementRate !== undefined ? ` (${s.engagementRate} per 100 views)` : ""}.`,
   ];
   if (s.trend !== undefined) lines.push(`Last 7 days vs before: ${pct(s.trend)} interactions per post.`);
+  if (s.latest?.vsNormal !== undefined) lines.push(`Latest post (${s.daysSinceLast ?? "?"} days ago): "${clip(s.latest.caption)}" at ${relative(s.latest.vsNormal)} this account's normal.`);
+  if (s.standouts.length) lines.push(`Far from normal: ${s.standouts.map((p) => `"${clip(p.caption, 50)}" ${relative(p.vsNormal!)}`).join("; ")}.`);
+  else if (s.posts < MIN_FOR_NORMAL) lines.push(`Only ${s.posts} posts, too few to know this account's normal.`);
   if (s.best) lines.push(`Best: "${clip(s.best.caption)}" (${s.best.views !== undefined ? `${s.best.views} views, ` : ""}${s.best.interactions} interactions).`);
   if (s.worst) lines.push(`Weakest: "${clip(s.worst.caption)}" (${s.worst.views !== undefined ? `${s.worst.views} views, ` : ""}${s.worst.interactions} interactions).`);
   if (b && vs) lines.push(`Niche median (${b.posts} top posts): ${Math.round(b.medianViews)} views, ${b.engagementRate} per 100 views.${vs.views !== undefined ? ` This account's views are ${relative(vs.views)} that.` : ""}${vs.engagement !== undefined ? ` Engagement ${relative(vs.engagement)}.` : ""}`);

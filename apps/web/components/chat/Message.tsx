@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
-import { FileVideo, ThumbsUp, ThumbsDown, RotateCcw, AlertCircle, ArrowUpRight } from "lucide-react";
+import { FileText, FileVideo, ThumbsUp, ThumbsDown, RotateCcw, AlertCircle, ArrowUpRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { PublishCard } from "@/components/content/PublishCard";
@@ -11,6 +11,7 @@ import { InsightsCard } from "@/components/content/InsightsCard";
 import { BriefCard, DraftCard } from "@/components/content/DraftCard";
 import { MediaCard } from "@/components/content/MediaCard";
 import { AssetsCard } from "@/components/content/AssetsCard";
+import { SourceCard } from "@/components/content/SourceCard";
 import type { Msg } from "@/lib/types";
 import { handleFor, useStore } from "@/lib/store";
 import { ThinkingFold } from "@/components/agent/Thinking";
@@ -69,10 +70,10 @@ export function Message({ m }: { m: Msg }) {
             <img src={m.attachment.imageUrl} alt={m.attachment.name} className="max-h-48 max-w-[60%] rounded-2xl object-cover ring-1 ring-line" />
           ) : m.attachment && (
             <div className="flex items-center gap-2.5 rounded-2xl bg-white p-1.5 pr-3 ring-1 ring-line">
-              <span className="grid size-9 place-items-center rounded-xl bg-ink text-white"><FileVideo className="size-4" /></span>
+              <span className="grid size-9 place-items-center rounded-xl bg-ink text-white">{m.attachment.file ? <FileText className="size-4" /> : <FileVideo className="size-4" />}</span>
               <div>
                 <div className="text-[12.5px] font-medium">{m.attachment.name}</div>
-                <div className="text-[11px] text-muted">{m.attachment.duration} · {m.attachment.size}</div>
+                <div className="text-[11px] text-muted">{[m.attachment.duration, m.attachment.size].filter(Boolean).join(" · ")}</div>
               </div>
             </div>
           )}
@@ -203,6 +204,12 @@ export function Message({ m }: { m: Msg }) {
       return (
         <motion.div {...enter}>
           <MediaCard set={m.set} />
+        </motion.div>
+      );
+    case "source":
+      return (
+        <motion.div {...enter}>
+          <SourceCard source={m.source} />
         </motion.div>
       );
     case "assets":

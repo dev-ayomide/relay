@@ -4,12 +4,12 @@ import { BROWSER_TOOLS } from "@relay/shared/browser-tools";
 import type { ToolContext } from "./context";
 import { planCalendar } from "./create";
 import { draftContent, writeBrief } from "./content";
-import { readSite, research } from "./research";
+import { readSource, research } from "./research";
 import { publish } from "./publish";
 import { makeMedia } from "./media";
 import { findAssets } from "./assets";
 import { reviewContent } from "./review";
-import { getInsights } from "./insights";
+import { getPerformance } from "./performance";
 import { tracked, type RunRecorder } from "./track";
 import { forget, recall, remember } from "./memory";
 
@@ -18,7 +18,7 @@ export function createTools(ctx: ToolContext, rec?: RunRecorder) {
   let n = 0;
   const t = <T extends Parameters<typeof tracked>[2]>(name: string, tool: T) => (rec ? tracked(rec, name, tool, () => ++n) : tool);
   return {
-    read_site: t("read_site", readSite(ctx)),
+    read_source: t("read_source", readSource(ctx)),
     research: t("research", research(ctx)),
     plan_calendar: t("plan_calendar", planCalendar(ctx)),
     write_brief: t("write_brief", writeBrief(ctx)),
@@ -28,7 +28,7 @@ export function createTools(ctx: ToolContext, rec?: RunRecorder) {
     make_media: t("make_media", makeMedia(ctx)),
     review_content: t("review_content", reviewContent(ctx)),
     publish: t("publish", publish(ctx)),
-    get_insights: t("get_insights", getInsights(ctx)),
+    get_performance: t("get_performance", getPerformance(ctx)),
     // Memory tools write their own trail (memory_event), not artifacts.
     recall: recall(ctx),
     remember: remember(ctx),

@@ -39,12 +39,12 @@ What has to exist outside the code for each phase to work for real: keys, platfo
 |---|---|---|---|
 | `YOUTUBE_API_KEY` (YouTube Data API v3; 100 searches a day) | Fly secrets | ✅ | Research skips YouTube |
 | `APIFY_TOKEN` ($5 free usage a month; results cached in `research_snapshot`) | Fly secrets | ✅ | Research skips TikTok; public TikTok profiles can't be read |
-| `JINA_API_KEY` (works keyless at a low rate) | Fly secrets | ✅ | Site reading, `read_source` and screenshots slow down or get refused under load |
-| `BLOB_READ_WRITE_TOKEN` (Vercel Blob, public store) | Fly secrets | ✅ | No videos, carousels, images, asset library, picture uploads or review uploads over 4.5 MB |
+| `JINA_API_KEY` (works keyless at a low rate) | Fly secrets | ✅ | Site reading, `read_source` (links and PDFs) and screenshots slow down or get refused under load |
+| `BLOB_READ_WRITE_TOKEN` (Vercel Blob, public store) | Fly secrets | ✅ | No videos, carousels, images, asset library, picture uploads, attached PDF or text files for `read_source` (paste the text instead), or review uploads over 4.5 MB |
 | `ELEVENLABS_API_KEY` (+ `_BACKUP`) | Fly secrets | ✅ | Videos are silent |
 | **Instagram business discovery** (research on named Instagram accounts): Facebook Login for Business with `instagram_basic`, `pages_read_engagement`, `pages_show_list`, then **Advanced Access** through App Review to read accounts other than your own | Meta dashboard, App Review | ⬜ | Research covers TikTok, YouTube and Bluesky only |
 | Facebook view counts: `read_insights` on the Pages configuration | Meta dashboard (`META_FB_CONFIG_ID`) | ⬜ | Facebook numbers have reactions, comments and shares, but no views |
-| TikTok numbers: add `user.info.stats,video.list` to `TIKTOK_SCOPES`, enable them on the TikTok app, then **re-link** TikTok | Fly secrets + TikTok dashboard | ⬜ | `get_performance` can't read your TikTok videos or follower count |
+| TikTok numbers: add `user.info.stats,video.list` to `TIKTOK_SCOPES`, enable them on the TikTok app, then **re-link** TikTok | Fly secrets + TikTok dashboard | ⬜ | `get_performance` can't read your TikTok videos or follower count, so there's no "your normal" for TikTok |
 | Carousel and image posting to **TikTok**: TikTok must verify the domain the photos are served from. Blob's domain can't be verified, so this needs a custom domain proxying the images | DNS + TikTok dashboard | ⬜ (decided against for now) | Photos post to Instagram and Facebook only |
 | `reply` (built last): `instagram_manage_comments` and `pages_manage_engagement` on the Meta configurations; TikTok has no public API for replying to comments | Meta dashboard | ⬜ | No reply drafting |
 | Fix the example project's site address: tempo.so's page currently reads "Think it through, together", which doesn't match a focus timer | Seed data / project settings | ⬜ | Screenshots and site facts describe a different product |

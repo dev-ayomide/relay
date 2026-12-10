@@ -1,7 +1,7 @@
 import type { InsightsOutput } from "@relay/shared/insights";
 import type { Platform, ToolId } from "@/components/icons/brands";
 import type { AgentRun } from "@/components/vendor/aicss/agent-runs/AgentRuns";
-import type { Asset, Brief, BrandProfile, MediaSet, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review } from "@relay/shared/schemas";
+import type { Asset, Brief, SourceDoc, BrandProfile, MediaSet, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review } from "@relay/shared/schemas";
 import type { DraftOutput, RelayUIMessage, SourceStatus } from "@relay/shared/ui";
 
 export type CallStatus = "running" | "done" | "error";
@@ -26,7 +26,7 @@ export type ToolCall = {
 };
 
 export type Msg =
-  | { kind: "user"; id: string; text: string; attachment?: { name: string; size: string; duration: string; imageUrl?: string } }
+  | { kind: "user"; id: string; text: string; attachment?: { name: string; size: string; duration: string; imageUrl?: string; file?: boolean } }
   | { kind: "text"; id: string; text: string }
   /** `library`: these lines were also saved to the project's Hooks. */
   | { kind: "list"; id: string; title: string; items: string[]; library?: boolean }
@@ -40,6 +40,8 @@ export type Msg =
   | { kind: "error"; id: string; text: string; retryable: boolean }
   /** A carousel or image Relay made (make_media). */
   | { kind: "media"; id: string; set: MediaSet }
+  /** What a link, file or pasted text says (read_source). */
+  | { kind: "source"; id: string; source: SourceDoc }
   /** Real pictures found for a post (find_assets). */
   | { kind: "assets"; id: string; assets: Asset[]; note?: string }
   /** A video Relay rendered (make_media). */

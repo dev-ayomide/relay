@@ -52,6 +52,21 @@ suite("analyze", () => {
     expect(s.recent.map((p) => p.id)).toEqual(["a", "b", "c", "d", "e"]);
   });
 
+  it("puts each post against the account's normal, and picks out the ones far from it", () => {
+    // Views 4000, 1000, 500, 2000, 800 → normal (median) 1000.
+    expect(s.recent.map((p) => p.vsNormal)).toEqual([4, 1, 0.5, 2, 0.8]);
+    expect(s.latest).toMatchObject({ id: "a", vsNormal: 4 });
+    expect(s.standouts.map((p) => p.id)).toEqual(["a", "c", "d"]);
+    expect(describe(s)).toContain("at 4× this account's normal");
+  });
+
+  it("has no normal with too few posts, and says so", () => {
+    const few = analyze({ platform: "instagram", handle: "x", source: "linked", posts: [post("a", 1, { likes: 50 }), post("b", 2, { likes: 5 })] }, NOW);
+    expect(few.latest?.vsNormal).toBeUndefined();
+    expect(few.standouts).toEqual([]);
+    expect(describe(few)).toContain("too few to know");
+  });
+
   it("falls back to interactions when there are no views (Facebook)", () => {
     const fb = analyze({ platform: "facebook", handle: "Page", source: "linked", posts: [post("x", 2, { likes: 5 }), post("y", 3, { likes: 50, comments: 4 })] }, NOW);
     expect(fb.medianViews).toBeUndefined();

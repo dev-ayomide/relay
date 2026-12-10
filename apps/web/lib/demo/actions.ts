@@ -219,7 +219,7 @@ export const ACTIONS: Record<ActionKind | "connect", Action> = {
     const a = r.action("report", "Check performance", "Pulling the last 7 days");
     await r.think(["Pull reach, watch time and saves for the last 7 days on every linked account.", "Compare with the 30‑day average so a single viral post doesn't skew it."], 700);
     await r.tools(
-      (r.getProject().connected.length ? r.getProject().connected : PLATFORMS).map((p, i) => ({ via: p, fn: "get_insights", title: `Reading ${PLATFORM_META[p].name} insights`, args: { window: "7d" }, result: ["+38% reach", "+12% reach", "flat"][i] ?? "ok", ms: 1000 + i * 350, node: a.id })),
+      (r.getProject().connected.length ? r.getProject().connected : PLATFORMS).map((p, i) => ({ via: p, fn: "get_performance", title: `Reading ${PLATFORM_META[p].name} insights`, args: { window: "7d" }, result: ["+38% reach", "+12% reach", "flat"][i] ?? "ok", ms: 1000 + i * 350, node: a.id })),
     );
     a.done("Reach +38% vs 30‑day average");
     await r.say("Offline mode, sample numbers: you're ahead of your average this week, mostly from the TikTok confession post. Facebook is flat — I'd move one of its slots to Instagram.");

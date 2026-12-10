@@ -12,10 +12,11 @@ import { facebookPosts, instagramPosts } from "@/integrations/social/meta";
 import { tiktokPosts } from "@/integrations/social/tiktok";
 
 /**
- * get_insights: how recent posts are really doing. Reads each linked account with the user's own
- * login (Facebook Page, Instagram, TikTok) and/or any public TikTok profile through Apify, then
- * measures cadence, medians, the last week's trend and best/worst posts (lib/insights/analyze.ts),
- * compares them with the niche research, and has Ember turn the numbers into next steps.
+ * get_performance: how recent posts are really doing, each against the account's own normal and
+ * the niche on the same platform. Reads each linked account with the user's own login (Facebook
+ * Page, Instagram, TikTok) and/or any public TikTok profile through Apify, measures cadence,
+ * medians, the week's trend and the posts far from normal (@relay/shared/insights), compares them
+ * with the latest niche research, and has Ember turn the numbers into next steps.
  */
 
 const PLATFORMS = ["facebook", "instagram", "tiktok"] as const;
@@ -27,12 +28,13 @@ const advice = z.object({
   next: z.array(z.string().max(160)).min(1).max(3).describe("Concrete next posts or changes, in the brand's voice"),
 });
 
-export const getInsights = (ctx: ToolContext) => {
+export const getPerformance = (ctx: ToolContext) => {
   const { writer, project, accounts } = ctx;
   return tool({
     description:
-      "Report how recent posts are really performing: reads the linked Facebook Page, Instagram and TikTok accounts, and/or any public TikTok profile " +
-      "(the user's own, or a competitor's to compare). Measures cadence, views, engagement, the last week's trend and best/worst posts, against the niche research.",
+      "Report how posts are really performing: reads the linked Facebook Page, Instagram and TikTok accounts, and/or any public TikTok profile " +
+      "(the user's own, or a competitor's to compare). Puts each post against the account's own normal (the latest post, and any far above or below it), " +
+      "and the account against its niche on the same platform from recent research. Also measures cadence, the week's trend and best/worst posts.",
     inputSchema: z.object({
       handle: z.string().max(100).optional().describe("A public TikTok handle or profile URL to read, e.g. @brand. Use when the user names one, or when no account is linked."),
       platforms: z.array(z.enum(PLATFORMS)).max(3).optional().describe("Only these linked accounts. Defaults to every linked account."),
@@ -44,17 +46,19 @@ export const getInsights = (ctx: ToolContext) => {
       const node = canvasNode(writer, { action: "report", title, call: toolCallId });
       if (handle && !publicHandle) throw new AppError("bad_request", `"${handle}" doesn't look like a TikTok handle.`);
       // A public handle for an account that's also linked adds nothing; the linked read has more.
-      const jobs: { what: string; run: () => Promise<AccountData> }[] = linked.map((p) => ({ what: `${label(p)} (linked)`, run: () => readLinked(p, ctx, abortSignal) }));
-      if (publicHandle) jobs.push({ what: `@${publicHandle} on TikTok`, run: () => readPublic(publicHandle, abortSignal) });
+      const jobs: { what: string; platform: InsightPlatform; run: () => Promise<AccountData> }[] = linked.map((p) => ({ what: `${label(p)} (linked)`, platform: p, run: () => readLinked(p, ctx, abortSignal) }));
+      if (publicHandle) jobs.push({ what: `@${publicHandle} on TikTok`, platform: "tiktok", run: () => readPublic(publicHandle, abortSignal) });
 
       node.start(jobs.length ? `Reading ${jobs.map((j) => j.what).join(", ")}` : "Looking for accounts");
       return runOnNode(node, async () => {
         if (!jobs.length)
           throw new AppError("bad_request", "There's no linked account to read. Link Facebook, Instagram or TikTok, or give me a public TikTok handle (yours or a competitor's).");
 
-        const [settled, niche] = await Promise.all([
+        const tags = project.profile?.hashtags.slice(0, 3) ?? [];
+        const wanted = [...new Set(jobs.map((j) => j.platform))];
+        const [settled, niches] = await Promise.all([
           Promise.allSettled(jobs.map((j) => j.run())),
-          project.profile?.hashtags.length ? research.latestForHashtags(project.profile.hashtags.slice(0, 3)).catch(() => undefined) : Promise.resolve(undefined),
+          Promise.all(wanted.map(async (p) => [p, tags.length ? await research.latestForHashtags(tags, p).catch(() => undefined) : undefined] as const)),
         ]);
         abortSignal?.throwIfAborted();
 
@@ -63,12 +67,26 @@ export const getInsights = (ctx: ToolContext) => {
         settled.forEach((r, i) => (r.status === "fulfilled" ? data.push(r.value) : skipped.push({ what: jobs[i].what, why: reportError(`Reading ${jobs[i].what} failed`, r.reason).message })));
         if (!data.length) throw new AppError("upstream", `Couldn't read any account. ${skipped.map((s) => `${s.what}: ${s.why}`).join(" ")}`);
 
-        const stats = data.map((d) => analyze(d));
-        // Missing counts were left out of the research, not zeroed; the benchmark only uses posts with views.
-        const bench = niche ? nicheBenchmark(niche.posts.filter((p) => p.counts.views !== undefined).map((p) => ({ views: p.counts.views!, likes: p.counts.likes ?? 0, comments: p.counts.comments ?? 0, shares: p.counts.shares ?? 0 }))) : undefined;
+        // Missing counts were left out of the research, not zeroed; a benchmark only uses posts with views.
+        const benchmarks: InsightsOutput["benchmarks"] = {};
+        for (const [p, niche] of niches) {
+          const b = niche && nicheBenchmark(niche.posts.filter((x) => x.counts.views !== undefined).map((x) => ({ views: x.counts.views!, likes: x.counts.likes ?? 0, comments: x.counts.comments ?? 0, shares: x.counts.shares ?? 0 })));
+          if (b) benchmarks[p] = b;
+        }
+        const stats = data.map((d) => {
+          const s = analyze(d);
+          const vs = versusNiche(s, benchmarks[s.platform]);
+          return vs && (vs.views !== undefined || vs.engagement !== undefined) ? { ...s, niche: vs } : s;
+        });
         node.step(`Read ${stats.reduce((n, s) => n + s.posts, 0)} posts · comparing`, 0.7);
 
-        const facts = stats.map((s) => describe(s, s.platform === "tiktok" ? bench : undefined)).join("\n\n");
+        const noNiche = wanted.filter((p) => !benchmarks[p]);
+        const facts = [
+          ...stats.map((s) => describe(s, benchmarks[s.platform])),
+          noNiche.length ? `No niche research from the last week for ${noNiche.map(label).join(" or ")}, so those accounts aren't compared with their niche.` : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n");
         const { output } = await generateText({
           ...CALL,
           model: modelFor("subtask"),
@@ -77,6 +95,7 @@ export const getInsights = (ctx: ToolContext) => {
           system:
             `You are a social media analyst for this brand.\n${brandBrief(project)}\n` +
             "Use only the numbers given. Don't invent metrics (there are no reach or watch-time numbers unless listed). " +
+            "Judge each post against its own account's normal first, then the niche. Name the latest post's result in plain words. " +
             "If an account has few or no posts, say that plainly and focus on what to post first.",
           prompt: `${facts}${skipped.length ? `\n\nCouldn't read: ${skipped.map((s) => `${s.what} (${s.why})`).join("; ")}` : ""}`,
         });
@@ -88,7 +107,7 @@ export const getInsights = (ctx: ToolContext) => {
         return {
           summary: `${output.headline} ${output.takeaways.join(" ")}`.slice(0, 600),
           accounts: stats,
-          benchmark: bench && { ...bench, versus: stats.filter((s) => s.platform === "tiktok").map((s) => ({ handle: s.handle, ...versusNiche(s, bench) })) },
+          ...(Object.keys(benchmarks).length ? { benchmarks } : {}),
           headline: output.headline || `${main.handle}: ${main.posts} posts read`,
           takeaways: output.takeaways,
           next: output.next,

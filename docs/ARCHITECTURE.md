@@ -52,7 +52,7 @@ Each tool is a `tool({ description, inputSchema, execute })` in [`apps/api/src/m
 
 | Tool | What it does | Built on |
 |---|---|---|
-| `read_site` | Site → brand profile (audience, voice, pillars, hashtags) | Jina Reader + Muse Ember |
+| `read_source` | The product's site → brand profile (audience, voice, pillars, hashtags). Any other link, an attached PDF or text file, or pasted text → summary, facts with their exact quote (a fact whose quote isn't found in the text is dropped, so briefs only get real proof), dated updates for a changelog, and post ideas. A link read in the last day isn't read again | Jina Reader + Muse Ember |
 | `research` | A topic, account or post across TikTok, YouTube, Bluesky and Instagram (business accounts), ranked against each account's normal and grouped into hook patterns. Results are cached per platform in `research_snapshot` | Apify, YouTube Data API, Bluesky AppView, Meta Graph + Ember |
 | `plan_calendar` | A week's calendar (count defaults to the user's posts-per-week goal), or add, change or remove one post. Single-post edits match by day, platform or title words and make no model call | Ember (week only) |
 | `write_brief` | Audience, promise, proof, format and the one number a post should move | Ember |
@@ -61,7 +61,7 @@ Each tool is a `tool({ description, inputSchema, execute })` in [`apps/api/src/m
 | `make_media` | A video *story* (scenes, voiceover, captions, end card, §4), or a carousel or single image drawn on the server from a draft: satori → resvg → JPEG slides in Blob, last slide a real screenshot of the site | Ember, Muse Image, ElevenLabs, Jina, satori, resvg |
 | `review_content` | An editor's review grounded in measurements (§5): a video, a carousel or image (Spark looks at the slides), a draft or a pasted post. Written content goes through the same checks in code as drafts | SAM 3.1 + Muse Spark |
 | `publish` | Posts to Facebook, Instagram or TikTok, only with approval (§6) | Graph API, TikTok API |
-| `get_insights` | Real numbers from linked accounts or a public TikTok profile (§7) | Graph, TikTok, Apify + Ember |
+| `get_performance` | Real numbers from linked accounts or a public TikTok profile, each post against the account's own normal and each account against its niche on the same platform (§7) | Graph, TikTok, Apify + Ember |
 | `request_connection` | Shows the account-linking card | Runs in the browser |
 
 ### How a turn runs across browser and server
@@ -247,9 +247,9 @@ flowchart TD
 
 ---
 
-## 7. Insights: real numbers, maths in code
+## 7. Performance: real numbers, maths in code
 
-[`get_insights`](../apps/api/src/modules/agent/tools/insights.ts) reads every linked account and any public TikTok handle, in parallel:
+[`get_performance`](../apps/api/src/modules/agent/tools/performance.ts) reads every linked account and any public TikTok handle, in parallel:
 
 ```mermaid
 flowchart LR
@@ -257,12 +257,12 @@ flowchart LR
   IG["Instagram media<br/>likes · comments"] --> A
   TTL["Linked TikTok<br/>views (video.list)"] --> A
   TTP["Public TikTok profile<br/>via Apify"] --> A
-  A["analyze()<br/>pure functions"] --> N["vs niche median<br/>(cached research)"]
+  A["analyze()<br/>pure functions<br/>each post vs your normal"] --> N["vs niche median, same platform<br/>(research from the last week)"]
   N --> E["Ember writes advice<br/>from the numbers only"]
   E --> Card["insights card + canvas node"]
 ```
 
-- **The maths is plain code** ([`packages/shared/src/insights.ts`](../packages/shared/src/insights.ts)): posts per week over 28 days, median views and interactions, engagement per 100 views, the last 7 days against the weeks before, best and worst posts, and ratios against the niche. The model only writes the advice, and it's told to use only those numbers.
+- **The maths is plain code** ([`packages/shared/src/insights.ts`](../packages/shared/src/insights.ts)): posts per week over 28 days, median views and interactions, engagement per 100 views, the last 7 days against the weeks before, best and worst posts, and ratios against the niche. Each post gets `vsNormal`, its views (or interactions where there are no views) over the account's median, once there are at least 4 posts; the latest post and any at 2× or half the normal are named. Those standouts are what phase 4's "a post at 2× your normal" signal will use. The model only writes the advice, and it's told to use only those numbers.
 - **One failure doesn't sink the report.** An account that can't be read (expired login, missing scope, private profile) is listed in `skipped`, and the others are still analysed.
 - **Profile reads keep branded posts and drop pinned ones.** The scraper flags most of a brand's own posts as ads, and pinned posts are old hits that would skew the "recent" numbers.
 

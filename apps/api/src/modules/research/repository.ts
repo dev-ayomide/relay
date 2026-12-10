@@ -27,15 +27,15 @@ export class ResearchRepository {
       .onConflictDoUpdate({ target: [researchSnapshot.platform, researchSnapshot.about, researchSnapshot.query], set: { posts, fetchedAt: new Date(), expiresAt } });
   };
 
-  /** The newest TikTok topic result from the last week that searched one of these hashtags, to compare an account with its niche. */
-  latestForHashtags = async (tags: string[]) => {
+  /** The newest topic research on one platform (TikTok by default) for any of these hashtags, from the last week. */
+  latestForHashtags = async (tags: string[], platform = "tiktok") => {
     if (!tags.length) return undefined;
     const [row] = await db()
       .select({ posts: researchSnapshot.posts, fetchedAt: researchSnapshot.fetchedAt })
       .from(researchSnapshot)
       .where(
         and(
-          eq(researchSnapshot.platform, "tiktok"),
+          eq(researchSnapshot.platform, platform),
           eq(researchSnapshot.about, "topic"),
           gt(researchSnapshot.fetchedAt, sql`now() - interval '7 days'`),
           or(...tags.map((t) => like(researchSnapshot.query, `%#${t.toLowerCase()}%`))),

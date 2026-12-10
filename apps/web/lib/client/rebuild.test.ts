@@ -26,6 +26,11 @@ describe("rebuild", () => {
     expect(messages[0]).toMatchObject({ kind: "user", text: "use this", attachment: { name: "desk.png", imageUrl: url } });
   });
 
+  it("shows a file the user attached to read", () => {
+    const { messages } = rebuild([user("u1", "what's new?\n\n[Attached file \"notes.md\" (0.1 MB, sourceUrl: https://abc.public.blob.vercel-storage.com/sources/notes-x.md)]")]);
+    expect(messages[0]).toMatchObject({ kind: "user", text: "what's new?", attachment: { name: "notes.md", size: "0.1 MB", file: true } });
+  });
+
   it("shows a node left running as stopped, unless its run is still going", () => {
     const ui: RelayUIMessage[] = [user("u1", "go"), { id: "a1", role: "assistant", parts: [node("n1", "running")] }];
     expect(rebuild(ui).nodes.find((n) => n.id === "n1")).toMatchObject({ status: "done", detail: "Stopped" });

@@ -2,13 +2,17 @@
 
 import { ArrowDownRight, ArrowUpRight, Info } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { relative, type AccountStats, type InsightsOutput, type RankedPost } from "@relay/shared/insights";
+import { label, relative, type AccountStats, type InsightsOutput, type InsightPlatform, type NicheBenchmark, type RankedPost } from "@relay/shared/insights";
 import { PlatformIcon } from "@/components/icons/brands";
 
 const compact = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(Math.round(n)));
 const pct = (n: number) => `${n >= 0 ? "+" : ""}${Math.round(n * 100)}%`;
 
-/** How posts are really doing: per-account numbers, the niche comparison, and what to do next. */
+/** Each platform's niche benchmark; chats saved before get_performance have one, for TikTok. */
+const benchmarksOf = (i: InsightsOutput): [InsightPlatform, NicheBenchmark][] =>
+  i.benchmarks ? (Object.entries(i.benchmarks) as [InsightPlatform, NicheBenchmark][]) : i.benchmark ? [["tiktok", i.benchmark]] : [];
+
+/** How posts are really doing: per-account numbers against their own normal and the niche, and what to do next. */
 export function InsightsCard({ insights }: { insights: InsightsOutput }) {
   const vs = new Map(insights.benchmark?.versus.map((v) => [v.handle, v]));
   return (
@@ -17,15 +21,15 @@ export function InsightsCard({ insights }: { insights: InsightsOutput }) {
 
       <div className="mt-3 space-y-2 px-3">
         {insights.accounts.map((a) => (
-          <Account key={`${a.platform}-${a.handle}`} a={a} versus={vs.get(a.handle)} />
+          <Account key={`${a.platform}-${a.handle}`} a={a} versus={a.niche ?? vs.get(a.handle)} />
         ))}
       </div>
 
-      {insights.benchmark && (
-        <div className="mx-3 mt-2 text-[11.5px] text-muted">
-          Niche median from your research ({insights.benchmark.posts} top posts): {compact(insights.benchmark.medianViews)} views, {insights.benchmark.engagementRate} interactions per 100 views.
+      {benchmarksOf(insights).map(([p, b]) => (
+        <div key={p} className="mx-3 mt-2 text-[11.5px] text-muted">
+          {label(p)} niche median from your research ({b.posts} top posts): {compact(b.medianViews)} views, {b.engagementRate} interactions per 100 views.
         </div>
-      )}
+      ))}
 
       <div className="mt-3 grid gap-3 border-t border-line p-3 sm:grid-cols-2">
         <List title="What the numbers say" items={insights.takeaways} />
@@ -71,6 +75,19 @@ function Account({ a, versus }: { a: AccountStats; versus?: { views?: number; en
           </div>
         ))}
       </div>
+      {a.latest?.vsNormal !== undefined && <Latest p={a.latest} />}
+      {a.standouts && a.standouts.filter((p) => p.id !== a.latest?.id).length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1">
+          <span className="text-[10.5px] text-muted">Far from your normal:</span>
+          {a.standouts
+            .filter((p) => p.id !== a.latest?.id)
+            .map((p) => (
+              <a key={p.id} href={p.url} target="_blank" rel="noreferrer" title={p.caption} className={cn("max-w-[48%] truncate rounded-full px-1.5 py-0.5 text-[10.5px]", (p.vsNormal ?? 1) >= 1 ? "bg-mint/12 text-mint" : "bg-danger-soft text-danger-ink")}>
+                {relative(p.vsNormal!)} · {p.caption || "(no caption)"}
+              </a>
+            ))}
+        </div>
+      )}
       {(a.best || a.worst) && (
         <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
           {a.best && <Post label="Best" p={a.best} />}
@@ -79,6 +96,19 @@ function Account({ a, versus }: { a: AccountStats; versus?: { views?: number; en
       )}
       {a.posts === 0 && <div className="mt-2 text-[11.5px] text-muted">No posts yet.</div>}
       {a.note && <div className="mt-2 text-[11px] text-muted">{a.note}</div>}
+    </div>
+  );
+}
+
+/** The newest post in words: how it did against this account's usual. */
+function Latest({ p }: { p: RankedPost }) {
+  const r = p.vsNormal!;
+  const tone = r >= 1.2 ? "text-mint" : r <= 0.8 ? "text-danger-ink" : "text-ink";
+  return (
+    <div className="mt-2 flex items-baseline gap-1.5 rounded-lg bg-white px-2 py-1.5 text-[12px] ring-1 ring-line">
+      <span className="shrink-0 text-[10.5px] text-muted">Latest</span>
+      <span className="min-w-0 flex-1 truncate">{p.caption || "(no caption)"}</span>
+      <span className={cn("shrink-0 font-semibold tabular-nums", tone)}>{relative(r)} your normal</span>
     </div>
   );
 }

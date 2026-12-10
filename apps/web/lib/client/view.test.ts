@@ -19,6 +19,19 @@ describe("project (stream → view)", () => {
     expect(v.browserCalls).toEqual([]);
   });
 
+  it("draws read_source as a source card for a link, and as the brand profile for the site", () => {
+    const source = { title: "Changelog", kind: "changelog", summary: "s", facts: [], updates: [], ideas: [], name: "Changelog", readAt: "2026-12-10" };
+    const link = project(msg([{ type: "tool-read_source", toolCallId: "c1", state: "output-available", input: { url: "https://tempo.so/changelog" }, output: { kind: "source", summary: "s", source } }]), new Map(), 1000);
+    expect(link.msgs.map((x) => x.kind)).toEqual(["tools", "source"]);
+    expect(link.msgs[0].kind === "tools" && link.msgs[0].calls[0].title).toBe("Reading tempo.so/changelog");
+    expect(link.profile).toBeUndefined();
+
+    const profile = { name: "Tempo", tagline: "t", summary: "s", audience: ["a"], tone: ["t"], pillars: ["p"], hashtags: ["focus"] };
+    const site = project(msg([{ type: "tool-read_source", toolCallId: "c2", state: "output-available", input: { url: "tempo.so", site: true }, output: { kind: "site", summary: "s", profile } }]), new Map(), 1000);
+    expect(site.msgs.map((x) => x.kind)).toEqual(["tools", "list"]);
+    expect(site.profile).toEqual(profile);
+  });
+
   it("turns text, a finished server tool and its canvas node into messages and nodes", () => {
     const m = msg([
       { type: "text", text: "On it.", state: "done" },

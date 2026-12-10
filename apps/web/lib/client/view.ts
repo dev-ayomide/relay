@@ -1,6 +1,6 @@
 import { BROWSER_TOOL_NAMES, type BrowserToolName } from "@relay/shared/browser-tools";
 import type { Asset, Brief, BrandProfile, MediaSet, NodePart, RenderedVideo, Review } from "@relay/shared/schemas";
-import type { DraftOutput, RecallOutput, RelayPart, RelayUIMessage, SourceStatus } from "@relay/shared/ui";
+import type { DraftOutput, ReadSourceOutput, RecallOutput, RelayPart, RelayUIMessage, SourceStatus } from "@relay/shared/ui";
 import type { Msg, ToolCall } from "@/lib/types";
 import type { InsightsOutput } from "@relay/shared/insights";
 
@@ -31,14 +31,20 @@ export type View = {
 /** When each tool call started and ended, kept by the caller across chunks (parts carry no times). */
 export type Clock = Map<string, { start: number; end?: number }>;
 
-export type ServerTool = "read_site" | "research" | "scout_niche" | "plan_calendar" | "plan_week" | "write_brief" | "draft_content" | "write_copy" | "find_assets" | "make_media" | "make_video" | "review_content" | "critique_video" | "get_insights" | "recall" | "remember" | "forget";
+export type ServerTool = "read_source" | "read_site" | "research" | "scout_niche" | "plan_calendar" | "plan_week" | "write_brief" | "draft_content" | "write_copy" | "find_assets" | "make_media" | "make_video" | "review_content" | "critique_video" | "get_performance" | "get_insights" | "recall" | "remember" | "forget";
 export type ToolOutput = { toolCallId: string; name: ServerTool; output: unknown };
 type ToolPart = Extract<RelayPart, { toolCallId: string }>;
 
 const isBrowserTool = (n: string): n is BrowserToolName => (BROWSER_TOOL_NAMES as string[]).includes(n);
 
 const ROW: Record<ServerTool, { via: ToolCall["via"]; action: NodePart["action"]; label: (input: Record<string, unknown>) => string }> = {
+  read_source: {
+    via: "site",
+    action: "read",
+    label: (i) => (i.site ? `Reading ${String(i.url ?? "your site")}` : i.name ? `Reading ${short(String(i.name), 40)}` : i.url ? `Reading ${short(String(i.url).replace(/^https?:\/\/(www\.)?/, ""), 40)}` : "Reading your text"),
+  },
   read_site: { via: "site", action: "read", label: (i) => `Reading ${String(i.url ?? "the site")}` },
+  get_performance: { via: "analytics", action: "report", label: (i) => (i.handle ? `Reading ${String(i.handle).startsWith("@") ? "" : "@"}${String(i.handle)} and your accounts` : "Reading your accounts") },
   get_insights: { via: "analytics", action: "report", label: (i) => (i.handle ? `Reading ${String(i.handle).startsWith("@") ? "" : "@"}${String(i.handle)} and your accounts` : "Reading your accounts") },
   make_media: {
     via: "core",
@@ -135,7 +141,7 @@ function row(p: ToolPart, name: ServerTool, clock: Clock, now: number): ToolCall
 }
 
 /** Which tool made each type of saved work, so recalled work is drawn with the same card. */
-const MADE_BY: Record<string, ServerTool> = { copy: "write_copy", brief: "write_brief", draft: "draft_content", plan: "plan_calendar", video: "make_media", carousel: "make_media", image: "make_media", review: "review_content", insights: "get_insights", research: "research", profile: "read_site" };
+const MADE_BY: Record<string, ServerTool> = { copy: "write_copy", brief: "write_brief", draft: "draft_content", plan: "plan_calendar", video: "make_media", carousel: "make_media", image: "make_media", review: "review_content", insights: "get_performance", research: "research", profile: "read_site", source: "read_source" };
 
 /** The card a finished server tool shows under its row, if any. */
 function card(p: ToolPart, name: ServerTool, id: string): Msg | null {
@@ -187,8 +193,14 @@ function cardFor(name: ServerTool, output: unknown, id: string): Msg | null {
     case "review_content":
     case "critique_video":
       return { kind: "review", id, review: p.output as Review };
+    case "get_performance":
     case "get_insights":
       return { kind: "insights", id, insights: p.output as InsightsOutput };
+    case "read_source": {
+      const o = p.output as ReadSourceOutput;
+      if (o.kind === "source") return { kind: "source", id, source: o.source };
+      return cardFor("read_site", o, id);
+    }
     case "read_site": {
       const b = (p.output as { profile: BrandProfile }).profile;
       return {
@@ -264,7 +276,10 @@ export function project(m: RelayUIMessage, clock: Clock, now = Date.now()): View
       group = null;
     }
     if (part.state === "output-available") view.outputs.push({ toolCallId: part.toolCallId, name: tool, output: part.output });
-    if (tool === "read_site" && part.state === "output-available") view.profile = (part.output as { profile: BrandProfile }).profile;
+    if ((tool === "read_site" || tool === "read_source") && part.state === "output-available") {
+      const profile = (part.output as { profile?: BrandProfile }).profile;
+      if (profile) view.profile = profile;
+    }
   });
 
   return view;

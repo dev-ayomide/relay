@@ -5,8 +5,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowUp, Paperclip, Square, Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useStore, suggestionsFor, STARTERS } from "@/lib/store";
-import { AgentError, uploadAsset, uploadLimits, uploadMedia } from "@/lib/client/agent-transport";
-import { IMAGE_MAX_BYTES, IMAGE_TYPES } from "@relay/shared/uploads";
+import { AgentError, uploadAsset, uploadLimits, uploadMedia, uploadSource } from "@/lib/client/agent-transport";
+import { IMAGE_MAX_BYTES, IMAGE_TYPES, SOURCE_MAX_BYTES } from "@relay/shared/uploads";
 import { ACTION_META } from "@/components/icons/actions";
 import { Message } from "./Message";
 import { RelayMark } from "@/components/icons/brands";
@@ -144,11 +144,11 @@ export function Composer({ className, floating, big }: { className?: string; flo
             className={cn("block max-h-40 w-full resize-none bg-transparent px-4 pt-3.5 pb-1 outline-none placeholder:text-faint", big ? "min-h-[64px] text-[15px]" : "min-h-[48px] text-[14px]")}
           />
           <div className="flex items-center gap-1 px-2 pb-2">
-            <input ref={fileInput} type="file" accept="video/mp4,video/quicktime,image/jpeg,image/png,image/webp" hidden onChange={(e) => pick(e, text.trim())} />
+            <input ref={fileInput} type="file" accept="video/mp4,video/quicktime,image/jpeg,image/png,image/webp,application/pdf,text/plain,text/markdown,.md,.txt,.pdf" hidden onChange={(e) => pick(e, text.trim())} />
             <button
               onClick={() => !busy && !uploading && fileInput.current?.click()}
               disabled={busy || uploading}
-              title="Attach a video to review, or a screenshot or photo for your posts"
+              title="Attach a video to review, a screenshot or photo for your posts, or a PDF or text file to read"
               className="flex h-8 items-center gap-1.5 rounded-full px-2 text-[12px] text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-60"
               aria-label="Attach a video or picture"
             >
@@ -201,9 +201,19 @@ function useAttach() {
     e.target.value = ""; // picking the same file again should still trigger
     if (!file) return;
     const picture = IMAGE_TYPES.includes(file.type);
-    if (!picture && !/^video\/(mp4|quicktime)$/.test(file.type)) return notify("Attach an MP4 or MOV video, or a JPEG, PNG or WebP picture.");
+    // Browsers often give Markdown no type, so the extension decides.
+    const doc = /\.(pdf|md|txt)$/i.test(file.name);
+    if (!picture && !doc && !/^video\/(mp4|quicktime)$/.test(file.type)) return notify("Attach an MP4 or MOV video, a JPEG, PNG or WebP picture, or a PDF, Markdown or text file.");
     setUploading(true);
     try {
+      if (doc) {
+        const limits = await uploadLimits();
+        if (!limits.direct) return notify("Files can't be read on this server: media storage isn't set up. Paste the text instead.");
+        if (file.size > SOURCE_MAX_BYTES) return notify(`That file is ${mb(file.size)}; the limit is ${mb(SOURCE_MAX_BYTES)}.`);
+        const up = await uploadSource(file);
+        send(typed || "Read this and tell me what's worth posting about.", { name: up.name, size: mb(file.size), duration: "", sourceUrl: up.sourceUrl, file: true });
+        return;
+      }
       if (picture) {
         const limits = await uploadLimits();
         if (!limits.direct) return notify("Pictures can't be added on this server: media storage isn't set up.");

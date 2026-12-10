@@ -1,7 +1,7 @@
 import type { UIMessage } from "ai";
 import type { InsightPlatform, InsightsOutput } from "./insights";
 import type { CalendarEdit, PostMatch } from "./calendar";
-import type { Asset, Brief, BrandProfile, CheckedDraft, ContentFormat, MediaSet, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review, Source } from "./schemas";
+import type { Asset, Brief, SourceDoc, BrandProfile, CheckedDraft, ContentFormat, MediaSet, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review, Source } from "./schemas";
 
 type Platform = PlanItem["platform"];
 
@@ -11,6 +11,11 @@ type Platform = PlanItem["platform"];
  * so a tool can't change shape without the cards that draw it failing to compile.
  */
 export type RelayUITools = {
+  read_source: {
+    input: { url?: string; text?: string; name?: string; site?: boolean };
+    output: ReadSourceOutput;
+  };
+  /** Replaced by `read_source`; kept so chats saved before the change still draw. */
   read_site: { input: { url: string }; output: { summary: string; profile: BrandProfile } };
   research: { input: ResearchInput; output: ResearchOutput };
   /** Replaced by `research`; kept so chats saved before the change still draw. */
@@ -53,6 +58,8 @@ export type RelayUITools = {
     input: { platform: InsightPlatform; jobId?: string; caption: string; visibility?: "private" | "public" };
     output: { summary: string; platform: InsightPlatform; status: "published" | "draft" | "processing"; id: string; url?: string; where?: string };
   };
+  get_performance: { input: { handle?: string; platforms?: InsightPlatform[] }; output: InsightsOutput };
+  /** Replaced by `get_performance`; kept so chats saved before the change still draw. */
   get_insights: { input: { handle?: string; platforms?: InsightPlatform[] }; output: InsightsOutput };
   request_connection: { input: { reason: string }; output: { connected: string[] } };
   recall: { input: { query?: string; id?: string; past?: boolean; types?: string[] }; output: RecallOutput };
@@ -63,8 +70,11 @@ export type RelayUITools = {
   forget: { input: { id: string }; output: { summary: string; forgotten: boolean; text?: string; note?: string } };
 };
 
+/** The brand profile, for the product's own site; or what an article, changelog, file or pasted text says. */
+export type ReadSourceOutput = { summary: string; kind: "site"; profile: BrandProfile } | { summary: string; kind: "source"; source: SourceDoc };
+
 /** Tools the agent no longer has, kept in the contract only for old saved messages. */
-export type RetiredTools = "scout_niche" | "write_copy" | "make_video" | "plan_week" | "critique_video";
+export type RetiredTools = "scout_niche" | "write_copy" | "make_video" | "plan_week" | "critique_video" | "get_insights" | "read_site";
 
 /** A video (its MP4 finishes in the browser) or a finished carousel or image. `jobId` is what publish and review take. */
 export type MakeMediaOutput = (RenderedVideo & { kind: "video"; summary: string }) | (MediaSet & { summary: string; jobId: string });

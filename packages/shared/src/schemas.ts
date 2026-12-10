@@ -132,7 +132,7 @@ export const briefSchema = z.object({
   audience: z.string().max(300).describe("Who exactly it's for, in one line: a person in a moment, not a demographic"),
   promise: z.string().max(300).describe("The one thing the viewer gets, in one sentence"),
   proof: z
-    .array(z.object({ text: z.string().max(400), source: z.enum(["research", "site", "memory", "user"]) }))
+    .array(z.object({ text: z.string().max(400), source: z.enum(["research", "site", "source", "memory", "user"]) }))
     .max(6)
     .describe("Facts the post may lean on, each from the notes, the brand or the user. Never invented"),
   signal: z.enum(["watch", "like", "send"]).describe("watch: hold attention; like: earn a like or save; send: worth sending to a friend"),
@@ -184,6 +184,26 @@ export const mediaSetSchema = z.object({
   createdAt: z.string(),
 });
 export type MediaSet = z.infer<typeof mediaSetSchema>;
+
+/* ---------------- sources ---------------- */
+
+/**
+ * What read_source keeps from an article, changelog, doc or file: facts quoted word for word from
+ * it (so a brief can use them as proof), dated product updates, and post ideas.
+ */
+export const sourceDigestSchema = z.object({
+  title: z.string().max(200),
+  kind: z.enum(["article", "changelog", "docs", "announcement", "other"]),
+  summary: z.string().max(600).describe("Two or three sentences: what it says that matters for the brand's social posts"),
+  facts: z
+    .array(z.object({ text: z.string().max(300).describe("The fact, in one plain sentence"), quote: z.string().max(400).describe("The exact words in the source it rests on, copied character for character") }))
+    .max(8)
+    .describe("Numbers, launches, features and results worth posting about. Only what the source says"),
+  updates: z.array(z.object({ what: z.string().max(200), date: z.string().max(40).describe("As the source gives it; empty if none") })).max(8).describe("For a changelog or announcement: what shipped, newest first. Empty otherwise"),
+  ideas: z.array(z.string().max(200)).max(3).describe("Post ideas this source makes possible, one line each"),
+});
+export type SourceDigest = z.infer<typeof sourceDigestSchema>;
+export type SourceDoc = SourceDigest & { url?: string; name: string; readAt: string };
 
 /* ---------------- assets ---------------- */
 

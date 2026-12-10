@@ -4,30 +4,55 @@ import { brandFromSite } from "@/modules/site/service";
 import { canvasNode, runOnNode } from "../canvas";
 import { CALL, modelFor } from "@/ai/models";
 import { nichePatternSchema, SOURCE, type NichePost, type Source } from "@relay/shared/schemas";
-import type { ResearchInput, ResearchOutput, SourceStatus } from "@relay/shared/ui";
+import type { ReadSourceOutput, ResearchInput, ResearchOutput, SourceStatus } from "@relay/shared/ui";
 import type { ToolContext } from "./context";
 import { sources } from "@/integrations/sources";
 import { AppError } from "@/http/errors";
 import { beats, compact, rank, type Ranked } from "@/modules/research/rank";
 import { label, ResearchService, tagsOf } from "@/modules/research/service";
+import { SourceService } from "@/modules/sources/service";
+import { ask } from "./content";
 
 /* ------------------------------------------------------------------ */
-/* read_site                                                           */
+/* read_source                                                         */
 /* ------------------------------------------------------------------ */
 
-export const readSite = ({ writer }: ToolContext) =>
+const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+const sameSite = (a: string, b: string) => {
+  const host = (u: string) => URL.parse(/^https?:\/\//.test(u) ? u : `https://${u}`);
+  const x = host(a);
+  const y = host(b);
+  return !!x && !!y && x.hostname.replace(/^www\./, "") === y.hostname.replace(/^www\./, "") && x.pathname.replace(/\/$/, "") === y.pathname.replace(/\/$/, "");
+};
+
+export const readSource = ({ writer, project }: ToolContext) =>
   tool({
     description:
-      "Read a product website and build its brand profile (audience, tone, content pillars, niche hashtags). " +
-      "Use when the project has no profile yet, or the user asks you to (re)read their site.",
-    inputSchema: z.object({ url: z.string().describe("The site to read, e.g. tempo.so") }),
-    execute: async ({ url }, { toolCallId, abortSignal }) => {
-      const node = canvasNode(writer, { action: "read", title: "Read the site", call: toolCallId });
-      node.start(`Reading ${url}`);
+      "Read something about the product and keep what's worth posting about. The product's home page with site=true (or when there's no brand profile yet) builds the brand profile: audience, tone, pillars, niche hashtags. " +
+      "Any other link (an article, changelog, docs page, launch post or PDF), a file the user attached (its sourceUrl) or pasted text gives a summary, facts quoted word for word, dated updates and post ideas. " +
+      "Pass its facts to write_brief as notes: they're proof a post can use.",
+    inputSchema: z.object({
+      url: z.string().max(500).optional().describe("A link, or an attached file's sourceUrl"),
+      text: z.string().max(40_000).optional().describe("Text the user pasted, when there's no link"),
+      name: z.string().max(120).optional().describe("The file's name, or what the pasted text is"),
+      site: z.boolean().optional().describe("True to (re)build the brand profile from the product's site"),
+    }),
+    execute: async ({ url, text, name, site }, { toolCallId, abortSignal }): Promise<ReadSourceOutput> => {
+      const profileRead = !text && (site || (!project.profile && !!url && sameSite(url, project.url)) || (!url && !project.profile));
+      const target = url ?? (profileRead ? project.url : undefined);
+      const node = canvasNode(writer, { action: "read", title: profileRead ? "Read the site" : `Read ${name ?? (url ? short(url.replace(/^https?:\/\/(www\.)?/, ""), 40) : "your text")}`, call: toolCallId });
+      node.start(target ? `Reading ${name ?? target}` : "Reading your text");
       return runOnNode(node, async () => {
-        const { profile, url: read } = await brandFromSite(url, abortSignal);
-        node.done(`${profile.audience.slice(0, 2).join(" · ")} · #${profile.hashtags[0]}`);
-        return { summary: `Read ${read}. ${profile.summary}`, profile };
+        if (profileRead) {
+          const { profile, url: read } = await brandFromSite(target!, abortSignal);
+          node.done(`${profile.audience.slice(0, 2).join(" · ")} · #${profile.hashtags[0]}`);
+          return { kind: "site", summary: `Read ${read}. ${profile.summary}`, profile };
+        }
+        const doc = await new SourceService().read(ask(abortSignal), project, { url, text, name, signal: abortSignal, onStep: (line) => node.step(line) });
+        node.done(`${doc.kind} · ${doc.facts.length} fact${doc.facts.length === 1 ? "" : "s"}${doc.updates.length ? ` · ${doc.updates.length} updates` : ""}`, { hooks: doc.ideas.slice(0, 2) });
+        const facts = doc.facts.map((f) => `- ${f.text} ("${f.quote}")`).join("\n");
+        return { kind: "source", summary: `${doc.title}: ${doc.summary}${facts ? `\nFacts:\n${facts}` : "\nNo facts quoted word for word."}`.slice(0, 2000), source: doc };
       });
     },
   });

@@ -16,7 +16,7 @@ vi.mock("@/modules/research/service", () => ({ ResearchService: class { latestFo
 vi.mock("@/ai/models", () => ({ CALL: {}, modelFor: () => "test-model" }));
 vi.mock("ai", async (orig) => ({ ...(await orig<typeof import("ai")>()), generateText: (...a: unknown[]) => generateText(...a) }));
 
-const { getInsights } = await import("./insights");
+const { getPerformance } = await import("./performance");
 
 const recent = new Date(Date.now() - 2 * 86_400_000).toISOString();
 const project: ToolContext["project"] = {
@@ -30,7 +30,7 @@ const project: ToolContext["project"] = {
 
 function run(input: { handle?: string }, accounts: ToolContext["accounts"] = {}) {
   const writes: unknown[] = [];
-  const t = getInsights({ writer: { write: (p: unknown) => writes.push(p) } as unknown as ToolContext["writer"], project, accounts, origin: "http://localhost", freshTikTok: async () => { throw new Error("unused"); }, memory: {} as ToolContext["memory"] });
+  const t = getPerformance({ writer: { write: (p: unknown) => writes.push(p) } as unknown as ToolContext["writer"], project, accounts, origin: "http://localhost", freshTikTok: async () => { throw new Error("unused"); }, memory: {} as ToolContext["memory"] });
   const out = t.execute!(input, { toolCallId: "c1", messages: [], abortSignal: new AbortController().signal, context: {} } as Parameters<NonNullable<typeof t.execute>>[1]) as Promise<InsightsOutput>;
   return { out, writes };
 }
@@ -42,7 +42,7 @@ beforeEach(() => {
   generateText.mockResolvedValue({ output: { headline: "Views are up 20%.", takeaways: ["Best post: 15k views."], next: ["Post the confession format again."] } });
 });
 
-describe("get_insights", () => {
+describe("get_performance", () => {
   it("asks for an account or a handle when there's nothing to read", async () => {
     await expect(run({}).out).rejects.toThrow(/no linked account/i);
     expect(generateText).not.toHaveBeenCalled();
@@ -59,9 +59,9 @@ describe("get_insights", () => {
     const r = await out;
 
     expect(profileTikToks).toHaveBeenCalledWith("tempo.app", expect.anything());
-    expect(lastScrape).toHaveBeenCalledWith(["deepwork", "focus"]);
-    expect(r.accounts[0]).toMatchObject({ handle: "@tempo.app", source: "public", followers: 900, medianViews: 20_000 });
-    expect(r.benchmark).toMatchObject({ medianViews: 20_000, versus: [{ handle: "@tempo.app", views: 1 }] });
+    expect(lastScrape).toHaveBeenCalledWith(["deepwork", "focus"], "tiktok");
+    expect(r.accounts[0]).toMatchObject({ handle: "@tempo.app", source: "public", followers: 900, medianViews: 20_000, niche: { views: 1 } });
+    expect(r.benchmarks).toMatchObject({ tiktok: { medianViews: 20_000 } });
     expect(r.headline).toBe("Views are up 20%.");
     // The model only sees measured facts.
     expect(String(generateText.mock.calls[0][0].prompt)).toContain("Niche median (3 top posts)");
@@ -87,11 +87,23 @@ describe("get_insights", () => {
     expect(generateText).not.toHaveBeenCalled();
   });
 
-  it("works without research: no benchmark, no comparison", async () => {
+  it("works without research: no benchmark, no comparison, and the model is told why", async () => {
     lastScrape.mockResolvedValue(undefined);
     facebookPosts.mockResolvedValue({ name: "Tempo", followers: 50, posts: [{ id: "a", caption: "Hi", at: recent, likes: 4, comments: 1, shares: 0 }] });
     const r = await run({}, { facebook: { pageId: "1", name: "Tempo", token: "t" } }).out;
-    expect(r.benchmark).toBeUndefined();
+    expect(lastScrape).toHaveBeenCalledWith(["deepwork", "focus"], "facebook");
+    expect(r.benchmarks).toBeUndefined();
     expect(r.accounts[0]).toMatchObject({ platform: "facebook", followers: 50, medianInteractions: 5 });
+    expect(r.accounts[0].niche).toBeUndefined();
+    expect(String(generateText.mock.calls[0][0].prompt)).toContain("No niche research from the last week for Facebook");
+  });
+
+  it("puts the latest post against the account's normal", async () => {
+    const day = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
+    profileTikToks.mockResolvedValue([1, 2, 3, 4, 5].map((d) => ({ id: String(d), caption: `Post ${d}`, at: day(d), views: d === 1 ? 9_000 : 3_000, likes: 10, comments: 0, shares: 0, saves: 0 })));
+    const r = await run({ handle: "@tempo" }).out;
+    expect(r.accounts[0].latest).toMatchObject({ id: "1", vsNormal: 3 });
+    expect(r.accounts[0].standouts.map((p) => p.id)).toEqual(["1"]);
+    expect(String(generateText.mock.calls[0][0].prompt)).toContain("at 3× this account's normal");
   });
 });

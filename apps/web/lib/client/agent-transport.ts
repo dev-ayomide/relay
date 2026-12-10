@@ -164,6 +164,18 @@ export async function uploadAsset(file: File, projectId: string): Promise<Asset>
   return api<Asset>(`/projects/${projectId}/assets`, { method: "POST", json: { url, name } });
 }
 
+/** Upload a PDF, Markdown or text file for read_source. Needs Blob; returns the file's URL. */
+export async function uploadSource(file: File): Promise<{ name: string; sourceUrl: string }> {
+  const name = file.name.replace(/[^\w.\- ]+/g, "_").slice(0, 80) || "file.txt";
+  const { upload } = await import("@vercel/blob/client");
+  try {
+    const blob = await upload(`sources/${name}`, file, { access: "public", handleUploadUrl: "/api/media/upload", contentType: file.type || (name.endsWith(".md") ? "text/markdown" : "text/plain") });
+    return { name, sourceUrl: blob.url };
+  } catch (e) {
+    throw new AgentError("upstream", e instanceof Error && e.message ? e.message.replace(/^Vercel Blob: /, "") : "Couldn't upload the file.", true);
+  }
+}
+
 /** POST /api/site: read a site into a brand profile (onboarding, New project). */
 export async function readSite(url: string, signal?: AbortSignal) {
   const res = await checkedFetch("/api/site", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }), signal });

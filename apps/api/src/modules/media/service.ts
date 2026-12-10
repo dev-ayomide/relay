@@ -1,7 +1,7 @@
 import type { IncomingMessage } from "node:http";
 import { handleUpload } from "@vercel/blob/client";
 import { isReelPath } from "@relay/shared/story";
-import { DIRECT_MAX_BYTES, IMAGE_MAX_BYTES, IMAGE_TYPES, PROXY_MAX_BYTES, VIDEO_TYPES } from "@relay/shared/uploads";
+import { DIRECT_MAX_BYTES, IMAGE_MAX_BYTES, IMAGE_TYPES, PROXY_MAX_BYTES, SOURCE_MAX_BYTES, SOURCE_TYPES, VIDEO_TYPES } from "@relay/shared/uploads";
 import { env } from "@/config/env";
 import { AppError } from "@/http";
 import { uploadVideo } from "@/integrations/media/meta-media";
@@ -35,6 +35,10 @@ export class MediaService {
         // Pictures for the asset library are kept; videos for review expire after a day.
         if (/^assets\/[\w.\- ]+\.(jpe?g|png|webp)$/i.test(pathname)) {
           return { allowedContentTypes: IMAGE_TYPES, maximumSizeInBytes: IMAGE_MAX_BYTES, addRandomSuffix: true, validUntil: Date.now() + TOKEN_MS };
+        }
+        // Files to read (PDF, Markdown, text) are kept a week: long enough to read again in the chat.
+        if (/^sources\/[\w.\- ]+\.(pdf|md|txt)$/i.test(pathname)) {
+          return { allowedContentTypes: SOURCE_TYPES, maximumSizeInBytes: SOURCE_MAX_BYTES, addRandomSuffix: true, ttlDays: 7, validUntil: Date.now() + TOKEN_MS };
         }
         if (!/^uploads\/[\w.\- ]+\.(mp4|mov)$/i.test(pathname)) throw new AppError("bad_request", "Only MP4 and MOV videos can be reviewed.");
         return { allowedContentTypes: VIDEO_TYPES, maximumSizeInBytes: DIRECT_MAX_BYTES, addRandomSuffix: true, ttlDays: 1, validUntil: Date.now() + TOKEN_MS };
