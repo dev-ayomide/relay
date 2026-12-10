@@ -65,6 +65,8 @@ describe("read_source", () => {
     const ask: Ask = async () => ({ title: "Tempo changelog", kind: "changelog", summary: "s", facts: [], updates: [], ideas: [] }) as never;
     const doc = await new SourceService().read(ask, project, { url: "tempo.so/changelog" });
     expect(String(readPage.mock.calls[0][0])).toBe("https://tempo.so/changelog");
+    // A long document gets the reader's full budget, not a homepage's 12,000 characters.
+    expect(readPage.mock.calls[0][2]).toBeGreaterThan(12_000);
     expect(doc.url).toBe("tempo.so/changelog");
     await expect(new SourceService().read(ask, project, { url: "http://localhost/secret" })).rejects.toThrow(/internal/);
     await expect(new SourceService().read(ask, project, { url: "http://10.0.0.1/a.pdf" })).rejects.toThrow();

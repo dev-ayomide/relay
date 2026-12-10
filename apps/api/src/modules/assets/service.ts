@@ -137,12 +137,15 @@ export class AssetService {
     return shots.filter((s): s is Asset => !!s);
   };
 
-  /** Everything usable, best first. Takes site screenshots first when there are none recent. */
-  find = async (project: ProjectContext, o: { query?: string; site?: boolean; limit?: number; signal?: AbortSignal; onStep?: (line: string) => void }) => {
+  /**
+   * Everything usable, best first. Takes site screenshots first when there are none recent, unless
+   * `shots` is false: only a run (which is rate limited) does that outside work.
+   */
+  find = async (project: ProjectContext, o: { query?: string; site?: boolean; shots?: boolean; limit?: number; signal?: AbortSignal; onStep?: (line: string) => void }) => {
     const [own, made] = await Promise.all([this.assets.list(project.id), this.assets.made(project.id)]);
     const recentSite = own.some((a) => a.source === "site" && Date.now() - Date.parse(a.createdAt) < SITE_FRESH_MS);
     let note: string | undefined;
-    if (project.url && (o.site || !recentSite)) {
+    if (project.url && o.shots !== false && (o.site || !recentSite)) {
       const shots = (await optional("Site screenshots", () => this.siteShots(project, { refresh: o.site, signal: o.signal, onStep: o.onStep }), o.signal)) ?? [];
       if (!shots.length) note = "Couldn't take screenshots of the site just now.";
       for (const s of shots) if (!own.some((a) => a.id === s.id)) own.unshift(s);

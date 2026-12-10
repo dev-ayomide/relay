@@ -38,7 +38,8 @@ export class ResearchRepository {
           eq(researchSnapshot.platform, platform),
           eq(researchSnapshot.about, "topic"),
           gt(researchSnapshot.fetchedAt, sql`now() - interval '7 days'`),
-          or(...tags.map((t) => like(researchSnapshot.query, `%#${t.toLowerCase()}%`))),
+          // `_` is a LIKE wildcard; tags may contain it.
+          or(...tags.map((t) => like(researchSnapshot.query, `%#${t.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`))),
         ),
       )
       .orderBy(desc(researchSnapshot.fetchedAt))

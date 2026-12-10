@@ -23,7 +23,7 @@ export class AssetController {
 
   list: RequestHandler = async (_req, res) => {
     const p = await this.project(meOf(res), paramsOf<AssetParams>(res).id);
-    ok(res, await this.assets.find(p, { limit: 50 }));
+    ok(res, await this.assets.find(p, { limit: 50, shots: false }));
   };
 
   add: RequestHandler = async (_req, res) => {

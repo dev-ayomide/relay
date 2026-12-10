@@ -49,11 +49,11 @@ async function fetchText(o: { url?: string; text?: string; name?: string }, sign
       const res = await fetchOrThrow("Vercel Blob", o.url, { what: "read the file", timeoutMs: 20_000, signal });
       return { text: (await res.text()).trim(), title: name, url: o.url, name };
     }
-    const page = await readPage(new URL(o.url), signal);
+    const page = await readPage(new URL(o.url), signal, MAX_CHARS + 1);
     return { text: page.markdown, title: page.title && page.title !== new URL(o.url).hostname ? page.title : name, url: o.url, name };
   }
   const url = publicSiteUrl(o.url);
-  const page = await readPage(url, signal);
+  const page = await readPage(url, signal, MAX_CHARS + 1);
   return { text: page.markdown, title: page.title, url: page.url, name: page.title || url.hostname };
 }
 

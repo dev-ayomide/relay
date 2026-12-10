@@ -5,11 +5,11 @@ import { fetchOrThrow } from "@/integrations/request";
 
 export type SitePage = { url: string; title: string; description: string; markdown: string };
 
-/** Longest page text we pass to a model. Enough for a homepage; keeps the call fast and cheap. */
+/** Longest page text kept by default. Enough for a homepage; keeps the call fast and cheap. */
 const MAX_CHARS = 12_000;
 
 /** Read a public page as markdown with Jina Reader. Works keyless at a low rate; the key raises it. */
-export async function readPage(url: URL, signal?: AbortSignal): Promise<SitePage> {
+export async function readPage(url: URL, signal?: AbortSignal, maxChars = MAX_CHARS): Promise<SitePage> {
   const res = await fetchOrThrow("Jina Reader", `https://r.jina.ai/${url.href}`, {
     headers: {
       Accept: "application/json",
@@ -29,7 +29,7 @@ export async function readPage(url: URL, signal?: AbortSignal): Promise<SitePage
     url: body?.data?.url ?? url.href,
     title: body?.data?.title ?? url.hostname,
     description: body?.data?.description ?? "",
-    markdown: content.slice(0, MAX_CHARS),
+    markdown: content.slice(0, maxChars),
   };
 }
 
