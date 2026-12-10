@@ -192,6 +192,16 @@ Checks in code: length, safe zones, brand rules, too similar to the last 30 post
 - A carousel goes from brief to finished images without a browser open.
 - On 20 saved briefs, people prefer the new path's output to the old `write_copy` more often than not.
 
+`npm run check:phase3 -w @relay/api` runs all three against a running API (add `research`, `carousel` or `prefer` to run one). Results on 10 Dec 2026, local:
+
+| Check | Result |
+|---|---|
+| Research | Passed: YouTube, Bluesky and TikTok posts, every one with a link that opens and a date. Instagram joins once business discovery is approved |
+| Carousel | Passed over plain HTTP: brief → draft → find_assets → six finished JPEG slides in Blob |
+| Preference | A model reading as each brief's audience picked the new path 15 of 20 times, blind and in random order. The first run was 11 of 20: new captions were vague because the writer treated every number as a claim needing proof. The writer now uses concrete examples freely (only results and product statements need proof), captions must stand alone, and the critic marks down vague advice. **Still to do: people.** [docs/evals/phase3-preference.html](evals/phase3-preference.html) is the same 20 pairs as a blind test; the 20 briefs are saved in `apps/api/evals/phase3-briefs.json` |
+
+Note on fairness: the old path made only a hook and a caption, so that's all it shows; the new path shows its slides, beats or paragraphs and its caption, which is what a viewer gets.
+
 ---
 
 ## Phase 4: waking up and the inbox (target 23 Dec)

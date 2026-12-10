@@ -14,7 +14,8 @@
     "db:migrate": "tsx --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/db/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/db/seed.ts",
     "eval:memory": "tsx --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/db/memory-eval.ts",
-    "compare:bm25": "tsx --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/db/bm25-compare.ts"
+    "compare:bm25": "tsx --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/db/bm25-compare.ts",
+    "check:phase3": "tsx --env-file-if-exists=../../.env --env-file-if-exists=../../.env.local src/db/phase3-check.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.130",

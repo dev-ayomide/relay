@@ -1,0 +1,567 @@
+[
+  {
+    "topic": "Planning tomorrow's focus blocks the night before",
+    "platform": "instagram",
+    "format": "carousel",
+    "audience": "An indie maker at night deciding what tomorrow's deep work actually is.",
+    "promise": "You get a calm 5-minute way to plan tomorrow's focus blocks tonight, so the morning starts decided.",
+    "proof": [
+      {
+        "text": "Tempo is a focus timer that turns a to-do list into planned deep-work blocks and shows how much real focus you got.",
+        "source": "memory"
+      },
+      {
+        "text": "Brand voice: Calm, Witty, No hype. Content pillar: Deep work habits.",
+        "source": "memory"
+      }
+    ],
+    "signal": "like",
+    "metric": "saves",
+    "target": "Saves above the account's normal for carousels; even a small lift in saves counts as a good result if no baseline is known.",
+    "avoid": [
+      "No hype or productivity bro-fear",
+      "No invented focus statistics",
+      "No generic hustle advice",
+      "Keep voice calm and witty",
+      "Don't promise guaranteed productivity"
+    ]
+  },
+  {
+    "topic": "Two-way Google Calendar sync for focus blocks",
+    "platform": "tiktok",
+    "format": "video",
+    "audience": "An indie maker at their desk, about to start a deep-work block they shouldn't lose to a calendar clash",
+    "promise": "See how two-way Google Calendar sync keeps your focus blocks in Tempo matching your calendar, without manual re-planning.",
+    "proof": [
+      {
+        "text": "Tempo (tempo.so) is a focus timer that turns a to-do list into planned deep-work blocks and shows how much real focus you got.",
+        "source": "site"
+      },
+      {
+        "text": "Topic: Two-way Google Calendar sync for focus blocks",
+        "source": "user"
+      }
+    ],
+    "signal": "watch",
+    "metric": "3-second hold",
+    "target": "A good result is viewers watching past the first 3 seconds to see the sync in action, with no baseline given in the notes.",
+    "avoid": [
+      "No hype or productivity-bro energy",
+      "No invented sync speed or accuracy claims",
+      "No fake testimonials or numbers",
+      "Keep voice calm and witty",
+      "Don't promise two-way sync does more than the brief states"
+    ]
+  },
+  {
+    "topic": "The weekly report: focus hours planned vs kept",
+    "platform": "instagram",
+    "format": "carousel",
+    "audience": "An indie maker on Sunday evening looking at their to-do list and wondering how much deep work they actually kept",
+    "promise": "See your planned focus hours vs. kept focus hours in one clean weekly report you can actually act on.",
+    "proof": [
+      {
+        "text": "Tempo is a focus timer that turns a to-do list into planned deep-work blocks and shows how much real focus you got.",
+        "source": "site"
+      },
+      {
+        "text": "Tempo is built for people whose work needs long stretches of concentration.",
+        "source": "site"
+      },
+      {
+        "text": "Brand voice is calm, witty, no hype; pillars include honest focus numbers and deep work habits.",
+        "source": "site"
+      }
+    ],
+    "signal": "like",
+    "metric": "saves",
+    "target": "A good result is a save rate well above a typical Instagram post, with saves concentrated on the planned-vs-kept slide — no baseline given in notes.",
+    "avoid": [
+      "No hype or productivity bro language",
+      "No invented focus statistics or percentages",
+      "No shaming missed blocks — keep tone calm and witty",
+      "Don't promise Tempo fixes willpower or guarantees deep work",
+      "Don't over-explain features not in the brand brief"
+    ]
+  },
+  {
+    "topic": "Why a 25-minute timer doesn't fit deep work",
+    "platform": "tiktok",
+    "format": "video",
+    "audience": "An indie maker who just set a 25-minute timer and lost their train of thought mid-task",
+    "promise": "You'll see why 25 minutes cuts deep work short — and what a timer that plans your blocks would do instead.",
+    "proof": [
+      {
+        "text": "Tempo is a focus timer that turns a to-do list into planned deep-work blocks and shows how much real focus you got.",
+        "source": "site"
+      },
+      {
+        "text": "Tempo is built for people whose work needs long stretches of concentration.",
+        "source": "site"
+      },
+      {
+        "text": "Content pillars include Focus myths, busted, and Honest focus numbers. Voice is Calm, Witty, No hype.",
+        "source": "user"
+      }
+    ],
+    "signal": "watch",
+    "metric": "3-second hold",
+    "target": "A good result is viewers watching past the 3-second mark to hear the explanation, with no account normal provided to compare against.",
+    "avoid": [
+      "No hype or productivity bro language",
+      "Keep voice calm and witty, not preachy",
+      "Don't invent focus statistics or research claims",
+      "Don't promise guaranteed productivity gains"
+    ]
+  },
+  {
+    "topic": "Team focus schedules so nobody books meetings inside them",
+    "platform": "facebook",
+    "format": "post",
+    "audience": "A remote engineer whose deep-work block just got stolen by another meeting invite",
+    "promise": "You get a simple team focus schedule template that makes deep-work blocks visible so teammates stop booking inside them.",
+    "proof": [
+      {
+        "text": "Tempo (tempo.so) is a focus timer that turns a to-do list into planned deep-work blocks and shows how much real focus you got.",
+        "source": "site"
+      },
+      {
+        "text": "Built for people whose work needs long stretches of concentration.",
+        "source": "site"
+      },
+      {
+        "text": "Post topic: Team focus schedules so nobody books meetings inside them, on Facebook as a post.",
+        "source": "user"
+      }
+    ],
+    "signal": "send",
+    "metric": "shares",
+    "target": "Good if it earns shares to teammates and saves above the account's usual post, since no baseline was given",
+    "avoid": [
+      "No hype or productivity bro language",
+      "Calm and witty, not preachy",
+      "Do not invent focus statistics",
+      "Do not promise meetings will disappear forever",
+      "Do not claim Tempo syncs with calendars unless proven"
+    ]
+  },
+  {
+    "topic": "A desk reset before the first focus block",
+    "platform": "instagram",
+    "format": "video",
+    "audience": "An indie maker at their desk in the morning, about to start their first deep-work block but surrounded by clutter and tabs.",
+    "promise": "A 30-second desk reset you can do before your first focus block to start deep work calmer.",
+    "proof": [
+      {
+        "text": "Topic: A desk reset before the first focus block",
+        "source": "user"
+      },
+      {
+        "text": "Tempo is a focus timer that turns a to-do list into planned deep-work blocks and shows how much real focus you got.",
+        "source": "user"
+      },
+      {
+        "text": "Content pillars include Desk and routine resets; voice is Calm, Witty, No hype.",
+        "source": "user"
+      }
+    ],
+    "signal": "watch",
+    "metric": "3-second hold",
+    "target": "A good result is viewers holding past 3 seconds and watching through the reset, with no account normal given to compare against.",
+    "avoid": [
+      "No hype or productivity bro-science",
+      "No invented focus statistics or numbers",
+      "Keep tone calm and witty, not preachy",
+      "Do not promise guaranteed focus or sign-ups outcomes"
+    ]
+  },
+  {
+    "topic": "Studying for exams with planned blocks instead of to-do lists",
+    "platform": "tiktok",
+    "format": "video",
+    "audience": "A student staring at a long exam to-do list the night before, unsure where to start studying",
+    "promise": "See how turning an exam to-do list into planned deep-work blocks makes studying feel calmer and clearer.",
+    "proof": [
+      {
+        "text": "Tempo is a focus timer that turns a to-do list into planned deep-work blocks and shows how much real focus you got.",
+        "source": "user"
+      }
+    ],
+    "signal": "watch",
+    "metric": "3-second hold",
+    "target": "A good result is viewers holding past the first 3 seconds to see the before/after of list vs planned blocks, since no account normal is given",
+    "avoid": [
+      "No hype or productivity bro-science",
+      "Do not promise guaranteed grades or scores",
+      "Do not invent focus statistics or study claims",
+      "Keep tone calm and witty, not preachy",
+      "Do not shame procrastination"
+    ]
+  },
+  {
+    "topic": "What to do when a focus block gets interrupted",
+    "platform": "instagram",
+    "format": "carousel",
+    "audience": "An indie maker mid deep-work block who just got interrupted and is about to abandon the day's plan",
+    "promise": "A short, calm reset you can follow in the moment to salvage an interrupted focus block instead of losing the rest of the day.",
+    "proof": [
+      {
+        "text": "Tempo is a focus timer that turns a to-do list into planned deep-work blocks and shows how much real focus you got.",
+        "source": "site"
+      },
+      {
+        "text": "Tempo is built for people whose work needs long stretches of concentration.",
+        "source": "site"
+      },
+      {
+        "text": "Brand voice: Calm, Witty, No hype.",
+        "source": "site"
+      }
+    ],
+    "signal": "like",
+    "metric": "saves",
+    "target": "No baseline given; good is a save rate well above a normal tip post, with comments from people who tried the reset on their next interrupted block.",
+    "avoid": [
+      "No hype or productivity bro language",
+      "Not calm or supportive — keep witty, not shaming",
+      "Don't promise interruptions won't happen",
+      "Don't invent focus statistics",
+      "Don't generic hustle advice"
+    ]
+  },
+  {
+    "topic": "Remote engineers protecting their mornings",
+    "platform": "facebook",
+    "format": "post",
+    "audience": "Remote engineer who checks Slack before their brain is awake and loses the morning to notifications",
+    "promise": "One simple way to protect your first deep-work block before messages and meetings take the morning.",
+    "proof": [
+      {
+        "text": "Tempo turns a to-do list into planned deep-work blocks and shows how much real focus you got.",
+        "source": "site"
+      },
+      {
+        "text": "Topic given: Remote engineers protecting their mornings.",
+        "source": "user"
+      }
+    ],
+    "signal": "like",
+    "metric": "saves",
+    "target": "A good result is saves noticeably above a typical Facebook post for this account, with engineers saving it to try the next morning.",
+    "avoid": [
+      "No hype or productivity bro language",
+      "No invented focus statistics or numbers",
+      "No shaming about checking messages",
+      "Keep tone calm and witty, not preachy",
+      "Do not promise Tempo fixes every distraction",
+      "Do not use generic productivity clichés without a concrete habit"
+    ]
+  },
+  {
+    "topic": "The difference between being busy and focused",
+    "platform": "tiktok",
+    "format": "video",
+    "audience": "An indie maker at their desk mid-afternoon, buried in to-dos and unsure if a busy day actually got anything done",
+    "promise": "You'll see in one clear example why a busy to-do list isn't the same as real focused work.",
+    "proof": [
+      {
+        "text": "Tempo (tempo.so) is a focus timer that turns a to-do list into planned deep-work blocks and shows how much real focus you got.",
+        "source": "site"
+      },
+      {
+        "text": "Tempo is built for people whose work needs long stretches of concentration.",
+        "source": "site"
+      }
+    ],
+    "signal": "watch",
+    "metric": "3-second hold",
+    "target": "A good result is viewers holding past the first 3 seconds to see the busy-vs-focused contrast, since no account baseline was given.",
+    "avoid": [
+      "No hype or productivity bro language",
+      "No invented focus statistics or time saved",
+      "No guilt-tripping about being busy",
+      "Keep tone calm and witty, not preachy",
+      "No generic productivity tips without a focused-work angle"
+    ]
+  },
+  {
+    "topic": "How many focus hours a day is realistic",
+    "platform": "instagram",
+    "format": "carousel",
+    "audience": "An indie maker at midnight wondering if 8 focus hours a day is a realistic goal",
+    "promise": "You'll leave knowing a realistic way to judge your daily focus hours instead of chasing an impossible number.",
+    "proof": [
+      {
+        "text": "Tempo (tempo.so) is a focus timer that turns a to-do list into planned deep-work blocks and shows how much real focus you got.",
+        "source": "site"
+      },
+      {
+        "text": "Tempo is built for people whose work needs long stretches of concentration.",
+        "source": "site"
+      },
+      {
+        "text": "Content pillars include Deep work habits; Focus myths, busted; Honest focus numbers; Desk and routine resets.",
+        "source": "site"
+      }
+    ],
+    "signal": "like",
+    "metric": "saves",
+    "target": "Good if saves clearly beat a normal post, as saves show people want to reference the realistic-hours guidance later",
+    "avoid": [
+      "No hype or productivity-shaming",
+      "Do not invent focus statistics",
+      "Calm, witty voice — no hustle culture",
+      "Do not promise unrealistic daily totals",
+      "No generic productivity tips without a timer plan"
+    ]
+  },
+  {
+    "topic": "Turning a to-do list into time blocks in two minutes",
+    "platform": "tiktok",
+    "format": "video",
+    "audience": "An indie maker at their desk staring at a long to-do list with no idea what to start first",
+    "promise": "See how a to-do list becomes planned deep-work blocks in two minutes.",
+    "proof": [
+      {
+        "text": "Tempo is a focus timer that turns a to-do list into planned deep-work blocks and shows how much real focus you got.",
+        "source": "site"
+      }
+    ],
+    "signal": "watch",
+    "metric": "3-second hold",
+    "target": "A good result is viewers staying past the opening to see the two-minute planning process play out in real time.",
+    "avoid": [
+      "No hype or productivity bro language",
+      "No invented focus statistics or claims",
+      "No shaming about procrastination",
+      "Keep tone calm and witty, not preachy"
+    ]
+  },
+  {
+    "topic": "Ending the workday with a shutdown routine",
+    "platform": "instagram",
+    "format": "post",
+    "audience": "An indie maker at the end of a workday whose brain is still buzzing about unfinished tasks",
+    "promise": "A short shutdown routine to close the workday and leave tomorrow's deep work planned.",
+    "proof": [
+      {
+        "text": "Tempo turns a to-do list into planned deep-work blocks and shows how much real focus you got.",
+        "source": "source"
+      },
+      {
+        "text": "Tempo is built for people whose work needs long stretches of concentration.",
+        "source": "source"
+      }
+    ],
+    "signal": "like",
+    "metric": "saves",
+    "target": "A good result is saves above the account's normal for a save-worthy routine post, with viewers returning to it at end of day.",
+    "avoid": [
+      "No hype or hustle-culture language",
+      "No productivity guilt or shame",
+      "No invented focus numbers or statistics",
+      "No medical or mental-health claims",
+      "No generic 'be more productive' advice",
+      "Keep voice calm and witty, not preachy"
+    ]
+  },
+  {
+    "topic": "Focus blocks for writers on deadline",
+    "platform": "facebook",
+    "format": "post",
+    "audience": "A writer staring at a deadline tonight, with a to-do list they can't turn into actual writing time",
+    "promise": "Turn today's writing to-dos into planned deep-work blocks, so you can see how much real focus you actually got.",
+    "proof": [
+      {
+        "text": "Tempo is a focus timer that turns a to-do list into planned deep-work blocks and shows how much real focus you got.",
+        "source": "site"
+      },
+      {
+        "text": "Tempo is built for people whose work needs long stretches of concentration.",
+        "source": "site"
+      },
+      {
+        "text": "Topic given: Focus blocks for writers on deadline.",
+        "source": "user"
+      }
+    ],
+    "signal": "like",
+    "metric": "saves",
+    "target": "A good result is saves from writers on deadline, with no baseline given in the notes to compare against.",
+    "avoid": [
+      "No hype or productivity bro-science",
+      "No invented focus statistics or outcomes",
+      "No promising a distraction-free guarantee",
+      "Keep voice calm and witty, not preachy"
+    ]
+  },
+  {
+    "topic": "Notifications that quietly wreck a focus block",
+    "platform": "tiktok",
+    "format": "video",
+    "audience": "A remote engineer halfway through a deep-work block who just glanced at a Slack notification",
+    "promise": "You will spot the three notifications sneaking into a focus block and learn how Tempo plans the block around them.",
+    "proof": [
+      {
+        "text": "Tempo (tempo.so) is a focus timer that turns a to-do list into planned deep-work blocks and shows how much real focus you got.",
+        "source": "user"
+      },
+      {
+        "text": "Built for people whose work needs long stretches of concentration; voice is calm, witty, no hype.",
+        "source": "user"
+      }
+    ],
+    "signal": "watch",
+    "metric": "3-second hold",
+    "target": "A good result is most viewers staying past the first 3 seconds to see all three notifications named.",
+    "avoid": [
+      "No hype or productivity shame",
+      "Do not promise guaranteed focus gains",
+      "Do not invent statistics or testimonials",
+      "Keep tone calm and witty, not preachy"
+    ]
+  },
+  {
+    "topic": "A calm Monday plan for the whole week",
+    "platform": "instagram",
+    "format": "carousel",
+    "audience": "An indie maker on Monday morning staring at a whole week of unfinished tasks",
+    "promise": "A calm way to turn this week's to-do list into planned deep-work blocks, one day at a time.",
+    "proof": [
+      {
+        "text": "Tempo is a focus timer that turns a to-do list into planned deep-work blocks",
+        "source": "site"
+      },
+      {
+        "text": "Tempo shows how much real focus you got",
+        "source": "site"
+      },
+      {
+        "text": "Built for people whose work needs long stretches of concentration",
+        "source": "site"
+      }
+    ],
+    "signal": "like",
+    "metric": "saves",
+    "target": "A good result is saves above the account's normal, indicating people kept the weekly plan for later",
+    "avoid": [
+      "No hype or urgency language",
+      "No invented productivity statistics",
+      "No promising guaranteed focus results",
+      "No shaming about procrastination",
+      "Keep voice calm and witty",
+      "Do not claim Tempo plans automatically without context"
+    ]
+  },
+  {
+    "topic": "Designers and the cost of context switching",
+    "platform": "instagram",
+    "format": "video",
+    "audience": "A designer mid-afternoon, pulled out of a mockup by Slack and now trying to remember where they left off",
+    "promise": "You'll see why context switching feels so costly for designers — and how planned deep-work blocks protect that focus.",
+    "proof": [
+      {
+        "text": "Tempo (tempo.so) is a focus timer that turns a to-do list into planned deep-work blocks and shows how much real focus you got.",
+        "source": "site"
+      },
+      {
+        "text": "Tempo is built for people whose work needs long stretches of concentration.",
+        "source": "site"
+      }
+    ],
+    "signal": "watch",
+    "metric": "average watch time",
+    "target": "Holding viewers through the short explainer with strong completion and shares, since no account normal was provided for comparison",
+    "avoid": [
+      "No hype or productivity-bro claims",
+      "No invented statistics about context switching",
+      "No shaming interrupted designers",
+      "Keep tone calm and witty, not preachy",
+      "Do not promise switching disappears entirely"
+    ]
+  },
+  {
+    "topic": "Why your phone says six hours of focus but it felt like two",
+    "platform": "tiktok",
+    "format": "video",
+    "audience": "A student or remote engineer at the end of a long workday, staring at six hours of screen time that felt like two hours of real focus",
+    "promise": "You'll see why screen time can look high while real deep focus felt much shorter, and what honest focus numbers look like instead.",
+    "proof": [
+      {
+        "text": "Tempo is a focus timer that turns a to-do list into planned deep-work blocks and shows how much real focus you got.",
+        "source": "site"
+      },
+      {
+        "text": "Tempo is built for people whose work needs long stretches of concentration.",
+        "source": "site"
+      },
+      {
+        "text": "Topic: Why your phone says six hours of focus but it felt like two",
+        "source": "user"
+      }
+    ],
+    "signal": "watch",
+    "metric": "watch completion and 3-second hold",
+    "target": "Holds viewers past the opening mismatch and gets strong completion for the account, signalling the myth-busting angle works",
+    "avoid": [
+      "No hype or productivity bro-claims",
+      "Do not invent focus statistics or study results",
+      "Do not shame phone use or claim phones ruin focus",
+      "Keep calm, witty tone, not preachy",
+      "Do not promise sign-ups or guaranteed focus gains"
+    ]
+  },
+  {
+    "topic": "Planning focus around low-energy afternoons",
+    "platform": "facebook",
+    "format": "carousel",
+    "audience": "A remote engineer hitting the 2pm slump with deep work still unscheduled",
+    "promise": "You get a calm way to place deep work around low-energy afternoons instead of fighting them.",
+    "proof": [
+      {
+        "text": "Tempo is a focus timer that turns a to-do list into planned deep-work blocks and shows how much real focus you got.",
+        "source": "source"
+      },
+      {
+        "text": "Tempo is built for people whose work needs long stretches of concentration.",
+        "source": "source"
+      }
+    ],
+    "signal": "like",
+    "metric": "saves",
+    "target": "Saves count as a good result, as a carousel of practical planning tips is worth keeping for the next afternoon slump.",
+    "avoid": [
+      "No hype or productivity bro language",
+      "No invented focus statistics or study claims",
+      "Don't promise energy will magically come back",
+      "Calm, witty tone only"
+    ]
+  },
+  {
+    "topic": "Tempo for students: one free planned block a day",
+    "platform": "instagram",
+    "format": "post",
+    "audience": "A student with a long to-do list, about to start studying today",
+    "promise": "You get one free planned deep-work block a day, planned from your to-do list before you start.",
+    "proof": [
+      {
+        "text": "Tempo for students: one free planned block a day",
+        "source": "user"
+      },
+      {
+        "text": "Tempo is a focus timer that turns a to-do list into planned deep-work blocks and shows how much real focus you got",
+        "source": "site"
+      }
+    ],
+    "signal": "like",
+    "metric": "saves and clicks to tempo.so",
+    "target": "Good result is a strong save rate for a study-planning post and profile clicks to the site, since no account normal is given",
+    "avoid": [
+      "No hype or productivity guarantees",
+      "Don't imply unlimited free blocks",
+      "Don't invent focus statistics",
+      "Keep tone calm and witty, not preachy",
+      "Don't promise exam results"
+    ]
+  }
+]

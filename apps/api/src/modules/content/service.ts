@@ -98,7 +98,9 @@ export async function draftContent(
   const system =
     `You write social posts for this brand.\n${brandBrief(project)}\n\nThe brief:\n${describe(brief)}\n\n${FORMAT_GUIDE[brief.format]}\n` +
     "Every statistic, percentage or superlative goes in `claims` with the brief proof it rests on, quoted. With no proof, don't make the claim. " +
-    "Learn structure from other people's posts, never their wording. Specific beats generic: real numbers from the proof, concrete moments, no hype words. " +
+    "Examples aren't claims: a time (2pm), a length (a 25-minute block), a step (phone face-down, one tab open) or a moment (a meeting lands at 10:30) is what makes a post useful, so use them freely. Only results and statements about the product (stats, comparisons, 'proven') need proof. " +
+    "Learn structure from other people's posts, never their wording. Specific beats generic: something the viewer can do today, real numbers from the proof, concrete moments, no hype words. " +
+    "The caption stands on its own for someone who scrolls past the media: give the one concrete takeaway (a step, a time, an example) and a reason to act; never only restate the hook. " +
     "Hashtags without '#', at most 5.";
 
   o.onStep?.("Drafting three angles");
@@ -120,7 +122,7 @@ export async function draftContent(
       reader: true,
       system:
         `You are a tough editor reading drafts as someone in this audience, scrolling: ${brief.audience}. ` +
-        `Judge the first second, whether the promise is clear, and whether it earns a ${brief.signal}. ` +
+        `Judge the first second, whether the promise is clear, whether it's concrete enough to act on today (vague advice scores low), and whether it earns a ${brief.signal}. ` +
         `Check the brand's voice and rules:\n${brandBrief(project)}\nAutomatic checks already ran; their failures are listed and must be fixed.`,
       prompt: `The brief:\n${describe(brief)}\n\n${drafts.map((d, i) => [show(d, i), ...failures(checks[i])].join("\n")).join("\n\n")}`,
     });
