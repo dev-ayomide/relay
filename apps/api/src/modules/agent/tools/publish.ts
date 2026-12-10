@@ -39,6 +39,9 @@ export type PublishInput = z.infer<typeof publishInput>;
 
 const LABEL = { facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok" } as const;
 
+/** Saved privately rather than published: Facebook unless the user asked for public, and TikTok always. */
+export const publishDraft = ({ platform, visibility }: Pick<PublishInput, "platform" | "visibility">) => (platform === "facebook" && visibility !== "public") || platform === "tiktok";
+
 export const publish = ({ writer, accounts, origin, freshTikTok }: ToolContext) =>
   tool({
     description:
@@ -46,7 +49,7 @@ export const publish = ({ writer, accounts, origin, freshTikTok }: ToolContext) 
       "The user is always asked to approve first.",
     inputSchema: publishInput,
     execute: async ({ platform, jobId, caption, visibility }, { toolCallId, abortSignal }) => {
-      const draft = (platform === "facebook" && visibility !== "public") || platform === "tiktok";
+      const draft = publishDraft({ platform, visibility });
       const node = canvasNode(writer, { action: "publish", title: `${draft ? "Save draft on" : "Post to"} ${LABEL[platform]}`, call: toolCallId });
       const photos = !!jobId && isMediaSetId(jobId);
       node.start(photos ? "Getting the images" : "Getting the video");

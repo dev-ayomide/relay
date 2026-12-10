@@ -34,7 +34,7 @@ Everything the live API reads, in one place. `PORT=8080` and `APP_URL` are alrea
 | `YOUTUBE_API_KEY` | Research skips YouTube |
 | `APIFY_TOKEN` | Research skips TikTok; public TikTok profiles can't be read |
 | `DEAPI` (or `DEAPI_API_KEY`) | No video rendering |
-| `ELEVENLABS_API_KEY` (+ `ELEVENLABS_API_KEY_BACKUP`, optional `ELEVENLABS_VOICE_ID`) | Videos are silent |
+| `ELEVENLABS_API_KEY` (optional `ELEVENLABS_VOICE_ID`). `ELEVENLABS_API_KEY_BACKUP` is used only when the main key isn't set; it doesn't take over when the main one runs out | Videos are silent |
 | `META_APP_ID`, `META_APP_SECRET`, `META_FB_CONFIG_ID`, `META_IG_CONFIG_ID` | Facebook and Instagram can't be linked |
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` (+ `TIKTOK_SCOPES`, default `user.info.basic,video.publish`; add `user.info.stats,video.list` for numbers) | TikTok can't be linked |
 | `PUBLISH_ALLOW`, e.g. `facebook,instagram,tiktok` | Every post and reply is refused before the user is asked. This is the switch that lets anything go out |
@@ -89,7 +89,7 @@ fly secrets set -a relay-distro DATABASE_URL_UNPOOLED="..." VOYAGE_API_KEY="..."
 | `APIFY_TOKEN` ($5 free usage a month; results cached in `research_snapshot`) | Fly secrets | ✅ | Research skips TikTok; public TikTok profiles can't be read |
 | `JINA_API_KEY` (works keyless at a low rate) | Fly secrets | ✅ | Site reading, `read_source` (links and PDFs) and screenshots slow down or get refused under load |
 | `BLOB_READ_WRITE_TOKEN` (Vercel Blob, public store) | Fly secrets | ✅ | No videos, carousels, images, asset library, picture uploads, attached PDF or text files for `read_source` (paste the text instead), or review uploads over 4.5 MB |
-| `ELEVENLABS_API_KEY` (+ `_BACKUP`) | Fly secrets | ✅ | Videos are silent |
+| `ELEVENLABS_API_KEY` (`_BACKUP` only when the main key is unset) | Fly secrets | ✅ | Videos are silent |
 | **Instagram business discovery** (research on named Instagram accounts): Facebook Login for Business with `instagram_basic`, `pages_read_engagement`, `pages_show_list`, then **Advanced Access** through App Review to read accounts other than your own | Meta dashboard, App Review | ⬜ | Research covers TikTok, YouTube and Bluesky only |
 | Facebook view counts: `read_insights` on the Pages configuration | Meta dashboard (`META_FB_CONFIG_ID`) | ⬜ | Facebook numbers have reactions, comments and shares, but no views |
 | TikTok numbers: add `user.info.stats,video.list` to `TIKTOK_SCOPES`, enable them on the TikTok app, then **re-link** TikTok | Fly secrets + TikTok dashboard | ⬜ | `get_performance` can't read your TikTok videos or follower count, so there's no "your normal" for TikTok |

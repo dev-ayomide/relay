@@ -77,7 +77,7 @@ async function caption(page, text) {
   await type(page.getByLabel("Username"), "judge", 40);
   await type(page.getByLabel("Password"), "wrong-password", 25);
   await click(page.getByRole("button", { name: /Sign in/ }), 1500);
-  await check("wrong password is refused", () => page.getByText(/password|try again/i).first().waitFor({ timeout: 8000 }));
+  await check("wrong password is refused", () => page.getByText("don't match").first().waitFor({ timeout: 8000 }));
   await page.getByLabel("Password").fill("");
   await type(page.getByLabel("Password"), PASSWORD, 40);
   await click(page.getByRole("button", { name: /Sign in/ }), 300);
@@ -182,17 +182,7 @@ async function caption(page, text) {
     await ask("Any comments on my posts I should answer?");
     await idle(240000);
     await pause(4000);
-    const any = await page.getByRole("button", { name: /Don.t send|Don.t post/ }).count();
-    if (!any) {
-      await ask("Send the first reply.");
-      await idle(120000);
-    }
-    const no = page.getByRole("button", { name: /Don.t send/ }).first();
-    if (await no.isVisible().catch(() => false)) {
-      await caption(page, "Sending is always your call. Here: don't send.");
-      await pause(2500);
-      await click(no, 2500);
-    }
+    // Sending needs the user's approval, shown on the posting scene; this one only reads and drafts.
   });
 
   await scene("11 posting needs approval", "publish: nothing posts without your approval", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { publishApproval, publishInput } from "./publish";
+import { publishApproval, publishDraft, publishInput } from "./publish";
 
 describe("publish approval policy", () => {
   const ctx = (accounts: object) => ({ writer: {} as never, project: {} as never, accounts, origin: "http://localhost", freshTikTok: async () => { throw new Error("unused"); }, memory: {} as never });
@@ -27,6 +27,13 @@ describe("publish approval policy", () => {
   it("asks the user about an Instagram post when the agent leaves visibility out", () => {
     const input = publishInput.parse({ platform: "instagram", caption: "c", jobId: "ms_abcdefghijklmnopqrstuv" });
     expect(publishApproval(ctx({ instagram: ig }), both)(input)).toBe("user-approval");
+  });
+
+  it("keeps a Facebook post a private draft when visibility is left out", () => {
+    const input = publishInput.parse({ platform: "facebook", caption: "c" });
+    expect(input.visibility).toBeUndefined();
+    expect(publishDraft(input)).toBe(true);
+    expect(publishDraft({ ...input, visibility: "public" })).toBe(false);
   });
 
   it("refuses photo posts on TikTok before asking", () => {
