@@ -8,12 +8,22 @@ export const BASE_NODES: CanvasNode[] = [
   { id: "site", kind: "site" },
 ];
 
-/** What the user typed, without the note an attachment adds for the agent. */
-const said = (m: RelayUIMessage) =>
-  m.parts
-    .map((p) => (p.type === "text" ? p.text : ""))
-    .join("")
-    .replace(/\n\n\[Attached video [^\]]*\]$/, "");
+const NOTE = /\n\n\[Attached (video|picture) "([^"]*)"([^\]]*)\]$/;
+
+/** What the user typed, and what they attached, from the note an attachment adds for the agent. */
+function said(m: RelayUIMessage): { text: string; attachment?: Extract<Msg, { kind: "user" }>["attachment"] } {
+  const full = m.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
+  const note = full.match(NOTE);
+  if (!note) return { text: full };
+  const [, kind, name, rest] = note;
+  const text = full.slice(0, note.index);
+  if (kind === "picture") {
+    const imageUrl = rest.match(/imageUrl: (https:\/\/[^\s,)]+)/)?.[1];
+    return { text, ...(imageUrl ? { attachment: { name, size: "", duration: "", imageUrl } } : {}) };
+  }
+  const [duration = "", size = ""] = rest.match(/^ \(([^,)]*), ([^,)]*)/)?.slice(1) ?? [];
+  return { text, attachment: { name, size, duration } };
+}
 
 /**
  * A saved chat, drawn again: the same messages and canvas the live run drew, rebuilt from the
@@ -29,8 +39,9 @@ export function rebuild(ui: RelayUIMessage[], live?: string): { messages: Msg[];
 
   for (const m of ui) {
     if (m.role === "user") {
-      request = said(m);
-      messages.push({ kind: "user", id: m.id, text: request });
+      const { text, attachment } = said(m);
+      request = text;
+      messages.push({ kind: "user", id: m.id, text, ...(attachment ? { attachment } : {}) });
       last = null;
       continue;
     }

@@ -10,6 +10,7 @@ import { ReviewCard } from "@/components/content/ReviewCard";
 import { InsightsCard } from "@/components/content/InsightsCard";
 import { BriefCard, DraftCard } from "@/components/content/DraftCard";
 import { MediaCard } from "@/components/content/MediaCard";
+import { AssetsCard } from "@/components/content/AssetsCard";
 import type { Msg } from "@/lib/types";
 import { handleFor, useStore } from "@/lib/store";
 import { ThinkingFold } from "@/components/agent/Thinking";
@@ -63,7 +64,10 @@ export function Message({ m }: { m: Msg }) {
     case "user":
       return (
         <motion.div {...enter} className="flex flex-col items-end gap-1.5">
-          {m.attachment && (
+          {m.attachment?.imageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={m.attachment.imageUrl} alt={m.attachment.name} className="max-h-48 max-w-[60%] rounded-2xl object-cover ring-1 ring-line" />
+          ) : m.attachment && (
             <div className="flex items-center gap-2.5 rounded-2xl bg-white p-1.5 pr-3 ring-1 ring-line">
               <span className="grid size-9 place-items-center rounded-xl bg-ink text-white"><FileVideo className="size-4" /></span>
               <div>
@@ -199,6 +203,12 @@ export function Message({ m }: { m: Msg }) {
       return (
         <motion.div {...enter}>
           <MediaCard set={m.set} />
+        </motion.div>
+      );
+    case "assets":
+      return (
+        <motion.div {...enter}>
+          <AssetsCard assets={m.assets} note={m.note} />
         </motion.div>
       );
     case "review":

@@ -131,7 +131,8 @@ const forImport = (projects: Project[]) => ({
 /* ------------------------------------------------------------------ */
 
 /** A video the user attached: uploaded to Vercel Blob (`videoUrl`) or, as a fallback, Meta's Files API (`fileId`). */
-type Attachment = { name: string; size: string; duration: string; fileId?: string; videoUrl?: string };
+/** A video to review, or a picture added to the project's assets (`assetId`). */
+type Attachment = { name: string; size: string; duration: string; fileId?: string; videoUrl?: string; imageUrl?: string; assetId?: string; title?: string };
 
 type Ctx = {
   state: State;
@@ -245,7 +246,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       const scripted = async () => {
         const r = createRunner(deps(), pid, cid, { narrate: true });
-        const plan = opts.attachment ? (["critique"] as const) : routeIntent(opts.text);
+        const plan = opts.attachment && !opts.attachment.assetId ? (["critique"] as const) : routeIntent(opts.text);
         for (const a of plan) {
           await ACTIONS[a](r, opts.text);
           r.guard();
@@ -318,7 +319,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
     const send: Ctx["send"] = (text, attachment) => {
       const { pid, cid } = active();
-      const said = attachment ? `${text}\n\n[Attached video "${attachment.name}" (${attachment.duration}, ${attachment.size}${attachment.videoUrl ? `, videoUrl: ${attachment.videoUrl}` : attachment.fileId ? `, fileId: ${attachment.fileId}` : ""})]` : text;
+      const said = !attachment
+        ? text
+        : attachment.assetId
+          ? `${text}\n\n[Attached picture "${attachment.name}", saved to assets as “${attachment.title ?? attachment.name}” (asset: ${attachment.assetId}, imageUrl: ${attachment.imageUrl})]`
+          : `${text}\n\n[Attached video "${attachment.name}" (${attachment.duration}, ${attachment.size}${attachment.videoUrl ? `, videoUrl: ${attachment.videoUrl}` : attachment.fileId ? `, fileId: ${attachment.fileId}` : ""})]`;
       follow(pid, cid, { input: { threadId: cid, message: { text: said } } }, { text, attachment, userMsg: true });
     };
 

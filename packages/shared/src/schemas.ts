@@ -185,6 +185,25 @@ export const mediaSetSchema = z.object({
 });
 export type MediaSet = z.infer<typeof mediaSetSchema>;
 
+/* ---------------- assets ---------------- */
+
+/**
+ * A real picture the product owns: an image the user uploaded, a screenshot of its site, or slides
+ * Relay already made. Kept as an artifact (type 'asset'); `id` is that artifact's id.
+ */
+export const assetSchema = z.object({
+  id: z.string(),
+  kind: z.enum(["screenshot", "photo", "graphic"]),
+  source: z.enum(["upload", "site", "made"]),
+  url: z.string().url(),
+  title: z.string().max(160),
+  description: z.string().max(400),
+  /** The site page a screenshot shows. */
+  page: z.string().optional(),
+  createdAt: z.string(),
+});
+export type Asset = z.infer<typeof assetSchema>;
+
 /* ---------------- video ---------------- */
 
 /** A video Relay made. Only the render's id is kept; its URL is fetched fresh (it expires). */

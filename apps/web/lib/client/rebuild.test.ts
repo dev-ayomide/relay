@@ -15,9 +15,15 @@ describe("rebuild", () => {
     ];
     const { messages, nodes } = rebuild(ui);
     expect(messages.map((m) => m.kind)).toEqual(["user", "text", "user", "text"]);
-    expect(messages[2]).toMatchObject({ kind: "user", text: "thanks!" });
+    expect(messages[2]).toMatchObject({ kind: "user", text: "thanks!", attachment: { name: "a.mp4", duration: "0:10", size: "1 MB" } });
     expect(nodes.find((n) => n.id === "n1")).toMatchObject({ parent: "agent", status: "done" });
     expect(nodes.find((n) => n.id === "answer-a2")).toMatchObject({ parent: "agent", action: "answer", title: "Thanks!" });
+  });
+
+  it("shows a picture the user attached", () => {
+    const url = "https://abc.public.blob.vercel-storage.com/assets/desk-Ab1.png";
+    const { messages } = rebuild([user("u1", `use this\n\n[Attached picture "desk.png", saved to assets as “Desk” (asset: 1234, imageUrl: ${url})]`)]);
+    expect(messages[0]).toMatchObject({ kind: "user", text: "use this", attachment: { name: "desk.png", imageUrl: url } });
   });
 
   it("shows a node left running as stopped, unless its run is still going", () => {

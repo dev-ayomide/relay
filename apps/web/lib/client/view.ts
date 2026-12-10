@@ -1,5 +1,5 @@
 import { BROWSER_TOOL_NAMES, type BrowserToolName } from "@relay/shared/browser-tools";
-import type { Brief, BrandProfile, MediaSet, NodePart, RenderedVideo, Review } from "@relay/shared/schemas";
+import type { Asset, Brief, BrandProfile, MediaSet, NodePart, RenderedVideo, Review } from "@relay/shared/schemas";
 import type { DraftOutput, RecallOutput, RelayPart, RelayUIMessage, SourceStatus } from "@relay/shared/ui";
 import type { Msg, ToolCall } from "@/lib/types";
 import type { InsightsOutput } from "@relay/shared/insights";
@@ -31,7 +31,7 @@ export type View = {
 /** When each tool call started and ended, kept by the caller across chunks (parts carry no times). */
 export type Clock = Map<string, { start: number; end?: number }>;
 
-export type ServerTool = "read_site" | "research" | "scout_niche" | "plan_calendar" | "plan_week" | "write_brief" | "draft_content" | "write_copy" | "make_media" | "make_video" | "review_content" | "critique_video" | "get_insights" | "recall" | "remember" | "forget";
+export type ServerTool = "read_site" | "research" | "scout_niche" | "plan_calendar" | "plan_week" | "write_brief" | "draft_content" | "write_copy" | "find_assets" | "make_media" | "make_video" | "review_content" | "critique_video" | "get_insights" | "recall" | "remember" | "forget";
 export type ToolOutput = { toolCallId: string; name: ServerTool; output: unknown };
 type ToolPart = Extract<RelayPart, { toolCallId: string }>;
 
@@ -45,6 +45,7 @@ const ROW: Record<ServerTool, { via: ToolCall["via"]; action: NodePart["action"]
     action: "create",
     label: (i) => (i.format === "carousel" ? "Making the carousel" : i.format === "image" ? "Making the image" : i.format === "video" ? `Making a ${Number(i.seconds ?? 14)}s video` : "Making the media"),
   },
+  find_assets: { via: "core", action: "read", label: (i) => (i.query ? `Finding pictures of “${short(String(i.query), 40)}”` : "Finding your pictures") },
   make_video: { via: "core", action: "create", label: (i) => `Making a ${Number(i.seconds ?? 5)}s video` },
   review_content: {
     via: "core",
@@ -175,6 +176,11 @@ function cardFor(name: ServerTool, output: unknown, id: string): Msg | null {
       const o = p.output as { kind?: string };
       if (o.kind === "carousel" || o.kind === "image") return { kind: "media", id, set: p.output as MediaSet };
       return { kind: "render", id, video: p.output as RenderedVideo };
+    }
+    case "find_assets": {
+      const o = p.output as { assets?: Asset[]; note?: string };
+      if (!Array.isArray(o.assets)) return null;
+      return { kind: "assets", id, assets: o.assets, ...(o.note ? { note: o.note } : {}) };
     }
     case "make_video":
       return { kind: "render", id, video: p.output as RenderedVideo };

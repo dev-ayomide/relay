@@ -7,6 +7,7 @@ import { draftContent, writeBrief } from "./content";
 import { readSite, research } from "./research";
 import { publish } from "./publish";
 import { makeMedia } from "./media";
+import { findAssets } from "./assets";
 import { reviewContent } from "./review";
 import { getInsights } from "./insights";
 import { tracked, type RunRecorder } from "./track";
@@ -22,6 +23,8 @@ export function createTools(ctx: ToolContext, rec?: RunRecorder) {
     plan_calendar: t("plan_calendar", planCalendar(ctx)),
     write_brief: t("write_brief", writeBrief(ctx)),
     draft_content: t("draft_content", draftContent(ctx)),
+    // Assets save themselves; the search result isn't work worth keeping.
+    find_assets: findAssets(ctx),
     make_media: t("make_media", makeMedia(ctx)),
     review_content: t("review_content", reviewContent(ctx)),
     publish: t("publish", publish(ctx)),

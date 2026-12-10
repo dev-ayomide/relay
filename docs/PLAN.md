@@ -174,7 +174,7 @@ type SourcePost = {
 | `make_media` | `make_video`, plus carousels and images |
 | `review_content` | `critique_video`, for any format |
 | `plan_calendar` | Edits single posts; `plan_week` replaced the whole week |
-| `publish` | Adds "post at this time". Still always approved |
+| `publish` | Still always approved. "Post at this time" moved to phase 4: it needs the job runner |
 | `reply` | New. Drafts replies; needs extra platform permissions, so build it last |
 | `suggest`, `follow_up`, `watch` | New (phase 4) |
 
@@ -218,6 +218,18 @@ Design: the **Waking up** section, including the simulator.
 | Publish | At the approved time |
 | Housekeeping | Daily: refresh logins, clear old data |
 | Follow-ups | Set by the agent |
+
+### Post at a set time (moved from phase 3)
+
+Phase 3 left `publish` posting only now. Build "post at this time" here, on the job runner:
+
+- `publish` takes `at` (an ISO time, in the user's time zone, at least 10 minutes ahead). The approval card shows the time; approving signs the content, the platform *and* the time, so a changed caption or time needs a new approval.
+- Approving creates a `post` row (`status = 'scheduled'`) and a **Publish** job at that time, `unique_key = post id`. The calendar shows it, with "Cancel" and "Post now".
+- At the time, the job posts with the stored media and caption, through the same code as posting now, and follows the "never retried blindly" rule above. Then it queues **Measure posts**.
+- If the login has expired or the media is gone, don't post: mark it failed and tell the user in the inbox.
+- Not Facebook's own scheduling (`scheduled_publish_time`): one path for all three platforms is simpler, and Instagram and TikTok have no equivalent.
+
+Done when: a post approved for 15 minutes ahead goes out on time with every browser closed, appears once, and a changed caption can't reuse the old approval.
 
 ### Signals and the judge
 

@@ -7,6 +7,7 @@ import { AppError } from "@/http/errors";
 import { optional } from "@/utils/attempt";
 import { generateImage } from "@/integrations/media/meta-media";
 import { screenshotPage } from "@/integrations/research/jina";
+import { loadImage } from "@/modules/assets/service";
 import { renderSlide, SLIDE } from "./slides";
 
 /**
@@ -32,12 +33,14 @@ function requireBlob() {
   if (!env.blobToken) throw new AppError("not_configured", "Media storage isn't set up on this server (no Vercel Blob token).");
 }
 
+const shotUri = async (img: Uint8Array) => dataUri(await sharp(img).resize({ width: 1000, height: 760, fit: "cover", position: "top" }).jpeg({ quality: 82 }).toBuffer());
+const photoUri = async (img: Uint8Array) => dataUri(await sharp(img).resize(SLIDE.width, SLIDE.height, { fit: "cover" }).jpeg({ quality: 86 }).toBuffer());
+
 /** The top of the product's site, for the last slide: a real picture of the product before any AI one. */
 async function siteShot(url: string, signal?: AbortSignal) {
   const target = URL.parse(/^https?:\/\//.test(url) ? url : `https://${url}`);
   const png = target ? await screenshotPage(target, signal) : null;
-  if (!png) return undefined;
-  return dataUri(await sharp(png).resize({ width: 1000, height: 760, fit: "cover", position: "top" }).jpeg({ quality: 82 }).toBuffer());
+  return png ? shotUri(png) : undefined;
 }
 
 export async function makeMediaSet(o: {
@@ -49,6 +52,13 @@ export async function makeMediaSet(o: {
   project: ProjectContext;
   /** What the photo behind a single image shows. */
   photo?: string;
+  /**
+   * A real picture to use instead of an AI one: a screenshot goes on the last slide, a photo or
+   * graphic behind the image or the carousel's cover.
+   */
+  asset?: { url: string; kind: "screenshot" | "photo" | "graphic" };
+  /** A screenshot of the site already in the asset library, used before taking a new one. */
+  siteShot?: string;
   onStep: (detail: string, progress: number) => void;
   signal?: AbortSignal;
 }): Promise<MediaSet> {
@@ -60,20 +70,30 @@ export async function makeMediaSet(o: {
   const brand = o.project.profile?.name ?? o.project.name;
   const url = o.project.url ? host(o.project.url) : undefined;
 
-  o.onStep(o.kind === "image" ? "Shooting the photo" : "Taking a picture of your site", 0.1);
+  const real = o.asset ? await loadImage(o.asset.url, o.signal) : undefined;
+  const realShot = real && o.asset?.kind === "screenshot";
+  o.onStep(real ? "Placing your picture" : o.kind === "image" ? "Shooting the photo" : "Taking a picture of your site", 0.1);
   const [photo, site] = await Promise.all([
-    o.kind === "image"
-      ? generateImage(`${o.photo ?? texts[0]}\nPhotorealistic, vertical 4:5 composition, natural light, no text, logos or screens with words.`, { size: "768x1344", signal: o.signal }).then(async (png) =>
-          dataUri(await sharp(png).resize(SLIDE.width, SLIDE.height, { fit: "cover" }).jpeg({ quality: 86 }).toBuffer()),
-        )
-      : undefined,
-    o.kind === "carousel" && texts.length > 2 && o.project.url ? optional("Site screenshot", () => siteShot(o.project.url, o.signal), o.signal) : undefined,
+    real && (o.kind === "image" || !realShot)
+      ? photoUri(real)
+      : o.kind === "image"
+        ? generateImage(`${o.photo ?? texts[0]}\nPhotorealistic, vertical 4:5 composition, natural light, no text, logos or screens with words.`, { size: "768x1344", signal: o.signal }).then(photoUri)
+        : undefined,
+    o.kind !== "carousel" || texts.length < 3
+      ? undefined
+      : realShot
+        ? shotUri(real)
+        : o.siteShot
+          ? optional("Site screenshot", async () => shotUri(await loadImage(o.siteShot!, o.signal)), o.signal)
+          : o.project.url
+            ? optional("Site screenshot", () => siteShot(o.project.url, o.signal), o.signal)
+          : undefined,
   ]);
 
   const slides: MediaSet["slides"] = [];
   for (const [i, text] of texts.entries()) {
     o.onStep(`Drawing slide ${i + 1} of ${texts.length}`, 0.3 + (i / texts.length) * 0.6);
-    const png = await renderSlide({ text, index: i, total: texts.length, brand, accent, url, photo, site: i === texts.length - 1 ? site : undefined });
+    const png = await renderSlide({ text, index: i, total: texts.length, brand, accent, url, photo: i === 0 ? photo : undefined, site: i === texts.length - 1 ? site : undefined });
     const jpg = await sharp(png).jpeg({ quality: 92, mozjpeg: true }).toBuffer();
     const { url: href } = await put(path.slide(id, i), jpg, { access: "public", contentType: "image/jpeg", addRandomSuffix: false });
     slides.push({ url: href, text });

@@ -22,7 +22,7 @@ export function estimate(n: CanvasNode): Size {
     case "action": {
       if (n.status !== "done") return { w: 260, h: 78 };
       if (n.action === "captions" && !n.data?.hooks?.length) return { w: 260, h: 78 };
-      if (n.action === "create" && n.data?.slides?.length) return { w: 260, h: 150 };
+      if ((n.action === "create" || n.action === "read") && n.data?.slides?.length) return { w: 260, h: 150 };
       const h = { scout: 200, plan: 150, create: 286, critique: 96, publish: 78, captions: 120, report: 110, answer: 78, read: 78, memory: 110, brief: 120 }[n.action ?? "answer"] ?? 78;
       return { w: n.action === "create" ? 200 : 260, h };
     }

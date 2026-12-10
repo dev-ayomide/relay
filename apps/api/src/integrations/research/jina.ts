@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { env } from "@/config/env";
 import { AppError } from "@/http/errors";
 import { fetchOrThrow } from "@/integrations/request";
@@ -32,15 +33,33 @@ export async function readPage(url: URL, signal?: AbortSignal): Promise<SitePage
   };
 }
 
-/** The page's first screen, as a desktop browser shows it; null when Jina has no picture of it. */
+/** A picture with almost no variation: a page caught before it drew anything. */
+export async function isBlank(img: Uint8Array) {
+  const { channels } = await sharp(img).stats();
+  return channels.slice(0, 3).every((c) => c.stdev < 3);
+}
+
+/**
+ * The page's first screen, as a desktop browser shows it; null when Jina has no picture of it. A
+ * blank capture (the page hadn't drawn yet) is retried once, waiting for a headline and skipping
+ * Jina's cache, which may hold the blank one.
+ */
 export async function screenshotPage(url: URL, signal?: AbortSignal): Promise<Buffer | null> {
-  const res = await fetchOrThrow("Jina Reader", `https://r.jina.ai/${url.href}`, {
-    headers: { Accept: "application/json", "X-Return-Format": "screenshot", ...(env.jinaKey ? { Authorization: `Bearer ${env.jinaKey}` } : {}) },
-    timeoutMs: 30_000,
-    signal,
-  });
-  const shot = ((await res.json().catch(() => null)) as { data?: { screenshotUrl?: string } } | null)?.data?.screenshotUrl;
-  if (!shot?.startsWith("https://")) return null;
-  const img = await fetchOrThrow("Jina Reader", shot, { timeoutMs: 20_000, signal });
-  return Buffer.from(await img.arrayBuffer());
+  for (const retry of [false, true]) {
+    const res = await fetchOrThrow("Jina Reader", `https://r.jina.ai/${url.href}`, {
+      headers: {
+        Accept: "application/json",
+        "X-Return-Format": "screenshot",
+        ...(retry ? { "X-No-Cache": "true", "X-Wait-For-Selector": "h1" } : {}),
+        ...(env.jinaKey ? { Authorization: `Bearer ${env.jinaKey}` } : {}),
+      },
+      timeoutMs: 30_000,
+      signal,
+    });
+    const shot = ((await res.json().catch(() => null)) as { data?: { screenshotUrl?: string } } | null)?.data?.screenshotUrl;
+    if (!shot?.startsWith("https://")) return null;
+    const img = Buffer.from(await (await fetchOrThrow("Jina Reader", shot, { timeoutMs: 20_000, signal })).arrayBuffer());
+    if (!(await isBlank(img))) return img;
+  }
+  return null;
 }

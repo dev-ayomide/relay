@@ -4,6 +4,7 @@ import { canvasNode, runOnNode } from "../canvas";
 import type { Draft } from "@relay/shared/schemas";
 import type { MakeMediaOutput } from "@relay/shared/ui";
 import { makeMediaSet } from "@/carousel/make-carousel";
+import { AssetService } from "@/modules/assets/service";
 import { ContentRepository } from "@/modules/content/repository";
 import { draftContent, writeBrief } from "@/modules/content/service";
 import { ask } from "./content";
@@ -26,13 +27,14 @@ export const makeMedia = ({ writer, project }: ToolContext) =>
       "Make the finished media for a post. video: a short vertical video (storyboard, scene images, voiceover, captions, end card; about 30 seconds to make, and the MP4 finishes in the user's browser). " +
       "carousel: 3-10 finished slide images, made on the server. image: one finished image with the hook over a photo. " +
       "Pass `draft` (the id draft_content returned) to make the picked angle, or `angle` (0-2) for another one. Without a draft, give an idea: a carousel or image is then briefed and drafted first. " +
-      "Returns a jobId for publish and review.",
+      "Pass `asset` (an id from find_assets) to use a real picture instead of an AI one (carousel or image). Returns a jobId for publish and review.",
     inputSchema: z.object({
       format: z.enum(["video", "carousel", "image"]).optional().describe("Defaults to the draft's format (a text post becomes an image)"),
       draft: z.string().max(120).optional().describe("The id draft_content returned"),
       angle: z.number().int().min(0).max(2).optional().describe("Which of the draft's angles, counting from 0. Defaults to the one it picked"),
       idea: z.string().max(500).optional().describe("The hook or idea, when there's no draft"),
       seconds: z.number().int().min(8).max(25).default(14).describe("Video only"),
+      asset: z.string().max(60).optional().describe("Carousel or image: an asset id from find_assets. A screenshot goes on the last slide; a photo behind the image or the cover"),
     }),
     execute: async (input, { toolCallId, abortSignal }) => {
       const repo = new ContentRepository();
@@ -71,12 +73,24 @@ export const makeMedia = ({ writer, project }: ToolContext) =>
           pick = r.angles[r.chosen];
         }
 
+        const asset = input.asset ? await optional("Loading an asset", () => new AssetService().get(project.id, input.asset!)) : undefined;
+        if (input.asset && !asset) throw new AppError("bad_request", "That picture wasn't found. Look again with find_assets.", { retryable: false });
+        // The library's home-page screenshot from this week, if any; taking a new one also adds it to the library.
+        const site =
+          format === "carousel" && asset?.kind !== "screenshot"
+            ? await optional("Site screenshot", async () => {
+                const shots = await new AssetService().siteShots(project, { signal: abortSignal });
+                return (shots.find((a) => a.page && new URL(a.page).pathname === "/") ?? shots[0])?.url;
+              }, abortSignal)
+            : undefined;
         const set = await makeMediaSet({
           kind: format,
           texts: format === "image" ? [pick.hook] : pick.parts.map((p) => p.text),
           title: pick.angle,
           caption: captionFrom(pick),
           photo: pick.idea,
+          asset,
+          siteShot: site,
           project,
           onStep: node.step,
           signal: abortSignal,

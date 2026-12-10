@@ -169,6 +169,8 @@ function Preview({ node }: AProps) {
       if (node.status === "running") return null;
       if (node.data?.slides?.length) return <MediaThumb urls={node.data.slides} className="px-3 pb-3" />;
       return node.data?.video ? <RenderThumb jobId={node.data.video.jobId} /> : <VideoThumb />;
+    case "read":
+      return node.status === "done" && node.data?.slides?.length ? <MediaThumb urls={node.data.slides} className="px-3 pb-3" /> : null;
     case "critique": {
       const r = 15, c = 2 * Math.PI * r;
       const real = node.data?.review;

@@ -1,6 +1,7 @@
 import { readUIMessageStream, type UIMessageChunk } from "ai";
 import type { AgentInput, RunHeader } from "@relay/shared/workspace";
 import type { RelayUIMessage } from "@relay/shared/ui";
+import type { Asset } from "@relay/shared/schemas";
 import type { ErrorBody, ErrorCode } from "@relay/shared/errors";
 
 /** A failed agent request, with a message that's safe and useful to show in the chat. */
@@ -145,6 +146,22 @@ export async function uploadMedia(file: File, direct: boolean, onProgress?: (pct
   form.set("file", file, name);
   const res = await checkedFetch("/api/media", { method: "POST", body: form });
   return (await res.json()) as { fileId: string; name: string };
+}
+
+/**
+ * Add a picture to a project's assets: the browser sends it to Vercel Blob, then the server checks
+ * it, describes it and keeps it. Needs Blob; there's no fallback for pictures.
+ */
+export async function uploadAsset(file: File, projectId: string): Promise<Asset> {
+  const name = file.name.replace(/[^\w.\- ]+/g, "_").slice(0, 80) || "picture.jpg";
+  const { upload } = await import("@vercel/blob/client");
+  let url: string;
+  try {
+    url = (await upload(`assets/${name}`, file, { access: "public", handleUploadUrl: "/api/media/upload", contentType: file.type })).url;
+  } catch (e) {
+    throw new AgentError("upstream", e instanceof Error && e.message ? e.message.replace(/^Vercel Blob: /, "") : "Couldn't upload the picture.", true);
+  }
+  return api<Asset>(`/projects/${projectId}/assets`, { method: "POST", json: { url, name } });
 }
 
 /** POST /api/site: read a site into a brand profile (onboarding, New project). */

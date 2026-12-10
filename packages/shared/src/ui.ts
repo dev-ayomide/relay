@@ -1,7 +1,7 @@
 import type { UIMessage } from "ai";
 import type { InsightPlatform, InsightsOutput } from "./insights";
 import type { CalendarEdit, PostMatch } from "./calendar";
-import type { Brief, BrandProfile, CheckedDraft, ContentFormat, MediaSet, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review, Source } from "./schemas";
+import type { Asset, Brief, BrandProfile, CheckedDraft, ContentFormat, MediaSet, NichePattern, NichePost, NodePart, PlanItem, RenderedVideo, Review, Source } from "./schemas";
 
 type Platform = PlanItem["platform"];
 
@@ -36,8 +36,9 @@ export type RelayUITools = {
     input: { kind: "hooks" | "captions" | "hashtags" | "scripts"; count?: number; platform?: Platform; topic?: string };
     output: { summary: string; title: string; items: string[] };
   };
+  find_assets: { input: { query?: string; site?: boolean; limit?: number }; output: { summary: string; assets: Asset[]; note?: string } };
   make_media: {
-    input: { format?: "video" | "carousel" | "image"; draft?: string; angle?: number; idea?: string; seconds?: number };
+    input: { format?: "video" | "carousel" | "image"; draft?: string; angle?: number; idea?: string; seconds?: number; asset?: string };
     output: MakeMediaOutput;
   };
   /** Replaced by `make_media`; kept so chats saved before the change still draw. */

@@ -5,7 +5,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowUp, Paperclip, Square, Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useStore, suggestionsFor, STARTERS } from "@/lib/store";
-import { AgentError, uploadLimits, uploadMedia } from "@/lib/client/agent-transport";
+import { AgentError, uploadAsset, uploadLimits, uploadMedia } from "@/lib/client/agent-transport";
+import { IMAGE_MAX_BYTES, IMAGE_TYPES } from "@relay/shared/uploads";
 import { ACTION_META } from "@/components/icons/actions";
 import { Message } from "./Message";
 import { RelayMark } from "@/components/icons/brands";
@@ -143,13 +144,13 @@ export function Composer({ className, floating, big }: { className?: string; flo
             className={cn("block max-h-40 w-full resize-none bg-transparent px-4 pt-3.5 pb-1 outline-none placeholder:text-faint", big ? "min-h-[64px] text-[15px]" : "min-h-[48px] text-[14px]")}
           />
           <div className="flex items-center gap-1 px-2 pb-2">
-            <input ref={fileInput} type="file" accept="video/mp4,video/quicktime" hidden onChange={(e) => pick(e, text.trim())} />
+            <input ref={fileInput} type="file" accept="video/mp4,video/quicktime,image/jpeg,image/png,image/webp" hidden onChange={(e) => pick(e, text.trim())} />
             <button
               onClick={() => !busy && !uploading && fileInput.current?.click()}
               disabled={busy || uploading}
-              title="Attach a video for review (MP4 or MOV)"
+              title="Attach a video to review, or a screenshot or photo for your posts"
               className="flex h-8 items-center gap-1.5 rounded-full px-2 text-[12px] text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-60"
-              aria-label="Attach a video"
+              aria-label="Attach a video or picture"
             >
               {uploading ? <><Loader2 className="size-4 animate-spin" />Uploading…</> : <Paperclip className="size-4" />}
             </button>
@@ -187,24 +188,36 @@ function videoLength(file: File): Promise<string> {
   });
 }
 
-/** Attach a video: check it, upload it for review, then send it with whatever's typed (or a default ask). */
+/**
+ * Attach a video (uploaded for review) or a picture (added to the project's assets), then send it
+ * with whatever's typed, or a default ask.
+ */
 function useAttach() {
-  const { send, notify } = useStore();
+  const { send, notify, state } = useStore();
   const input = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const pick = async (e: React.ChangeEvent<HTMLInputElement>, typed: string) => {
     const file = e.target.files?.[0];
     e.target.value = ""; // picking the same file again should still trigger
     if (!file) return;
-    if (!/^video\/(mp4|quicktime)$/.test(file.type)) return notify("Attach an MP4 or MOV video.");
+    const picture = IMAGE_TYPES.includes(file.type);
+    if (!picture && !/^video\/(mp4|quicktime)$/.test(file.type)) return notify("Attach an MP4 or MOV video, or a JPEG, PNG or WebP picture.");
     setUploading(true);
     try {
+      if (picture) {
+        const limits = await uploadLimits();
+        if (!limits.direct) return notify("Pictures can't be added on this server: media storage isn't set up.");
+        if (file.size > IMAGE_MAX_BYTES) return notify(`That picture is ${mb(file.size)}; the limit is ${mb(IMAGE_MAX_BYTES)}.`);
+        const asset = await uploadAsset(file, state.activeProject);
+        send(typed || "I added this picture. Use it in my next post.", { name: file.name, size: mb(file.size), duration: "", imageUrl: asset.url, assetId: asset.id, title: asset.title });
+        return;
+      }
       const limits = await uploadLimits();
       if (file.size > limits.maxBytes) return notify(`That video is ${mb(file.size)}; the limit here is ${mb(limits.maxBytes)}. Try a shorter or lighter export.`);
       const [duration, uploaded] = await Promise.all([videoLength(file), uploadMedia(file, limits.direct)]);
       send(typed || "Can you review this video before I post it?", { name: uploaded.name, size: mb(file.size), duration, fileId: uploaded.fileId, videoUrl: uploaded.videoUrl });
     } catch (err) {
-      notify(err instanceof AgentError ? err.message : "Couldn't upload the video.");
+      notify(err instanceof AgentError ? err.message : "Couldn't upload that file.");
     } finally {
       setUploading(false);
     }
