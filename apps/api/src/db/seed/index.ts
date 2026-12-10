@@ -10,12 +10,14 @@ import { hashPassword } from "@/security/crypto";
 export type SeedLogin = { username: string; password: string; role: "owner" | "judge" };
 
 /**
- * SEED_LOGINS: comma- or newline-separated `username:password` or `username:password:role`
- * (role is owner or judge; judge when left out). Passwords may contain ":".
+ * SEED_LOGINS: `username:password` or `username:password:role`, one per line, or comma-separated on
+ * one line (role is owner or judge; judge when left out). Passwords may contain ":", and "," when
+ * the entries are on separate lines.
  */
-export function parseLogins(raw: string | undefined): SeedLogin[] {
-  return (raw ?? "")
-    .split(/[,\n]/)
+export function parseLogins(raw = ""): SeedLogin[] {
+  return raw
+    // One per line; commas separate entries only when there are no line breaks, so a password may hold a comma.
+    .split(raw.includes("\n") ? "\n" : ",")
     .map((s) => s.trim())
     .filter(Boolean)
     .map((entry) => {

@@ -1,4 +1,4 @@
-import { and, eq, exists, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, exists, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { project, projectAccount, socialAccount } from "@/db/schema";
 import { freshTikTok, type TikTokAccount } from "@/integrations/social/tiktok";
@@ -84,13 +84,13 @@ export class SocialRepository {
     });
   };
 
-  /** The user's usable account on a platform, if any (for linking it to a new project). */
+  /** The user's most recently updated usable account on a platform, if any (for linking it to a new project). */
   usableOn = async (userId: string, workspaceId: string, platform: Platform) => {
     const [row] = await db()
       .select({ id: socialAccount.id })
       .from(socialAccount)
       .where(and(eq(socialAccount.platform, platform), usableBy(userId, workspaceId)))
-      .orderBy(socialAccount.updatedAt)
+      .orderBy(desc(socialAccount.updatedAt))
       .limit(1);
     return row?.id;
   };

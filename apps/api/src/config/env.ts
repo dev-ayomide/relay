@@ -37,8 +37,6 @@ export const env = {
   apifyToken: read("APIFY_TOKEN"),
   /** YouTube Data API: 10,000 units a day; a search costs 100, a lookup 1. */
   youtubeKey: read("YOUTUBE_API_KEY"),
-  /** Signs the per-visitor usage cookie. */
-  usageSecret: read("APPROVAL_SECRET") ?? read("SESSION_SECRET"),
   /** Signs tool approvals, so a browser can't send back a forged "approved". */
   approvalSecret: read("APPROVAL_SECRET"),
   /** Encrypts the cookie that holds the visitor's social tokens. */

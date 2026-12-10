@@ -1,6 +1,7 @@
 import type { InferUIMessageChunk } from "ai";
 import type { RelayUIMessage } from "@relay/shared/ui";
 import type { RunHeader } from "@relay/shared/workspace";
+import { AppError } from "@/http/errors";
 
 export type Chunk = InferUIMessageChunk<RelayUIMessage>;
 /** `null` means the run is over. */
@@ -28,6 +29,18 @@ const KEEP_MS = 2 * 60_000;
  */
 export class RunHub {
   private runs = new Map<string, LiveRun>();
+  /** Threads whose run is being set up: between the check and `start`, a run isn't in `runs` yet. */
+  private starting = new Set<string>();
+
+  /**
+   * Reserves a thread for one new run, synchronously, so two requests at once (a double click on
+   * Approve, two tabs) can't both start one. Release it once the run has started or failed to.
+   */
+  claim(threadId: string) {
+    if (this.activeIn(threadId) || this.starting.has(threadId)) throw new AppError("bad_request", "Relay is still working in this chat. Wait for it to finish, or stop it.");
+    this.starting.add(threadId);
+    return () => void this.starting.delete(threadId);
+  }
 
   /** Takes over a stream of chunks. Resolves `finished` once it has been read to the end. */
   start(o: { id: string; threadId: string; workspaceId: string; base: RelayUIMessage | null; controller: AbortController; stream: ReadableStream<Chunk> }) {

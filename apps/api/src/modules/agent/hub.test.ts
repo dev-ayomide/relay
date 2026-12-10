@@ -34,3 +34,14 @@ it("only hands a run to its own workspace", () => {
   expect(hub.get("r2", "w2")).toBeUndefined();
   expect(hub.activeIn("t2")).toBe(run);
 });
+
+it("lets only one request start a run in a thread at a time", () => {
+  const hub = new RunHub();
+  const release = hub.claim("t1");
+  expect(() => hub.claim("t1")).toThrow(/still working/);
+  expect(() => hub.claim("t2")).not.toThrow();
+  release();
+  const s = source();
+  hub.start({ id: "r1", threadId: "t1", workspaceId: "w1", base: null, controller: new AbortController(), stream: s.stream });
+  expect(() => hub.claim("t1")).toThrow(/still working/);
+});

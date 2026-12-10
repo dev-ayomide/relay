@@ -45,38 +45,41 @@ export class AgentService {
     const found = await this.threads.get(me.workspace.id, body.threadId);
     if (!found) throw new AppError("not_found", "That chat doesn't exist.");
     const { thread, project } = found;
-    if (runHub.activeIn(thread.id)) throw new AppError("bad_request", "Relay is still working in this chat. Wait for it to finish, or stop it.");
+    const release = runHub.claim(thread.id);
+    try {
+      let history = await this.threads.messages(thread.id);
+      let base: RelayUIMessage | null = null;
+      let said: RelayUIMessage | undefined;
 
-    let history = await this.threads.messages(thread.id);
-    let base: RelayUIMessage | null = null;
-    let said: RelayUIMessage | undefined;
+      if ("message" in body) {
+        const user: RelayUIMessage = { id: generateId(), role: "user", parts: [{ type: "text", text: body.message.text }] };
+        said = user;
+        await this.threads.saveMessage(thread.id, user);
+        history = [...history, user];
+        await this.threads.touch(thread.id, thread.title === "New chat" ? { title: titleFrom(body.message.text) } : {});
+      } else {
+        base = this.answer(history.at(-1), body);
+        history = [...history.slice(0, -1), base];
+        await this.threads.saveMessage(thread.id, base);
+      }
 
-    if ("message" in body) {
-      const user: RelayUIMessage = { id: generateId(), role: "user", parts: [{ type: "text", text: body.message.text }] };
-      said = user;
-      await this.threads.saveMessage(thread.id, user);
-      history = [...history, user];
-      await this.threads.touch(thread.id, thread.title === "New chat" ? { title: titleFrom(body.message.text) } : {});
-    } else {
-      base = this.answer(history.at(-1), body);
-      history = [...history.slice(0, -1), base];
-      await this.threads.saveMessage(thread.id, base);
+      const valid = await safeValidateUIMessages<RelayUIMessage>({ messages: history, dataSchemas: { node: nodePartSchema } });
+      if (!valid.success) throw new AppError("bad_request", "This chat's history couldn't be read. Start a new chat.", { cause: valid.error });
+
+      const accounts = await this.social.forProject(project.id);
+      const runId = await this.runs.create(project.id, thread.id);
+      const controller = new AbortController();
+      const stream = this.stream(valid.data, project, accounts, runId, thread.id, controller.signal, !("message" in body));
+      const [forBrowsers, forDb] = stream.tee();
+      const run = runHub.start({ id: runId, threadId: thread.id, workspaceId: me.workspace.id, base, controller, stream: forBrowsers });
+      void this.persist(run, thread.id, base, forDb).then((status) => {
+        // Memory work that needs a model happens only now, after the reply.
+        if (status !== "failed") void memoryWorker.afterReply({ projectId: project.id, threadId: thread.id, runId, said });
+      });
+      return run;
+    } finally {
+      release();
     }
-
-    const valid = await safeValidateUIMessages<RelayUIMessage>({ messages: history, dataSchemas: { node: nodePartSchema } });
-    if (!valid.success) throw new AppError("bad_request", "This chat's history couldn't be read. Start a new chat.", { cause: valid.error });
-
-    const accounts = await this.social.forProject(project.id);
-    const runId = await this.runs.create(project.id, thread.id);
-    const controller = new AbortController();
-    const stream = this.stream(valid.data, project, accounts, runId, thread.id, controller.signal, !("message" in body));
-    const [forBrowsers, forDb] = stream.tee();
-    const run = runHub.start({ id: runId, threadId: thread.id, workspaceId: me.workspace.id, base, controller, stream: forBrowsers });
-    void this.persist(run, thread.id, base, forDb).then((status) => {
-      // Memory work that needs a model happens only now, after the reply.
-      if (status !== "failed") void memoryWorker.afterReply({ projectId: project.id, threadId: thread.id, runId, said });
-    });
-    return run;
   };
 
   stop = async (run: LiveRun) => {

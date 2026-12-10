@@ -15,7 +15,7 @@ Phases are ordered so each one leaves something that works end to end. Judges we
 Built, tested against the live APIs, recorded in [`demo/relay-walkthrough.mp4`](../demo/relay-walkthrough.mp4).
 
 - **Agent:** `ToolLoopAgent` on Muse Spark 1.3 Contributor, failing over to Muse Ember on 429/5xx/network errors (`lib/agent/models.ts`). Reasoning effort is set per model (Muse defaults to "high", which is slow).
-- **Route:** `POST /api/agent` validates the body and history, applies the usage cookie, streams a UI message stream. `POST /api/site` reads a site into a brand profile.
+- **Route:** `POST /api/agent` validates the body and history, counts the run against the user's daily cap, streams a UI message stream. `POST /api/site` reads a site into a brand profile.
 - **Real tools:** `read_site` (Jina → Ember, SSRF-guarded), `scout_niche` (Apify TikTok hashtags → ranked by views/followers → Ember groups patterns), `plan_week`, `write_copy`. Each draws its canvas node through `data-node` parts.
 - **Browser tools (still demo):** `make_video`, `publish_video` (approval + account linking), `critique_video`, `get_insights`, `request_connection`. The model calls them, the browser runs the scripted card, the result goes back, and the agent continues.
 - **Client:** `lib/runtime/agent-turn.ts` streams a run with `DefaultChatTransport` + `readUIMessageStream`, draws every chunk through a pure projection (`lib/client/view.ts`), carries out browser tools and continues (up to 4 rounds). History is saved per chat in localStorage.

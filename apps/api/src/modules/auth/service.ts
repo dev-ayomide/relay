@@ -21,7 +21,7 @@ export class AuthService {
       loginLimiter.fail(ip, username);
       throw new AppError("unauthorized", WRONG);
     }
-    loginLimiter.succeed(username);
+    loginLimiter.succeed(ip, username);
     const { token, hash } = newSessionToken();
     await this.repository.createSession(user.id, hash, new Date(Date.now() + SESSION_DAYS * 86_400_000));
     return token;

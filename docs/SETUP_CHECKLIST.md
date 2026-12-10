@@ -107,7 +107,7 @@ Goal: no database for the hackathon build, but the same code shape as the real s
 | **OAuth access tokens** | **Encrypted httpOnly cookie** (`SESSION_SECRET`) | Never localStorage: any script on the page can read it. |
 | **API keys** | **Server `.env.local` only** | The browser never sees them. |
 | Pending approvals | Inside the chat's messages (localStorage), signed by the AI SDK's `experimental_toolApprovalSecret` (= `APPROVAL_SECRET`) | The browser can't fake "approved", and no server store is needed. |
-| Daily usage per visitor | HMAC-signed usage cookie (`SESSION_SECRET`) | Caps runs and renders so the public URL can't drain the keys. |
+| Daily usage per user | Counted in memory per signed-in user (80 runs a day for a judge, 400 for the owner, 12 a minute) | Caps runs and uploads so a login can't drain the keys. |
 
 ### How one request flows with no database
 
