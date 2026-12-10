@@ -280,6 +280,8 @@ Dismissing a suggestion lowers similar scores later.
 
 ## Needed from the owner
 
+The full list, phase by phase, with where each goes and what's lost without it: [SETUP_BY_PHASE.md](SETUP_BY_PHASE.md). The most pressing:
+
 | What | For | Without it |
 |---|---|---|
 | `SEED_LOGINS` (usernames and passwords) | Phase 1 | Local test logins only |

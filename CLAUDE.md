@@ -49,7 +49,7 @@ Keep this list current.
 | `npm run compare:bm25 -w @relay/api` | Keyword search vs Neon BM25 on a fixed question set. Needs `BM25_DATABASE_URL` set to a Neon branch, never the live database. Add `-- --http` where port 5432 is blocked (cloud sessions). |
 | `npm run db:seed -w @relay/api` | Creates the logins in `SEED_LOGINS` (local: `owner`/`judge`, password `relay-local`). `-- --reset <username>` restores one login's example project. |
 
-Environment variables are listed in `.env.example`; the API reads `.env` then `.env.local` from the root.
+Environment variables are listed in `.env.example`; the API reads `.env` then `.env.local` from the root. What the owner must set up outside the code, phase by phase, is in [docs/SETUP_BY_PHASE.md](docs/SETUP_BY_PHASE.md): keep it current when a feature needs a new key, permission or setting.
 
 ## Cloud sessions
 

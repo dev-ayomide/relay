@@ -2,6 +2,8 @@
 
 Everything needed to test Relay for real while spending as close to $0 as possible. Free-tier numbers change often and many come from third-party summaries. Each row says how sure we are; confirm in the provider's dashboard before relying on a limit.
 
+What each phase needs set up, and what's done: [SETUP_BY_PHASE.md](SETUP_BY_PHASE.md). §3 below describes the old browser-only storage; the app now keeps everything in Postgres.
+
 Keys go in `.env.local` (copy [`.env.example`](../.env.example)). **Never** in the browser, in localStorage, or in chat.
 
 ---
