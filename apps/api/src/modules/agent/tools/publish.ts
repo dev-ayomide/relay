@@ -29,8 +29,11 @@ export const publishInput = z.object({
   caption: z.string().min(1).max(2200).describe("The post caption, in the brand's voice"),
   visibility: z
     .enum(["private", "public"])
-    .default("private")
-    .describe("Facebook: 'private' saves an unpublished draft only Page admins see. Use 'public' only when the user explicitly asks to publish publicly. Instagram posts are always public; TikTok posts are always private (only the creator sees them)."),
+    .optional()
+    .describe(
+      "Facebook: left out or 'private' saves an unpublished draft only Page admins see; 'public' only when the user explicitly asks to publish publicly. " +
+        "Instagram posts are always public and TikTok posts always private, so leave it out for them.",
+    ),
 });
 export type PublishInput = z.infer<typeof publishInput>;
 
@@ -43,7 +46,7 @@ export const publish = ({ writer, accounts, origin, freshTikTok }: ToolContext) 
       "The user is always asked to approve first.",
     inputSchema: publishInput,
     execute: async ({ platform, jobId, caption, visibility }, { toolCallId, abortSignal }) => {
-      const draft = (platform === "facebook" && visibility === "private") || platform === "tiktok";
+      const draft = (platform === "facebook" && visibility !== "public") || platform === "tiktok";
       const node = canvasNode(writer, { action: "publish", title: `${draft ? "Save draft on" : "Post to"} ${LABEL[platform]}`, call: toolCallId });
       const photos = !!jobId && isMediaSetId(jobId);
       node.start(photos ? "Getting the images" : "Getting the video");
@@ -116,6 +119,7 @@ export function publishApproval(ctx: ToolContext, allowed: ReadonlySet<string> =
     const name = LABEL[input.platform];
     if (!allowed.has(input.platform)) return { type: "denied" as const, reason: `Posting to ${name} is turned off on this server.` };
     if (!ctx.accounts[input.platform]) return { type: "denied" as const, reason: `No ${name} account is linked.` };
+    // Only an explicit ask: left out, Instagram's only option (public) is what the card shows.
     if (input.platform === "instagram" && input.visibility === "private") return { type: "denied" as const, reason: "Instagram can't post privately through its API." };
     if (input.platform === "tiktok" && input.visibility === "public") return { type: "denied" as const, reason: "TikTok posts stay private until TikTok audits this app." };
     if (input.platform === "tiktok" && input.jobId && isMediaSetId(input.jobId)) return { type: "denied" as const, reason: "Relay can't post photos to TikTok yet: TikTok needs a verified domain for them." };

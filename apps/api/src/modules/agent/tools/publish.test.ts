@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { publishApproval } from "./publish";
+import { publishApproval, publishInput } from "./publish";
 
 describe("publish approval policy", () => {
   const ctx = (accounts: object) => ({ writer: {} as never, project: {} as never, accounts, origin: "http://localhost", freshTikTok: async () => { throw new Error("unused"); }, memory: {} as never });
@@ -22,6 +22,11 @@ describe("publish approval policy", () => {
 
   it("refuses private Instagram posts, which the API can't make", () => {
     expect(publishApproval(ctx({ instagram: ig }), both)({ platform: "instagram", caption: "c", visibility: "private" })).toEqual({ type: "denied", reason: "Instagram can't post privately through its API." });
+  });
+
+  it("asks the user about an Instagram post when the agent leaves visibility out", () => {
+    const input = publishInput.parse({ platform: "instagram", caption: "c", jobId: "ms_abcdefghijklmnopqrstuv" });
+    expect(publishApproval(ctx({ instagram: ig }), both)(input)).toBe("user-approval");
   });
 
   it("refuses photo posts on TikTok before asking", () => {

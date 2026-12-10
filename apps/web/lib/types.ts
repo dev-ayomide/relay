@@ -60,7 +60,7 @@ export type Msg =
       kind: "publish";
       id: string;
       toolCallId: string;
-      input: { platform: "facebook" | "instagram" | "tiktok"; caption: string; visibility: "private" | "public"; jobId?: string };
+      input: { platform: "facebook" | "instagram" | "tiktok"; caption: string; visibility?: "private" | "public"; jobId?: string };
       state: "checking" | "asking" | "posting" | "done" | "failed" | "declined";
       approvalId?: string;
       /** Why it wasn't posted, when the server's policy refused it. */

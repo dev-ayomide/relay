@@ -9,6 +9,54 @@ What has to exist outside the code for each phase to work for real: keys, platfo
 
 ---
 
+## Fly secrets at a glance
+
+Everything the live API reads, in one place. `PORT=8080` and `APP_URL` are already in `apps/api/fly.toml`, and the Dockerfile sets `NODE_ENV=production`; the rest are secrets. See what's set with `fly secrets list -a relay-distro` (it shows names, never values).
+
+**Required.** The API refuses to start without these five (`assertProductionEnv`), so a deploy without them fails its health check and the old version keeps running.
+
+| Secret | What it's for | How to get it |
+|---|---|---|
+| `DATABASE_URL` | Neon, pooled connection | Neon dashboard → Connect → pooled string |
+| `SESSION_SECRET` | Sign-in sessions, and encrypting linked account tokens in the database. Changing it means every account must be re-linked | `openssl rand -base64 32` |
+| `APPROVAL_SECRET` | Signs post and reply approvals so a browser can't forge one | `openssl rand -base64 32` |
+| `META_MUSE_API_KEY` | The agent's models (Spark, Ember) | Meta Muse dashboard |
+| `APP_URL` | Already set in `fly.toml` to the Vercel URL. Change it there, not as a secret | — |
+
+**Strongly recommended.** The API runs without them, but the feature named is missing.
+
+| Secret | Without it |
+|---|---|
+| `DATABASE_URL_UNPOOLED` | Migrations on deploy fall back to the pooled `DATABASE_URL`. Neon advises the direct (non-pooled) string for schema changes |
+| `VOYAGE_API_KEY` (+ `VOYAGE_BASE_URL=https://ai.mongodb.com` if the key came from MongoDB Atlas) | Memory search is keyword-only |
+| `JINA_API_KEY` | Site reading, `read_source` and screenshots get rate limited |
+| `BLOB_READ_WRITE_TOKEN` | No videos, carousels, images, uploads, or attached PDFs |
+| `YOUTUBE_API_KEY` | Research skips YouTube |
+| `APIFY_TOKEN` | Research skips TikTok; public TikTok profiles can't be read |
+| `DEAPI` (or `DEAPI_API_KEY`) | No video rendering |
+| `ELEVENLABS_API_KEY` (+ `ELEVENLABS_API_KEY_BACKUP`, optional `ELEVENLABS_VOICE_ID`) | Videos are silent |
+| `META_APP_ID`, `META_APP_SECRET`, `META_FB_CONFIG_ID`, `META_IG_CONFIG_ID` | Facebook and Instagram can't be linked |
+| `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` (+ `TIKTOK_SCOPES`, default `user.info.basic,video.publish`; add `user.info.stats,video.list` for numbers) | TikTok can't be linked |
+| `PUBLISH_ALLOW`, e.g. `facebook,instagram,tiktok` | Every post and reply is refused before the user is asked. This is the switch that lets anything go out |
+
+**Optional.**
+
+| Secret | Default |
+|---|---|
+| `ALLOWED_ORIGINS` | Only `APP_URL` may send changes. Add a Vercel preview URL here (comma-separated) to use it with the live API |
+| `MUSE_CONTRIBUTOR` | On (cheaper models; Meta may train on inputs). Set `false` to turn it off |
+| `LOG_LEVEL` | `info` |
+
+**Never on Fly.** `META_USE_TEST_ACCOUNTS`, `FB_PAGE_TOKEN`, `FB_PAGE_ID`, `IG_TEST_TOKEN`, `IG_TEST_USER_ID` are for local work and are ignored in production. `SEED_LOGINS` and `BM25_DATABASE_URL` are read by scripts you run by hand, not by the API.
+
+Set several at once (one deploy, not one per secret):
+
+```bash
+fly secrets set -a relay-distro DATABASE_URL_UNPOOLED="..." VOYAGE_API_KEY="..." PUBLISH_ALLOW="instagram,facebook"
+```
+
+---
+
 ## Phase 1: sign-in and foundation
 
 | What | Where | Status | Without it |

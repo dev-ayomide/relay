@@ -25,7 +25,7 @@ export function planCalendar({ writer, project }: ToolContext) {
   return tool({
     description:
       "The content calendar. action 'week' drafts a new week (days, times, platforms, formats, working titles) and replaces the calendar: only when the user wants a new plan. " +
-      "'add', 'change' and 'remove' edit one post and leave the rest alone: name the post by `target` (its day, plus platform or title words if that day has several), and give the new values in `post`. " +
+      "'add', 'change' and 'remove' edit one post and leave the rest alone: name the post by `target` (its day; the platform whenever the user names one, so the wrong post is never moved; title words if that day has several), and give the new values in `post`. " +
       "For 'week', pass what you know works (from research earlier in the chat) as `notes`.",
     inputSchema: z.object({
       action: z.enum(["week", "add", "change", "remove"]),

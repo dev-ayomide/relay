@@ -18,7 +18,7 @@ import { useStore } from "@/lib/store";
 export function PublishCard({ m, handle, onAnswer }: { m: Extract<Msg, { kind: "publish" }>; handle: string; onAnswer: (answer: "approve" | "deny") => void }) {
   const { platform, caption, visibility } = m.input;
   const tiktok = platform === "tiktok";
-  const draft = (platform === "facebook" && visibility === "private") || tiktok;
+  const draft = (platform === "facebook" && visibility !== "public") || tiktok;
   const name = PLATFORM_META[platform].name;
   return (
     <div data-card="publish" className="overflow-hidden rounded-2xl bg-white ring-1 ring-line">
