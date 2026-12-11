@@ -44,6 +44,8 @@ export class PostService {
     private runner: JobRunner = jobRunner,
     private now = () => new Date(),
     private allowed: () => ReadonlySet<string> = () => env.publishAllow,
+    /** Queues the measurements of a post that went out (set by the wake module, which depends on this one). */
+    public afterPosting: (postId: string, projectId: string, postedAt: Date) => Promise<void> = async () => {},
   ) {}
 
   schedule = async (o: ScheduleInput) => {
@@ -146,6 +148,7 @@ export class PostService {
   private async finish(p: PostRow, r: { status: "published" | "draft" | "processing"; externalId: string; url?: string }) {
     const done = await this.posts.update(p.id, { status: r.status, externalId: r.externalId, url: r.url ?? null, postedAt: this.now(), error: null });
     await this.syncCalendar(done, { status: "posted" });
+    if (r.status === "published") await this.afterPosting(done.id, done.projectId, done.postedAt ?? this.now());
     logger.info("Scheduled post went out", { post: p.id, platform: p.platform, status: r.status });
     return done;
   }

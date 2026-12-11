@@ -118,7 +118,8 @@ export const getPerformance = (ctx: ToolContext) => {
   });
 };
 
-async function readLinked(p: InsightPlatform, { accounts, freshTikTok }: ToolContext, signal?: AbortSignal): Promise<AccountData> {
+/** A linked account's recent posts and numbers, read with the user's own login. Also used by the Measure job. */
+export async function readLinked(p: InsightPlatform, { accounts, freshTikTok }: Pick<ToolContext, "accounts" | "freshTikTok">, signal?: AbortSignal): Promise<AccountData> {
   if (p === "facebook") {
     const a = accounts.facebook!;
     const r = await facebookPosts(a.pageId, a.token, signal);

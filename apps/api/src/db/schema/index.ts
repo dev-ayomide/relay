@@ -8,3 +8,4 @@ export * from "./memory";
 export * from "./research";
 export * from "./jobs";
 export * from "./posts";
+export * from "./wake";
