@@ -13,30 +13,22 @@ export function groupOf(calendar: PlanItem[], post: PlanItem): PlanItem[] {
   return calendar.filter((p) => p.group === post.group);
 }
 
-/** The caption most of the group uses. Versions with another caption are customized. */
+/** The caption the group shares: the first version that hasn't got its own. */
 export function sharedCaption(group: PlanItem[]): string {
-  const counts = new Map<string, number>();
-  for (const p of group) counts.set(p.caption ?? "", (counts.get(p.caption ?? "") ?? 0) + 1);
-  let best = "";
-  let n = 0;
-  for (const p of group) {
-    const c = counts.get(p.caption ?? "") ?? 0;
-    if (c > n) [best, n] = [p.caption ?? "", c];
-  }
-  return best;
+  return (group.find((p) => !p.ownCaption) ?? group[0])?.caption ?? "";
 }
 
-export const isCustom = (group: PlanItem[], post: PlanItem) => group.length > 1 && (post.caption ?? "") !== sharedCaption(group);
+export const isCustom = (group: PlanItem[], post: PlanItem) => group.length > 1 && !!post.ownCaption;
 
-/** A new shared caption: every version still using the old one gets it; customized ones keep theirs. */
+/** A new shared caption for every version that hasn't got its own. */
 export function setSharedCaption(group: PlanItem[], caption: string): Map<string, string> {
-  const old = sharedCaption(group);
-  return new Map(group.filter((p) => (p.caption ?? "") === old).map((p) => [p.id, caption]));
+  return new Map(group.filter((p) => !p.ownCaption).map((p) => [p.id, caption]));
 }
 
 /** A version of `post` for another platform, in the same group and slot, with the shared caption. */
 export function versionFor(post: PlanItem, group: PlanItem[], platform: Platform, id: string, groupId: string): PlanItem {
   const next: PlanItem = { ...post, id, platform, group: groupId, caption: sharedCaption(group) || undefined, status: "draft" };
+  delete next.ownCaption;
   delete next.instagram;
   delete next.tiktok;
   return next;

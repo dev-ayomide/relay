@@ -94,6 +94,8 @@ export const planItemSchema = z.object({
   caption: z.string().max(2200).optional().describe("The caption as it will be posted: hook first, then the point, then a few hashtags"),
   /** Posts that are the same idea on several platforms share a group, so the editor shows them as tabs. */
   group: z.string().max(120).optional(),
+  /** This version has its own caption, so changes to the group's shared caption leave it alone. */
+  ownCaption: z.boolean().optional(),
   instagram: instagramSettingsSchema.optional(),
   tiktok: tiktokSettingsSchema.optional(),
 });

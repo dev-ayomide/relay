@@ -38,11 +38,18 @@ export function CalendarWeek({ wide }: { wide: boolean }) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [undo, setUndo] = useState<Undo | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<string | null>(null);
   const [day, setDay] = useState<Day>(() => calendar[0]?.day ?? "Mon");
   const undoTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(undoTimer.current), []);
 
   const shown = calendar.filter((p) => !hidden.includes(p.platform));
+  // One day at a time: bring that day's first post into view, since evening posts sit below the fold.
+  const firstHour = Math.min(...calendar.filter((p) => p.day === day && !hidden.includes(p.platform)).map((p) => clock(p.time).h));
+  useEffect(() => {
+    if (wide || !Number.isFinite(firstHour)) return;
+    document.querySelector(`[data-slot="${day}|${firstHour}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [wide, day, firstHour]);
   const used = PLATFORMS.filter((p) => project.connected.includes(p) || calendar.some((x) => x.platform === p));
   const hours = useMemo(() => {
     const hs = calendar.map((p) => clock(p.time).h);
@@ -63,7 +70,7 @@ export function CalendarWeek({ wide }: { wide: boolean }) {
     const c = clock(time);
     clearTimeout(undoTimer.current);
     setUndo({ id: post.id, day: post.day, time: post.time, text: `Moved “${post.title}” to ${to.day}, ${hourLabel(c.h, c.m)}.` });
-    undoTimer.current = setTimeout(() => setUndo(null), 6000);
+    undoTimer.current = setTimeout(() => setUndo(null), 10000);
   };
 
   const create = () => {
@@ -71,6 +78,7 @@ export function CalendarWeek({ wide }: { wide: boolean }) {
     const id = newId("post");
     editCalendar((cal) => [...cal, { id, day, time: "12:00", platform, format: platform === "tiktok" ? "Reel 0:20" : "Image", title: "New post", status: "draft" }]);
     setOpen(id);
+    setFresh(id);
   };
 
   /** Pointer handlers for one card: a short press opens it, a drag moves it. */
@@ -117,13 +125,15 @@ export function CalendarWeek({ wide }: { wide: boolean }) {
       >
         <span className="flex min-w-0 items-center gap-1.5">
           <PlatformIcon platform={p.platform} size={9} mode="tile" />
-          <span className="min-w-0 flex-1 truncate text-[12px] font-medium">{p.title}</span>
-          {others.map((o) => <PlatformIcon key={o} platform={o} size={8} className="shrink-0 opacity-60" />)}
+          <span className="min-w-0 flex-1 truncate text-[10.5px] text-muted">{hourLabel(h, m)}</span>
+          <span className={cn("size-1.5 shrink-0 rounded-full", STATUS_DOT[p.status])} title={STATUS_NAME[p.status]} />
         </span>
-        <span className="flex items-center gap-1.5 truncate text-[10.5px] text-muted">
-          <span className={cn("size-1.5 shrink-0 rounded-full", STATUS_DOT[p.status])} />
-          {hourLabel(h, m)} · {STATUS_NAME[p.status]}
-        </span>
+        <span className="line-clamp-2 text-[11.5px] leading-tight font-medium">{p.title}</span>
+        {others.length > 0 && (
+          <span className="flex items-center gap-1 text-[10px] text-faint">
+            also on {others.map((o) => <PlatformIcon key={o} platform={o} size={8} />)}
+          </span>
+        )}
       </button>
     );
   };
@@ -157,7 +167,7 @@ export function CalendarWeek({ wide }: { wide: boolean }) {
       </div>
 
       {!wide && (
-        <div className="mb-2 grid grid-cols-7 gap-1">
+        <div className="sticky -top-3 z-10 -mx-3 mb-2 grid grid-cols-7 gap-1 bg-white/95 px-3 py-2 backdrop-blur">
           {DAYS.map((d) => {
             const n = shown.filter((p) => p.day === d).length;
             const over = drag?.moved && sameSlot(drag.over, { day: d, h: null });
@@ -216,6 +226,7 @@ export function CalendarWeek({ wide }: { wide: boolean }) {
           <button
             onClick={() => {
               updatePost(undo.id, { day: undo.day, time: undo.time });
+              if (!wide) setDay(undo.day);
               setUndo(null);
             }}
             className="flex items-center gap-1 font-medium underline-offset-2 hover:underline"
@@ -226,7 +237,18 @@ export function CalendarWeek({ wide }: { wide: boolean }) {
         </div>
       )}
 
-      {open && <PostEditor postId={open} onClose={() => setOpen(null)} />}
+      {open && (
+        <PostEditor
+          postId={open}
+          onClose={(saved) => {
+            // A post made with "Create post" and left as it was is thrown away, not kept as an empty draft.
+            const p = calendar.find((x) => x.id === fresh);
+            if (p && !saved && open === fresh && p.title === "New post" && !p.caption && !p.group) editCalendar((cal) => cal.filter((x) => x.id !== p.id));
+            setOpen(null);
+            setFresh(null);
+          }}
+        />
+      )}
     </div>
   );
 }

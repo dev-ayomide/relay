@@ -32,13 +32,14 @@ const TT_PRIVACY: { id: NonNullable<TtSettings["privacy"]>; label: string }[] = 
 ];
 const pad = (t: string) => (/^\d:/.test(t) ? `0${t}` : t);
 
-export function PostEditor({ postId, onClose }: { postId: string; onClose: () => void }) {
+/** `onClose(true)` when the user saved it with a status button, so a new post is kept even if blank. */
+export function PostEditor({ postId, onClose }: { postId: string; onClose: (saved?: boolean) => void }) {
   const { project, editCalendar, send, chat } = useStore();
   const calendar = useMemo(() => project.calendar ?? [], [project.calendar]);
   const post = calendar.find((p) => p.id === postId);
   const group = useMemo(() => (post ? groupOf(calendar, post) : []), [calendar, post]);
   const [tab, setTab] = useState<Tab>(() => (post && groupOf(calendar, post).length > 1 ? "all" : (post?.platform ?? "all")));
-  const [preview, setPreview] = useState<Platform | null>(null);
+  const [preview, setPreview] = useState<Platform | null>(post?.platform ?? null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -70,7 +71,7 @@ export function PostEditor({ postId, onClose }: { postId: string; onClose: () =>
   const set = (ids: string[], fn: (p: PlanItem) => PlanItem) => editCalendar((cal) => cal.map((p) => (ids.includes(p.id) ? fn(p) : p)));
   const all = group.map((p) => p.id);
   const setText = (v: string) => {
-    if (current) return set([current.id], (p) => ({ ...p, caption: v }));
+    if (current) return set([current.id], (p) => ({ ...p, caption: v, ...(multi ? { ownCaption: true } : {}) }));
     const changes = setSharedCaption(group, v);
     editCalendar((cal) => cal.map((p) => (changes.has(p.id) ? { ...p, caption: changes.get(p.id) } : p)));
   };
@@ -92,9 +93,12 @@ export function PostEditor({ postId, onClose }: { postId: string; onClose: () =>
   };
   const finish = (status: PlanItem["status"]) => {
     set(all, (p) => ({ ...p, status }));
-    onClose();
+    onClose(true);
   };
-  const { h, m } = clock(post.time);
+  // Title is the idea, so it's shared; day and time can differ per platform (each has its best hour).
+  const slot = current ?? post;
+  const slotIds = current ? [current.id] : all;
+  const { h, m } = clock(shown.time);
 
   return createPortal(
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/35 p-4" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -104,7 +108,7 @@ export function PostEditor({ postId, onClose }: { postId: string; onClose: () =>
           <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", post.status === "draft" ? "bg-amber/15 text-amber-ink" : post.status === "ready" ? "bg-mint/12 text-mint" : "bg-accent-soft text-accent")}>
             {post.status === "draft" ? "Draft" : post.status === "ready" ? "Ready" : "Scheduled"}
           </span>
-          <button onClick={onClose} aria-label="Close" className="ml-auto grid size-8 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-ink">
+          <button onClick={() => onClose()} aria-label="Close" className="ml-auto grid size-8 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-ink">
             <X className="size-4" />
           </button>
         </div>
@@ -137,13 +141,13 @@ export function PostEditor({ postId, onClose }: { postId: string; onClose: () =>
               <Field label="Working title">
                 <input value={post.title} maxLength={140} onChange={(e) => set(all, (p) => ({ ...p, title: e.target.value }))} className={INPUT} />
               </Field>
-              <Field label="Day">
-                <select value={post.day} onChange={(e) => set(all, (p) => ({ ...p, day: e.target.value as PlanItem["day"] }))} className={INPUT}>
+              <Field label={current && multi ? `Day on ${PLATFORM_META[current.platform].name}` : "Day"}>
+                <select value={slot.day} onChange={(e) => set(slotIds, (p) => ({ ...p, day: e.target.value as PlanItem["day"] }))} className={INPUT}>
                   {DAYS.map((d) => <option key={d} value={d}>{d}</option>)}
                 </select>
               </Field>
               <Field label="Time">
-                <input type="time" value={pad(post.time)} onChange={(e) => e.target.value && set(all, (p) => ({ ...p, time: e.target.value.replace(/^0(\d)/, "$1") }))} className={INPUT} />
+                <input type="time" value={pad(slot.time)} onChange={(e) => e.target.value && set(slotIds, (p) => ({ ...p, time: e.target.value.replace(/^0(\d)/, "$1") }))} className={INPUT} />
               </Field>
             </div>
 
@@ -170,11 +174,11 @@ export function PostEditor({ postId, onClose }: { postId: string; onClose: () =>
               hint={!multi ? undefined : current ? (custom ? `Only ${PLATFORM_META[current.platform].name} gets this version` : "Same as the shared caption until you change it") : "Goes to every platform that hasn't got its own"}
               right={<span className={cn("text-[11.5px] tabular-nums", text.length > limit ? "text-danger" : "text-faint")}>{text.length.toLocaleString()} / {limit.toLocaleString()}</span>}
             >
-              <textarea value={text} onChange={(e) => setText(e.target.value)} rows={6} placeholder="What goes with the post. Or ask Relay to write it." className={cn(INPUT, "h-auto resize-none py-2.5 leading-relaxed")} />
+              <textarea aria-label={current && multi ? `Caption for ${PLATFORM_META[current.platform].name}` : "Caption"} value={text} onChange={(e) => setText(e.target.value)} rows={6} placeholder="What goes with the post. Or ask Relay to write it." className={cn(INPUT, "h-auto resize-none py-2.5 leading-relaxed")} />
             </Field>
             <div className="flex flex-wrap items-center gap-2">
               {current && custom && (
-                <button onClick={() => setText(shared)} className={GHOST}>Use the shared caption</button>
+                <button onClick={() => set([current.id], (p) => ({ ...p, caption: shared, ownCaption: false }))} className={GHOST}>Use the shared caption</button>
               )}
               <button
                 disabled={chat.busy}
@@ -215,7 +219,7 @@ export function PostEditor({ postId, onClose }: { postId: string; onClose: () =>
               )}
             </div>
             <div className="thin-scroll flex min-h-0 flex-1 items-start justify-center overflow-y-auto px-5 pb-5">
-              <Preview post={shown} color={project.color} name={project.name} when={`${post.day} · ${hourLabel(h, m)}`} />
+              <Preview post={shown} color={project.color} name={project.name} when={`${shown.day} · ${hourLabel(h, m)}`} />
             </div>
           </div>
         </div>

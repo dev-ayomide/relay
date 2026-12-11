@@ -6,7 +6,7 @@ const post = (o: Partial<PlanItem>): PlanItem => ({ id: "x", day: "Mon", time: "
 const cal = [
   post({ id: "ig", group: "g", caption: "Shared words" }),
   post({ id: "tt", group: "g", platform: "tiktok", caption: "Shared words" }),
-  post({ id: "fb", group: "g", platform: "facebook", caption: "Facebook only" }),
+  post({ id: "fb", group: "g", platform: "facebook", caption: "Facebook only", ownCaption: true }),
   post({ id: "solo", day: "Wed", caption: "Alone" }),
 ];
 
@@ -16,7 +16,7 @@ describe("post versions", () => {
     expect(groupOf(cal, cal[3]).map((p) => p.id)).toEqual(["solo"]);
   });
 
-  it("treats the caption most versions use as shared, and the rest as their own", () => {
+  it("shares the caption of versions that haven't got their own", () => {
     const g = groupOf(cal, cal[0]);
     expect(sharedCaption(g)).toBe("Shared words");
     expect(isCustom(g, g[2])).toBe(true);
@@ -24,16 +24,23 @@ describe("post versions", () => {
     expect(isCustom([cal[3]], cal[3])).toBe(false);
   });
 
-  it("changes the shared caption only where a version still uses it", () => {
+  it("changes the shared caption only on versions without their own", () => {
     const changes = setSharedCaption(groupOf(cal, cal[0]), "New words");
     expect([...changes]).toEqual([["ig", "New words"], ["tt", "New words"]]);
   });
 
+  it("knows which caption is shared even when two versions differ", () => {
+    const two = [post({ id: "tt", platform: "tiktok", group: "h", caption: "Own", ownCaption: true }), post({ id: "ig", group: "h", caption: "Shared" })];
+    expect(sharedCaption(two)).toBe("Shared");
+    expect(isCustom(two, two[0])).toBe(true);
+  });
+
   it("makes a draft version for another platform without the first platform's settings", () => {
-    const g = [post({ id: "a", caption: "Hi", instagram: { type: "reel" } })];
+    const g = [post({ id: "a", caption: "Hi", ownCaption: true, instagram: { type: "reel" } })];
     const v = versionFor(g[0], g, "tiktok", "b", "g2");
     expect(v).toMatchObject({ id: "b", platform: "tiktok", group: "g2", caption: "Hi", status: "draft", day: "Mon", time: "9:00" });
     expect(v.instagram).toBeUndefined();
+    expect(v.ownCaption).toBeUndefined();
   });
 
   it("checks length and hashtags against each platform", () => {
