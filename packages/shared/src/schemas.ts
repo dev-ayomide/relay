@@ -56,7 +56,7 @@ export const projectContextSchema = z.object({
   goals: z.object({ aims: z.array(z.string().max(80)).max(4), perWeek: z.number().int().min(1).max(14) }).optional().catch(undefined),
   /** The calendar as the user last edited it. Dropped (not fatal) if it doesn't validate. */
   calendar: z
-    .array(z.object({ day: z.enum(DAYS), time: z.string().max(8), platform: PLATFORM, format: z.string().max(60), title: z.string().max(160) }))
+    .array(z.object({ day: z.enum(DAYS), time: z.string().max(8), platform: PLATFORM, format: z.string().max(60), title: z.string().max(160), caption: z.string().max(2200).optional() }))
     .max(14)
     .optional()
     .catch(undefined),
@@ -67,6 +67,21 @@ export type ProjectContext = z.infer<typeof projectContextSchema>;
 
 /* ---------------- plan ---------------- */
 
+/** How a calendar post goes out on Instagram. */
+export const instagramSettingsSchema = z.object({
+  type: z.enum(["feed", "carousel", "reel", "story"]).optional(),
+  firstComment: z.string().max(2200).optional(),
+  location: z.string().max(100).optional(),
+  alt: z.string().max(1000).optional(),
+});
+/** How a calendar post goes out on TikTok: who can watch, and what people may do with it. */
+export const tiktokSettingsSchema = z.object({
+  privacy: z.enum(["everyone", "friends", "only_me"]).optional(),
+  comments: z.boolean().optional(),
+  duet: z.boolean().optional(),
+  stitch: z.boolean().optional(),
+});
+
 export const planItemSchema = z.object({
   id: z.string(),
   day: z.enum(DAYS),
@@ -75,6 +90,12 @@ export const planItemSchema = z.object({
   format: z.string().max(60).describe("Short, e.g. 'Reel 0:20', 'Carousel', 'Story x4'"),
   title: z.string().max(160).describe("Working title of the post, under 10 words"),
   status: z.enum(["draft", "ready", "scheduled"]),
+  /** The words that go with the post on its platform. */
+  caption: z.string().max(2200).optional().describe("The caption as it will be posted: hook first, then the point, then a few hashtags"),
+  /** Posts that are the same idea on several platforms share a group, so the editor shows them as tabs. */
+  group: z.string().max(120).optional(),
+  instagram: instagramSettingsSchema.optional(),
+  tiktok: tiktokSettingsSchema.optional(),
 });
 export type PlanItem = z.infer<typeof planItemSchema>;
 

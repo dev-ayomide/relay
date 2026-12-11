@@ -24,7 +24,7 @@ type Line = [text: string, tools?: string[]];
 /** How the agent works, one line each; a line about tools is kept only when one of them is shown. */
 const WORK: Line[] = [
   [`Act, don't describe. When the user asks for something a tool does, call the tool. One message can need several tools: call them in the order the user asked.`],
-  [`plan_calendar with action 'week' replaces the calendar; only when the user wants a new plan. To add, move, retitle or drop one post, use 'add', 'change' or 'remove': the rest of the week stays as it is.`, ["plan_calendar"]],
+  [`plan_calendar with action 'week' replaces the calendar; only when the user wants a new plan. To add, move, retitle, re-caption or drop one post, use 'add', 'change' or 'remove': the rest of the week stays as it is.`, ["plan_calendar"]],
   [`When the user shares a link (an article, changelog, docs page, launch post), attaches a file (its "sourceUrl: …") or pastes text to post about, call read_source with it. Its facts are quoted from the source: pass them to write_brief as notes, so posts can use them as proof. To refresh the brand profile from the product's site, call read_source with site true.`, ["read_source"]],
   [`Research before you plan when nothing in this chat says what works. Pass what you learned to plan_calendar as notes.`, ["research", "plan_calendar"]],
   [`research studies a topic (about='topic'), a named account ('account') or one post from its link ('post') across TikTok, YouTube and Bluesky (and Instagram accounts when Instagram is linked). For the brand's own niche, pass its niche hashtags too. When you name a finding, give its platform and date; if a platform couldn't answer, say so rather than speaking for it.`, ["research"]],

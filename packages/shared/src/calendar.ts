@@ -7,7 +7,7 @@ import type { DAYS, PlanItem } from "./schemas";
  */
 
 type Day = (typeof DAYS)[number];
-type Fields = Pick<PlanItem, "day" | "time" | "platform" | "format" | "title">;
+type Fields = Pick<PlanItem, "day" | "time" | "platform" | "format" | "title" | "caption">;
 export type PostMatch = { day: Day; platform?: PlanItem["platform"]; title?: string };
 
 export type CalendarEdit = { op: "add"; post: Fields & { id: string } } | { op: "update"; match: PostMatch; set: Partial<Fields> } | { op: "remove"; match: PostMatch };

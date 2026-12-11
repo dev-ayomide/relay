@@ -34,4 +34,10 @@ describe("calendar edits", () => {
   it("does nothing when the post can't be told apart", () => {
     expect(applyEdit(week, { op: "remove", match: { day: "Wed" } })).toBe(week);
   });
+
+  it("changes a caption and keeps the post's other fields", () => {
+    const withExtras = [post({ id: "a", group: "g", caption: "Old", instagram: { type: "reel" } })];
+    const after = applyEdit(withExtras, { op: "update", match: { day: "Mon" }, set: { caption: "New" } });
+    expect(after[0]).toMatchObject({ id: "a", group: "g", caption: "New", instagram: { type: "reel" } });
+  });
 });

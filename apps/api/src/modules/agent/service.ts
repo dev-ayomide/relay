@@ -187,7 +187,7 @@ export class AgentService {
 
 /** What the agent is told about the project: the database's copy, and which accounts really work. */
 export function toContext(p: ProjectRow, accounts: LinkedAccounts): ProjectContext {
-  const calendar = (p.studio.calendar ?? []).slice(0, 14).map(({ day, time, platform, format, title }) => ({ day, time, platform, format, title }));
+  const calendar = (p.studio.calendar ?? []).slice(0, 14).map(({ day, time, platform, format, title, caption }) => ({ day, time, platform, format, title, ...(caption ? { caption } : {}) }));
   const connected = (["facebook", "instagram", "tiktok"] as const).filter((x) => !!accounts[x]);
   return { id: p.id, name: p.name, url: p.url, tagline: p.tagline, connected, profile: p.profile ?? undefined, goals: p.goals ?? undefined, calendar };
 }

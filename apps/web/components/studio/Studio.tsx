@@ -2,15 +2,14 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Brain, CalendarRange, PenLine, Radar, X, Plus, Trash2, GripVertical, Pin, Maximize2, Minimize2, Sparkles, Eye, RefreshCw } from "lucide-react";
+import { Brain, CalendarRange, PenLine, Radar, X, Trash2, Pin, Maximize2, Minimize2, Sparkles, Eye, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { useStore } from "@/lib/store";
-import { DAYS, type PlanItem } from "@relay/shared/schemas";
 import type { StudioTab } from "@/lib/types";
-import { PlatformIcon, PLATFORM_META, type Platform } from "@/components/icons/brands";
 import { useLightbox } from "@/components/content/Lightbox";
 import { MemoryTab } from "./MemoryTab";
+import { CalendarWeek } from "./CalendarWeek";
 
 /**
  * Studio: the project's working material, beside the canvas. Whatever the agent produces lands here
@@ -132,120 +131,10 @@ function Empty({ icon: I, title, sub, action }: { icon: typeof CalendarRange; ti
 /* Calendar                                                            */
 /* ------------------------------------------------------------------ */
 
-const STATUS: PlanItem["status"][] = ["draft", "ready", "scheduled"];
-const STATUS_STYLE: Record<PlanItem["status"], string> = {
-  draft: "bg-surface-2 text-muted",
-  ready: "bg-mint/12 text-mint",
-  scheduled: "bg-accent-soft text-accent",
-};
-/** "8:30" → minutes, for sorting a day's posts. */
-const minutes = (t: string) => {
-  const [h, m] = t.split(":").map(Number);
-  return (h || 0) * 60 + (m || 0);
-};
-const pad = (t: string) => (/^\d:/.test(t) ? `0${t}` : t);
-
-/** A post being dragged: which one, where the pointer is, and which day it's over. */
-type Drag = { id: string; title: string; x: number; y: number; over: PlanItem["day"] | null };
-
 function CalendarTab({ wide }: { wide: boolean }) {
-  const { project, updatePost, addPost } = useStore();
-  const [drag, setDrag] = useState<Drag | null>(null);
-  const calendar = project.calendar;
-  const items = calendar ?? [];
-  const byDay = useMemo(() => Object.fromEntries(DAYS.map((d) => [d, (calendar ?? []).filter((x) => x.day === d).sort((a, b) => minutes(a.time) - minutes(b.time))])), [calendar]);
-
-  if (!items.length) return <Empty icon={CalendarRange} title="No calendar yet" sub="Ask Relay to plan your week. You can edit every post here afterwards." action="Plan my content for next week" />;
-
-  /**
-   * Pointer-based dragging (mouse, touch and pen alike): the grip captures the pointer, the day
-   * under the pointer is found with elementFromPoint, and dropping moves the post there.
-   */
-  const dayAt = (x: number, y: number) => (document.elementFromPoint(x, y)?.closest("[data-day]")?.getAttribute("data-day") as PlanItem["day"] | null) ?? null;
-  const grip = (post: PlanItem) => ({
-    onPointerDown: (e: React.PointerEvent) => {
-      e.preventDefault();
-      e.currentTarget.setPointerCapture(e.pointerId);
-      setDrag({ id: post.id, title: post.title, x: e.clientX, y: e.clientY, over: post.day });
-    },
-    onPointerMove: (e: React.PointerEvent) => {
-      if (!drag || drag.id !== post.id) return;
-      setDrag({ ...drag, x: e.clientX, y: e.clientY, over: dayAt(e.clientX, e.clientY) });
-    },
-    onPointerUp: () => {
-      if (drag?.id === post.id && drag.over && drag.over !== post.day) updatePost(post.id, { day: drag.over });
-      setDrag(null);
-    },
-    onPointerCancel: () => setDrag(null),
-  });
-
-  return (
-    <div className={cn("p-3", drag && "cursor-grabbing select-none")}>
-      <div className="mb-3 flex items-center justify-between px-1 text-[12px] text-muted">
-        <span>{items.length} posts · drag the handle to move, click anything to edit</span>
-      </div>
-      <div className={cn("grid gap-2", wide ? "grid-cols-2" : "grid-cols-1")}>
-        {DAYS.map((d) => (
-          <section key={d} data-day={d} className={cn("rounded-2xl p-2 transition-colors", drag?.over === d ? "bg-accent-soft ring-1 ring-accent/30" : "bg-surface")} aria-label={d}>
-            <div className="flex items-center justify-between px-1 pb-1.5">
-              <span className="text-[12px] font-medium">{d}<span className="ml-1.5 font-normal text-faint">{byDay[d].length || ""}</span></span>
-              <button onClick={() => addPost(d)} className="flex h-6 items-center gap-1 rounded-full px-2 text-[11px] text-muted hover:bg-white hover:text-ink" aria-label={`Add a post on ${d}`}>
-                <Plus className="size-3" />Add
-              </button>
-            </div>
-            <div className="space-y-1.5">
-              <AnimatePresence initial={false}>
-                {byDay[d].map((x) => <PostCard key={x.id} post={x} grip={grip(x)} dragging={drag?.id === x.id} />)}
-              </AnimatePresence>
-              {byDay[d].length === 0 && <div className="rounded-xl border border-dashed border-line-2 py-3 text-center text-[11px] text-faint">Rest day · drop a post here</div>}
-            </div>
-          </section>
-        ))}
-      </div>
-      {drag && (
-        <div className="pointer-events-none fixed z-[70] w-[220px] -translate-x-3 -translate-y-1/2 rounded-xl bg-white px-3 py-2 text-[12.5px] font-medium shadow-float ring-1 ring-accent/40" style={{ left: drag.x, top: drag.y }}>
-          {drag.title}
-          <div className="text-[10.5px] font-normal text-muted">{drag.over ? `Move to ${drag.over}` : "Drop on a day"}</div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function PostCard({ post, grip, dragging }: { post: PlanItem; grip: React.HTMLAttributes<HTMLSpanElement>; dragging: boolean }) {
-  const { updatePost, removePost } = useStore();
-  const platforms: Platform[] = ["tiktok", "instagram", "facebook"];
-  const nextPlatform = platforms[(platforms.indexOf(post.platform) + 1) % platforms.length];
-  const nextStatus = STATUS[(STATUS.indexOf(post.status) + 1) % STATUS.length];
-  return (
-    <motion.div layout initial={{ opacity: 0, y: 4 }} animate={{ opacity: dragging ? 0.4 : 1, y: 0 }} exit={{ opacity: 0, scale: 0.97 }} className="group rounded-xl bg-white p-2 shadow-soft ring-1 ring-black/5">
-      <div className="flex items-center gap-1.5">
-        <span {...grip} className="grid size-5 shrink-0 cursor-grab touch-none place-items-center rounded text-faint hover:bg-surface hover:text-ink active:cursor-grabbing" aria-hidden>
-          <GripVertical className="size-3.5" />
-        </span>
-        <button onClick={() => updatePost(post.id, { platform: nextPlatform })} title={`${PLATFORM_META[post.platform].name} · click to switch`} aria-label={`Platform: ${PLATFORM_META[post.platform].name}. Switch to ${PLATFORM_META[nextPlatform].name}`} className="shrink-0 rounded-md hover:ring-2 hover:ring-line">
-          <PlatformIcon platform={post.platform} size={11} mode="tile" />
-        </button>
-        {/* Keyboard-friendly way to move a post: pick the day. */}
-        <select value={post.day} onChange={(e) => updatePost(post.id, { day: e.target.value as PlanItem["day"] })} aria-label="Day" className="shrink-0 cursor-pointer rounded-md bg-transparent text-[11px] text-muted outline-none hover:bg-surface focus:bg-surface">
-          {DAYS.map((d) => <option key={d} value={d}>{d}</option>)}
-        </select>
-        <input
-          type="time"
-          value={pad(post.time)}
-          onChange={(e) => e.target.value && updatePost(post.id, { time: e.target.value })}
-          className="w-[74px] shrink-0 rounded-md bg-transparent px-1 font-mono text-[11px] text-muted outline-none hover:bg-surface focus:bg-surface"
-          aria-label="Time"
-        />
-        <input value={post.format} onChange={(e) => updatePost(post.id, { format: e.target.value.slice(0, 40) })} className="min-w-0 flex-1 rounded-md bg-transparent px-1 text-[11px] text-muted outline-none hover:bg-surface focus:bg-surface" aria-label="Format" />
-        <button onClick={() => updatePost(post.id, { status: nextStatus })} title="Click to change status" className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10.5px] capitalize", STATUS_STYLE[post.status])}>{post.status}</button>
-        <button onClick={() => removePost(post.id)} aria-label="Delete post" className="grid size-6 shrink-0 place-items-center rounded-md text-faint opacity-0 transition-opacity group-hover:opacity-100 hover:bg-surface hover:text-danger focus:opacity-100">
-          <Trash2 className="size-3.5" />
-        </button>
-      </div>
-      <AutoText value={post.title} onChange={(title) => updatePost(post.id, { title: title.slice(0, 140) })} className="mt-1 text-[13px] leading-snug font-medium" label="Post title" />
-    </motion.div>
-  );
+  const { project } = useStore();
+  if (!project.calendar?.length) return <Empty icon={CalendarRange} title="No calendar yet" sub="Ask Relay to plan your week. You can edit every post here afterwards." action="Plan my content for next week" />;
+  return <CalendarWeek wide={wide} />;
 }
 
 /** A textarea that grows with its content and looks like plain text until focused. */

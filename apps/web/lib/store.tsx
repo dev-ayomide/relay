@@ -171,6 +171,8 @@ type Ctx = {
   updatePost: (id: string, patch: Partial<PlanItem>) => void;
   addPost: (day: PlanItem["day"]) => void;
   removePost: (id: string) => void;
+  /** Any change to the calendar at once, e.g. a caption across a post's platform versions. */
+  editCalendar: (fn: (calendar: PlanItem[]) => PlanItem[]) => void;
   updateCopy: (id: string, patch: Partial<CopyItem>) => void;
   removeCopy: (id: string) => void;
 };
@@ -541,6 +543,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         calendar: [...(p.calendar ?? []), { id: newId("post"), day, time: "9:00", platform: p.connected[0] ?? "tiktok", format: "Reel 0:20", title: "New post", status: "draft" }],
       }));
     const removePost: Ctx["removePost"] = (id) => editStudio("calendar", (p) => ({ ...p, calendar: (p.calendar ?? []).filter((x) => x.id !== id) }));
+    const editCalendar: Ctx["editCalendar"] = (fn) => editStudio("calendar", (p) => ({ ...p, calendar: fn(p.calendar ?? []) }));
     const updateCopy: Ctx["updateCopy"] = (id, patch) => editStudio("library", (p) => ({ ...p, library: (p.library ?? []).map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
     const removeCopy: Ctx["removeCopy"] = (id) => editStudio("library", (p) => ({ ...p, library: (p.library ?? []).filter((x) => x.id !== id) }));
 
@@ -581,7 +584,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (pid) await load(pid, cid);
     };
 
-    return { start, dismissToast, notify: toast, exportWorkspace, importWorkspace, answerImport, send, retry, stop, connect, disconnect, approve, focus, newChat, openChat, deleteChat, newProject, openProject, signOut, openStudio, updatePost, addPost, removePost, updateCopy, removeCopy };
+    return { start, dismissToast, notify: toast, exportWorkspace, importWorkspace, answerImport, send, retry, stop, connect, disconnect, approve, focus, newChat, openChat, deleteChat, newProject, openProject, signOut, openStudio, updatePost, addPost, removePost, editCalendar, updateCopy, removeCopy };
   }, [router, dispatch]);
 
   const started = useRef(false);
