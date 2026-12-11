@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { randomBytes } from "node:crypto";
@@ -55,7 +56,7 @@ describe.skipIf(!hasDb)("sign-in and workspaces", async () => {
   };
 
   beforeAll(async () => {
-    await migrate(db(), { migrationsFolder: new URL("../drizzle", import.meta.url).pathname });
+    await migrate(db(), { migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) });
     server = createApp().listen(0);
     await new Promise((r) => server.once("listening", r));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import pg from "pg";
 
 /**
@@ -11,7 +12,7 @@ const url = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL;
 if (!url) throw new Error("Set DATABASE_URL_UNPOOLED (or DATABASE_URL) to run migrations.");
 
 // apps/api/drizzle, from src/db/migrate.ts in development or from the bundled dist/migrate.js.
-const folder = ["../../drizzle", "../drizzle"].map((p) => new URL(p, import.meta.url).pathname).find((p) => existsSync(`${p}/meta/_journal.json`));
+const folder = ["../../drizzle", "../drizzle"].map((p) => fileURLToPath(new URL(p, import.meta.url))).find((p) => existsSync(`${p}/meta/_journal.json`));
 if (!folder) throw new Error("Can't find the migrations folder.");
 
 const client = new pg.Client({ connectionString: url });

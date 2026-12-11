@@ -6,6 +6,8 @@ import { errorDetails } from "./http/errors";
 import { runHub } from "./modules/agent/hub";
 import { RunRepository } from "./modules/agent/repository";
 import { memoryWorker } from "./modules/memory/background";
+import { startJobs } from "./modules/schedule/jobs";
+import { jobRunner } from "./modules/schedule/runner";
 import { optional } from "./utils/attempt";
 
 process.on("uncaughtException", (error) => {
@@ -24,6 +26,8 @@ if (env.databaseUrl)
     const n = await new RunRepository().failInterrupted();
     if (n) logger.warn(`Marked ${n} interrupted run(s) as failed`);
   });
+// Posting, measuring and the rest of the background work: one timer, set for the next due job.
+if (env.databaseUrl) startJobs();
 const server = createApp().listen(env.port, "0.0.0.0", (err?: Error) => {
   if (err) throw err;
   logger.info(`API listening on :${env.port}`);
@@ -34,7 +38,7 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.once(signal, async () => {
     server.close();
     server.closeIdleConnections();
-    await runHub.drain(100_000);
+    await Promise.all([runHub.drain(100_000), jobRunner.stop(100_000)]);
     // Notes and facts from the last replies; anything unfinished is picked up after the restart.
     await Promise.race([memoryWorker.idle(), new Promise((r) => setTimeout(r, 15_000))]);
     server.closeAllConnections();

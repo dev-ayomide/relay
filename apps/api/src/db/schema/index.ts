@@ -6,3 +6,4 @@ export * from "./social";
 export * from "./threads";
 export * from "./memory";
 export * from "./research";
+export * from "./jobs";

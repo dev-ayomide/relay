@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { RelayUIMessage } from "@relay/shared/ui";
@@ -47,7 +48,7 @@ describe.skipIf(!hasDb)("memory", async () => {
   const exec = <T>(t: { execute?: unknown }, input: unknown) => (t.execute as (i: unknown, o: unknown) => Promise<T>)(input, { toolCallId: "t", messages: [] });
 
   beforeAll(async () => {
-    await migrate(db(), { migrationsFolder: new URL("../../../drizzle", import.meta.url).pathname });
+    await migrate(db(), { migrationsFolder: fileURLToPath(new URL("../../../drizzle", import.meta.url)) });
     const [u] = await db().insert(schema.appUser).values({ username: `mem-${tag}`, passwordHash: "x" }).returning();
     const [w] = await db().insert(schema.workspace).values({ userId: u.id }).returning();
     const [p, q] = await db()
