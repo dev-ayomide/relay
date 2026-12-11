@@ -1,3 +1,4 @@
+import { keepServerPosts } from "./calendar-merge";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { db, type Tx } from "@/db/client";
 import { project, thread, type StudioState } from "@/db/schema";
@@ -9,6 +10,9 @@ export class ProjectRepository {
   list = async (workspaceId: string) => db().select().from(project).where(eq(project.workspaceId, workspaceId)).orderBy(project.createdAt);
 
   /** A project in this workspace, or undefined: another workspace's id looks exactly like a missing one. */
+  /** Any project, for background work that has no signed-in user. */
+  byId = async (id: string) => (await db().select().from(project).where(eq(project.id, id)))[0];
+
   get = async (workspaceId: string, id: string) => {
     const [row] = await db()
       .select()
@@ -41,7 +45,7 @@ export class ProjectRepository {
       if (!current) return undefined;
       const [row] = await tx
         .update(project)
-        .set({ ...fields, ...(studio ? { studio: { ...current.studio, ...studio } } : {}), updatedAt: new Date() })
+        .set({ ...fields, ...(studio ? { studio: { ...current.studio, ...studio, ...(studio.calendar ? { calendar: keepServerPosts(current.studio.calendar, studio.calendar) } : {}) } } : {}), updatedAt: new Date() })
         .where(eq(project.id, id))
         .returning();
       return row;

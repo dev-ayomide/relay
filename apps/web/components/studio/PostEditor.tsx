@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Bookmark, Heart, MessageCircle, MoreHorizontal, Music2, Send, Share2, Sparkles, ThumbsUp, Trash2, X } from "lucide-react";
+import { AlertCircle, ArrowUpRight, Bookmark, CalendarClock, Check, Heart, MessageCircle, MoreHorizontal, Music2, Send, Share2, Sparkles, ThumbsUp, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { newId, useStore } from "@/lib/store";
 import { DAYS, type PlanItem } from "@relay/shared/schemas";
@@ -34,7 +34,8 @@ const pad = (t: string) => (/^\d:/.test(t) ? `0${t}` : t);
 
 /** `onClose(true)` when the user saved it with a status button, so a new post is kept even if blank. */
 export function PostEditor({ postId, onClose }: { postId: string; onClose: (saved?: boolean) => void }) {
-  const { project, editCalendar, send, chat } = useStore();
+  const { project, editCalendar, send, chat, actOnPost, state } = useStore();
+  const timezone = state.me?.workspace.timezone ?? "UTC";
   const calendar = useMemo(() => project.calendar ?? [], [project.calendar]);
   const post = calendar.find((p) => p.id === postId);
   const group = useMemo(() => (post ? groupOf(calendar, post) : []), [calendar, post]);
@@ -98,6 +99,11 @@ export function PostEditor({ postId, onClose }: { postId: string; onClose: (save
   // Title is the idea, so it's shared; day and time can differ per platform (each has its best hour).
   const slot = current ?? post;
   const slotIds = current ? [current.id] : all;
+  // A version with a post waiting or going out is exactly what was approved, so it can't be edited here.
+  const isLocked = (p: PlanItem) => p.post?.status === "scheduled" || p.post?.status === "posting";
+  const lockedHere = current ? isLocked(current) : group.every(isLocked);
+  const withPosts = (current ? [current] : group).filter((p) => p.post && p.post.status !== "cancelled");
+  const schedulable = (current ? [current] : group).filter((p) => !p.post || !isLocked(p));
   const { h, m } = clock(shown.time);
 
   return createPortal(
@@ -106,7 +112,7 @@ export function PostEditor({ postId, onClose }: { postId: string; onClose: (save
         <div className="flex items-center gap-3 border-b border-line px-5 py-3">
           <span className="text-[15px] font-semibold">Edit post</span>
           <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", post.status === "draft" ? "bg-amber/15 text-amber-ink" : post.status === "ready" ? "bg-mint/12 text-mint" : "bg-accent-soft text-accent")}>
-            {post.status === "draft" ? "Draft" : post.status === "ready" ? "Ready" : "Scheduled"}
+            {post.status === "draft" ? "Draft" : post.status === "ready" ? "Ready" : post.status === "posted" ? "Posted" : "Scheduled"}
           </span>
           <button onClick={() => onClose()} aria-label="Close" className="ml-auto grid size-8 place-items-center rounded-full text-muted hover:bg-surface-2 hover:text-ink">
             <X className="size-4" />
@@ -115,6 +121,8 @@ export function PostEditor({ postId, onClose }: { postId: string; onClose: (save
 
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <div className="thin-scroll min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+            {withPosts.length > 0 && <PostBanners posts={withPosts} timezone={timezone} onAct={actOnPost} />}
+            <fieldset disabled={lockedHere} className="min-w-0 space-y-4 disabled:opacity-60">
             <Field label="Post to" group>
               <div className="flex flex-wrap gap-2">
                 {PLATFORMS.map((p) => {
@@ -202,6 +210,7 @@ export function PostEditor({ postId, onClose }: { postId: string; onClose: (save
             {(current ?? (!multi ? group[0] : null))?.platform === "instagram" && <InstagramSettings post={current ?? group[0]} set={set} />}
             {(current ?? (!multi ? group[0] : null))?.platform === "tiktok" && <TikTokSettings post={current ?? group[0]} set={set} />}
             {multi && !current && <p className="text-[12px] text-muted">Each platform&rsquo;s own settings are on its tab.</p>}
+            </fieldset>
           </div>
 
           <div className="flex w-full shrink-0 flex-col bg-surface md:w-[400px] md:border-l md:border-line">
@@ -226,6 +235,7 @@ export function PostEditor({ postId, onClose }: { postId: string; onClose: (save
 
         <div className="flex flex-wrap items-center gap-2 border-t border-line px-5 py-3">
           <button
+            hidden={lockedHere}
             onClick={() => {
               const ids = current && multi ? [current.id] : all;
               editCalendar((cal) => cal.filter((p) => !ids.includes(p.id)));
@@ -236,9 +246,21 @@ export function PostEditor({ postId, onClose }: { postId: string; onClose: (save
             <Trash2 className="size-3.5" />
             {current && multi ? `Delete the ${PLATFORM_META[current.platform].name} version` : "Delete post"}
           </button>
-          <span className="ml-auto hidden text-[11.5px] text-faint sm:inline">Changes save as you type. Nothing posts without your approval.</span>
-          <button onClick={() => finish("draft")} className="h-9 rounded-full bg-surface-2 px-4 text-[12.5px] font-medium hover:bg-line">Save as draft</button>
-          <button onClick={() => finish("ready")} disabled={!!problem} className="h-9 rounded-full bg-ink px-4 text-[12.5px] font-medium text-white disabled:opacity-40">Mark ready</button>
+          <span className="ml-auto hidden text-[11.5px] text-faint sm:inline">{lockedHere ? "Scheduled posts go out exactly as approved. Cancel to change them." : "Changes save as you type. Nothing posts without your approval."}</span>
+          {!lockedHere && (
+            <>
+              <button onClick={() => finish("draft")} className="h-9 rounded-full bg-surface-2 px-4 text-[12.5px] font-medium hover:bg-line">Save as draft</button>
+              <button
+                onClick={() => ask(scheduleRequest(schedulable))}
+                disabled={!!problem || chat.busy || !schedulable.length}
+                title={chat.busy ? "Relay is busy in this chat" : "Relay asks you to approve the post and its time"}
+                className="h-9 rounded-full px-4 text-[12.5px] font-medium ring-1 ring-line-2 hover:bg-surface disabled:opacity-40"
+              >
+                Schedule…
+              </button>
+              <button onClick={() => finish("ready")} disabled={!!problem} className="h-9 rounded-full bg-ink px-4 text-[12.5px] font-medium text-white disabled:opacity-40">Mark ready</button>
+            </>
+          )}
         </div>
       </div>
     </div>,
@@ -434,6 +456,63 @@ function Preview({ post, color, name, when }: { post: PlanItem; color: string; n
         {ig.firstComment && <div><span className="font-semibold">{handle}</span> {cut(ig.firstComment, 80)}</div>}
         <div className="text-[10.5px] tracking-wide text-[#8e8e8e] uppercase">{when}</div>
       </div>
+    </div>
+  );
+}
+
+/** Asks Relay, in the chat, to schedule these calendar versions at their times; the approval card follows. */
+function scheduleRequest(posts: PlanItem[]) {
+  const list = posts.map((p) => `${PLATFORM_META[p.platform].name} on ${p.day} at ${p.time} (calendar id ${p.id})`).join(", ");
+  return `Schedule "${posts[0]?.title ?? "this post"}" with its calendar caption: ${list}. Use this week's date for that day, or next week's if it has passed.`;
+}
+
+const when = (iso: string, tz: string) => {
+  try {
+    return new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(iso));
+  } catch {
+    return new Date(iso).toLocaleString();
+  }
+};
+
+/** What the server did with each approved version: waiting (cancel, post now), posted, or not. */
+function PostBanners({ posts, timezone, onAct }: { posts: PlanItem[]; timezone: string; onAct: (postId: string, action: "cancel" | "send-now") => Promise<void> }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const act = async (id: string, action: "cancel" | "send-now") => {
+    setBusy(id);
+    await onAct(id, action);
+    setBusy(null);
+  };
+  return (
+    <div className="space-y-2">
+      {posts.map((p) => {
+        const s = p.post!;
+        const name = PLATFORM_META[p.platform].name;
+        const waiting = s.status === "scheduled";
+        const live = s.status === "published" || s.status === "draft" || s.status === "processing";
+        return (
+          <div key={p.id} role="status" className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl px-3.5 py-2.5 text-[12.5px]", live ? "bg-mint/10" : waiting || s.status === "posting" ? "bg-accent-soft" : "bg-danger-soft")}>
+            <span className="flex min-w-0 flex-1 items-center gap-2">
+              {live ? <Check className="size-4 shrink-0 text-mint" /> : waiting || s.status === "posting" ? <CalendarClock className="size-4 shrink-0 text-accent" /> : <AlertCircle className="size-4 shrink-0 text-danger" />}
+              <span className="min-w-0">
+                {waiting && <>Scheduled on {name} for <b className="font-semibold">{when(s.at, timezone)}</b>. It posts exactly what you approved.</>}
+                {s.status === "posting" && <>Posting to {name} now…</>}
+                {live && <>{s.status === "draft" ? `Saved privately on ${name}` : s.status === "processing" ? `Sent to ${name}, still processing` : `Posted on ${name}`} · {when(s.at, timezone)}</>}
+                {s.status === "failed" && <>Didn&rsquo;t go out on {name}. {s.error}</>}
+                {s.status === "unsure" && <>It may or may not have gone out on {name}. Check the account before scheduling it again.</>}
+              </span>
+            </span>
+            {waiting && (
+              <span className="flex shrink-0 gap-2">
+                <button onClick={() => act(s.id, "cancel")} disabled={busy === s.id} className="h-8 rounded-full bg-white px-3 ring-1 ring-line-2 hover:bg-surface disabled:opacity-50">Cancel</button>
+                <button onClick={() => act(s.id, "send-now")} disabled={busy === s.id} className="h-8 rounded-full bg-ink px-3 font-medium text-white disabled:opacity-50">Post now</button>
+              </span>
+            )}
+            {live && s.url && (
+              <a href={s.url} target="_blank" rel="noopener noreferrer" className="flex shrink-0 items-center gap-1 font-medium hover:underline">Open<ArrowUpRight className="size-3" /></a>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

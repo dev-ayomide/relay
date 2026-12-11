@@ -15,6 +15,7 @@ import { textOf } from "@/modules/memory/context";
 import { MemoryService } from "@/modules/memory/service";
 import { ThreadRepository } from "@/modules/threads/repository";
 import { optional } from "@/utils/attempt";
+import { nowLine, zoneOr } from "@/utils/time";
 import { createRelayAgent } from "./agent";
 import { agentInstructions } from "./instructions";
 import { pickTools } from "./phases";
@@ -69,7 +70,7 @@ export class AgentService {
       const accounts = await this.social.forProject(project.id);
       const runId = await this.runs.create(project.id, thread.id);
       const controller = new AbortController();
-      const stream = this.stream(valid.data, project, accounts, runId, thread.id, controller.signal, !("message" in body));
+      const stream = this.stream(valid.data, project, accounts, runId, thread.id, controller.signal, !("message" in body), me.workspace.timezone);
       const [forBrowsers, forDb] = stream.tee();
       const run = runHub.start({ id: runId, threadId: thread.id, workspaceId: me.workspace.id, base, controller, stream: forBrowsers });
       void this.persist(run, thread.id, base, forDb).then((status) => {
@@ -105,7 +106,8 @@ export class AgentService {
     return withToolOutput(last, toolCallId, parsed.data);
   }
 
-  private stream(messages: RelayUIMessage[], project: ProjectRow, accounts: LinkedAccounts, runId: string, threadId: string, signal: AbortSignal, resuming: boolean) {
+  private stream(messages: RelayUIMessage[], project: ProjectRow, accounts: LinkedAccounts, runId: string, threadId: string, signal: AbortSignal, resuming: boolean, timezone: string) {
+    const tz = zoneOr(timezone);
     const context = toContext(project, accounts);
     const tiktok = accounts.tiktok;
     const users = messages.filter((m) => m.role === "user");
@@ -113,7 +115,7 @@ export class AgentService {
     logger.info("Run tools", { runId, groups: pick.groups.join(",") });
     return createUIMessageStream<RelayUIMessage>({
       execute: async ({ writer }) => {
-        const prompt = await this.memory.assemble("chat", { project: context, threadId, messages, instructions: agentInstructions(context, pick.tools), runId });
+        const prompt = await this.memory.assemble("chat", { project: context, threadId, messages, instructions: `${agentInstructions(context, pick.tools)}\n\nNow: ${nowLine(new Date(), tz)}. Times the user gives are in this time zone.`, runId });
         context.rules = prompt.rules;
         void this.memory.saveUsage(runId, { ...prompt.usage, toolRoom: BUDGETS.chat.toolRoom });
         const agent = createRelayAgent(
@@ -122,6 +124,8 @@ export class AgentService {
             project: context,
             accounts,
             origin: env.appUrl,
+            threadId,
+            timezone: tz,
             freshTikTok: (s) => {
               if (!tiktok) throw new AppError("not_configured", "No TikTok account is linked.");
               return this.social.freshTikTok(tiktok.accountId, s);
@@ -187,7 +191,7 @@ export class AgentService {
 
 /** What the agent is told about the project: the database's copy, and which accounts really work. */
 export function toContext(p: ProjectRow, accounts: LinkedAccounts): ProjectContext {
-  const calendar = (p.studio.calendar ?? []).slice(0, 14).map(({ day, time, platform, format, title, caption }) => ({ day, time, platform, format, title, ...(caption ? { caption } : {}) }));
+  const calendar = (p.studio.calendar ?? []).slice(0, 14).map(({ id, day, time, platform, format, title, caption, status, post }) => ({ id, day, time, platform, format, title, ...(caption ? { caption } : {}), status: post?.status === "scheduled" ? `scheduled for ${post.at}` : status }));
   const connected = (["facebook", "instagram", "tiktok"] as const).filter((x) => !!accounts[x]);
   return { id: p.id, name: p.name, url: p.url, tagline: p.tagline, connected, profile: p.profile ?? undefined, goals: p.goals ?? undefined, calendar };
 }

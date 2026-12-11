@@ -56,7 +56,7 @@ export const projectContextSchema = z.object({
   goals: z.object({ aims: z.array(z.string().max(80)).max(4), perWeek: z.number().int().min(1).max(14) }).optional().catch(undefined),
   /** The calendar as the user last edited it. Dropped (not fatal) if it doesn't validate. */
   calendar: z
-    .array(z.object({ day: z.enum(DAYS), time: z.string().max(8), platform: PLATFORM, format: z.string().max(60), title: z.string().max(160), caption: z.string().max(2200).optional() }))
+    .array(z.object({ id: z.string().max(80).optional(), day: z.enum(DAYS), time: z.string().max(8), platform: PLATFORM, format: z.string().max(60), title: z.string().max(160), caption: z.string().max(2200).optional(), status: z.string().max(20).optional() }))
     .max(14)
     .optional()
     .catch(undefined),
@@ -82,6 +82,18 @@ export const tiktokSettingsSchema = z.object({
   stitch: z.boolean().optional(),
 });
 
+/** What the server did with an approved calendar post. */
+export const POST_STATUSES = ["scheduled", "posting", "published", "draft", "processing", "failed", "unsure", "cancelled"] as const;
+export const scheduledPostSchema = z.object({
+  id: z.string(),
+  /** ISO time it goes (or went) out. */
+  at: z.string(),
+  status: z.enum(POST_STATUSES),
+  url: z.string().optional(),
+  error: z.string().max(500).optional(),
+});
+export type ScheduledPost = z.infer<typeof scheduledPostSchema>;
+
 export const planItemSchema = z.object({
   id: z.string(),
   day: z.enum(DAYS),
@@ -89,7 +101,9 @@ export const planItemSchema = z.object({
   platform: PLATFORM,
   format: z.string().max(60).describe("Short, e.g. 'Reel 0:20', 'Carousel', 'Story x4'"),
   title: z.string().max(160).describe("Working title of the post, under 10 words"),
-  status: z.enum(["draft", "ready", "scheduled"]),
+  status: z.enum(["draft", "ready", "scheduled", "posted"]),
+  /** Set once the user approved posting it at a time: the server's post, which the calendar can cancel or send now. */
+  post: scheduledPostSchema.optional(),
   /** The words that go with the post on its platform. */
   caption: z.string().max(2200).optional().describe("The caption as it will be posted: hook first, then the point, then a few hashtags"),
   /** Posts that are the same idea on several platforms share a group, so the editor shows them as tabs. */

@@ -60,14 +60,14 @@ export type Msg =
       kind: "publish";
       id: string;
       toolCallId: string;
-      input: { platform: "facebook" | "instagram" | "tiktok"; caption: string; visibility?: "private" | "public"; jobId?: string };
+      input: { platform: "facebook" | "instagram" | "tiktok"; caption: string; visibility?: "private" | "public"; jobId?: string; /** ISO time, to post later. */ at?: string; planItemId?: string };
       state: "checking" | "asking" | "posting" | "done" | "failed" | "declined";
       approvalId?: string;
       /** Why it wasn't posted, when the server's policy refused it. */
       reason?: string;
       /** The user answered "Don't post". */
       byUser?: boolean;
-      result?: { status: "published" | "draft" | "processing"; id: string; url?: string; where?: string };
+      result?: { status: "published" | "draft" | "processing" | "scheduled"; id: string; url?: string; where?: string; at?: string };
     }
   /** Comments worth answering, each with a drafted reply (reply). */
   | { kind: "replies"; id: string; replies: ReplyOutput }

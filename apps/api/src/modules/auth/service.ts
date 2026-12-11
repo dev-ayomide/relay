@@ -32,6 +32,10 @@ export class AuthService {
   };
 
   /** Who a session token belongs to, or undefined when it's unknown or expired. */
+  setTimezone = async (me: Me, timezone: string) => {
+    if (me.workspace.timezone !== timezone) await this.repository.setTimezone(me.workspace.id, timezone);
+  };
+
   identify = async (token: string | undefined): Promise<Me | undefined> => {
     if (!token) return undefined;
     const row = await this.repository.bySession(hashToken(token));

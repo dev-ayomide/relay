@@ -20,8 +20,8 @@ type Slot = { day: Day; h: number | null };
 type Drag = { id: string; title: string; sx: number; sy: number; x: number; y: number; moved: boolean; over: Slot | null };
 type Undo = { id: string; day: Day; time: string; text: string };
 
-const STATUS_DOT: Record<PlanItem["status"], string> = { draft: "bg-amber", ready: "bg-mint", scheduled: "bg-accent" };
-const STATUS_NAME: Record<PlanItem["status"], string> = { draft: "Draft", ready: "Ready", scheduled: "Scheduled" };
+const STATUS_DOT: Record<PlanItem["status"], string> = { draft: "bg-amber", ready: "bg-mint", scheduled: "bg-accent", posted: "bg-ink" };
+const STATUS_NAME: Record<PlanItem["status"], string> = { draft: "Draft", ready: "Ready", scheduled: "Scheduled", posted: "Posted" };
 
 const slotAt = (x: number, y: number): Slot | null => {
   const el = document.elementFromPoint(x, y)?.closest("[data-slot]");
@@ -81,6 +81,9 @@ export function CalendarWeek({ wide }: { wide: boolean }) {
     setFresh(id);
   };
 
+  /** Waiting to go out or going out: its time is what the user approved, so it can't be dragged. */
+  const locked = (p: PlanItem) => p.post?.status === "scheduled" || p.post?.status === "posting";
+
   /** Pointer handlers for one card: a short press opens it, a drag moves it. */
   const handlers = (post: PlanItem) => ({
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -96,7 +99,7 @@ export function CalendarWeek({ wide }: { wide: boolean }) {
     onPointerUp: () => {
       if (drag?.id !== post.id) return;
       if (!drag.moved) setOpen(post.id);
-      else if (drag.over) moveTo(post, drag.over);
+      else if (drag.over && !locked(post)) moveTo(post, drag.over);
       setDrag(null);
     },
     onPointerCancel: () => setDrag(null),
@@ -216,7 +219,7 @@ export function CalendarWeek({ wide }: { wide: boolean }) {
       {drag?.moved && (
         <div className="pointer-events-none fixed z-[70] w-[200px] -translate-x-3 -translate-y-1/2 rounded-xl bg-white px-3 py-2 text-[12.5px] font-medium shadow-float ring-1 ring-ink/30" style={{ left: drag.x, top: drag.y }}>
           <span className="block truncate">{drag.title}</span>
-          <span className="text-[10.5px] font-normal text-muted">{drag.over ? `Move to ${drag.over.day}${drag.over.h === null ? "" : `, ${hourLabel(drag.over.h, 0, true)}`}` : "Drop on a day or hour"}</span>
+          <span className="text-[10.5px] font-normal text-muted">{calendar.find((x) => x.id === drag.id && locked(x)) ? "Scheduled: cancel it to move it" : drag.over ? `Move to ${drag.over.day}${drag.over.h === null ? "" : `, ${hourLabel(drag.over.h, 0, true)}`}` : "Drop on a day or hour"}</span>
         </div>
       )}
 

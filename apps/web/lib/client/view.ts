@@ -33,7 +33,7 @@ export type View = {
 export type Clock = Map<string, { start: number; end?: number }>;
 
 export type ServerTool = "read_source" | "read_site" | "research" | "scout_niche" | "plan_calendar" | "plan_week" | "write_brief" | "draft_content" | "write_copy" | "find_assets" | "make_media" | "make_video" | "review_content" | "critique_video" | "get_performance" | "get_insights" | "reply" | "recall" | "remember" | "forget";
-export type ToolOutput = { toolCallId: string; name: ServerTool; output: unknown };
+export type ToolOutput = { toolCallId: string; name: ServerTool | "publish"; output: unknown };
 type ToolPart = Extract<RelayPart, { toolCallId: string }>;
 
 const isBrowserTool = (n: string): n is BrowserToolName => (BROWSER_TOOL_NAMES as string[]).includes(n);
@@ -257,6 +257,7 @@ export function project(m: RelayUIMessage, clock: Clock, now = Date.now()): View
       if (card) view.msgs.push(card);
       if (part.state === "approval-requested" && !part.approval.isAutomatic) view.approvals.push({ approvalId: part.approval.id, toolCallId: part.toolCallId });
       if (part.state === "approval-responded" && part.approval.approved) view.activity = name === "publish" ? "Posting" : "Sending replies";
+      if (name === "publish" && part.state === "output-available") view.outputs.push({ toolCallId: part.toolCallId, name, output: part.output });
       return;
     }
 

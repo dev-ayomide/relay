@@ -173,6 +173,8 @@ type Ctx = {
   removePost: (id: string) => void;
   /** Any change to the calendar at once, e.g. a caption across a post's platform versions. */
   editCalendar: (fn: (calendar: PlanItem[]) => PlanItem[]) => void;
+  /** Cancel a scheduled post, or send it now. Both keep exactly what was approved. */
+  actOnPost: (postId: string, action: "cancel" | "send-now") => Promise<void>;
   updateCopy: (id: string, patch: Partial<CopyItem>) => void;
   removeCopy: (id: string) => void;
 };
@@ -269,6 +271,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setProfile: (profile) => dispatch({ t: "project", pid, fn: (p) => ({ ...p, profile, tagline: profile.tagline || p.tagline }) }),
           onToolOutput: (o) => {
             if (o.name === "remember" || o.name === "forget") window.dispatchEvent(new Event(MEMORY_CHANGED));
+            // A scheduled post was put on the calendar by the server: fetch it.
+            if (o.name === "publish" && (o.output as { status?: string } | undefined)?.status === "scheduled") void refresh().catch(() => {});
             dispatch({ t: "project", pid, fn: (p) => fileOutput(p, o) });
           },
           text: opts.text,
@@ -544,6 +548,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }));
     const removePost: Ctx["removePost"] = (id) => editStudio("calendar", (p) => ({ ...p, calendar: (p.calendar ?? []).filter((x) => x.id !== id) }));
     const editCalendar: Ctx["editCalendar"] = (fn) => editStudio("calendar", (p) => ({ ...p, calendar: fn(p.calendar ?? []) }));
+
+    const actOnPost: Ctx["actOnPost"] = async (postId, action) => {
+      try {
+        await api(`/posts/${encodeURIComponent(postId)}/${action}`, { method: "POST" });
+        toast(action === "cancel" ? "Cancelled. Nothing will be posted." : "Posting it now.");
+      } catch (e) {
+        toast(e instanceof Error ? e.message : "That didn't work. Try again.");
+      }
+      await refresh().catch(() => {});
+      // Posting now takes a moment; look again once it has had time to go out.
+      if (action === "send-now") setTimeout(() => void refresh().catch(() => {}), 15_000);
+    };
     const updateCopy: Ctx["updateCopy"] = (id, patch) => editStudio("library", (p) => ({ ...p, library: (p.library ?? []).map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
     const removeCopy: Ctx["removeCopy"] = (id) => editStudio("library", (p) => ({ ...p, library: (p.library ?? []).filter((x) => x.id !== id) }));
 
@@ -560,6 +576,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return;
       }
       dispatch({ t: "set", fn: (s) => ({ ...s, me }) });
+      // Times the user gives and reads are in the browser's time zone; the server keeps it for background work.
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (tz && tz !== me.workspace.timezone)
+        api<Me>("/auth/timezone", { method: "PUT", json: { timezone: tz } })
+          .then((m) => dispatch({ t: "set", fn: (s) => ({ ...s, me: m }) }))
+          .catch(() => {});
       socialStatus()
         .then((social) => dispatch({ t: "set", fn: (s) => ({ ...s, social }) }))
         .catch(() => dispatch({ t: "set", fn: (s) => ({ ...s, social: { available: { facebook: false, instagram: false, tiktok: false }, canPublish: { facebook: false, instagram: false, tiktok: false }, testMode: false, accounts: {} } }) }));
@@ -584,7 +606,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (pid) await load(pid, cid);
     };
 
-    return { start, dismissToast, notify: toast, exportWorkspace, importWorkspace, answerImport, send, retry, stop, connect, disconnect, approve, focus, newChat, openChat, deleteChat, newProject, openProject, signOut, openStudio, updatePost, addPost, removePost, editCalendar, updateCopy, removeCopy };
+    return { start, dismissToast, notify: toast, exportWorkspace, importWorkspace, answerImport, send, retry, stop, connect, disconnect, approve, focus, newChat, openChat, deleteChat, newProject, openProject, signOut, openStudio, updatePost, addPost, removePost, editCalendar, actOnPost, updateCopy, removeCopy };
   }, [router, dispatch]);
 
   const started = useRef(false);

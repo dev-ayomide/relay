@@ -24,7 +24,7 @@ const fb = { pageId: "9", name: "Tempo Page", token: "t" };
 const recent = new Date(Date.now() - 86_400_000).toISOString();
 
 function ctx(accounts: ToolContext["accounts"]): ToolContext {
-  return { writer: { write: () => {} } as unknown as ToolContext["writer"], project, accounts, origin: "http://localhost", freshTikTok: async () => { throw new Error("unused"); }, memory: {} as ToolContext["memory"] };
+  return { writer: { write: () => {} } as unknown as ToolContext["writer"], project, accounts, origin: "http://localhost", timezone: "UTC", freshTikTok: async () => { throw new Error("unused"); }, memory: {} as ToolContext["memory"] };
 }
 const opts = { toolCallId: "c1", messages: [], abortSignal: new AbortController().signal, context: {} } as never;
 

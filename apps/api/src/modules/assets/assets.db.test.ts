@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -35,7 +36,7 @@ describe.skipIf(!hasDb)("assets", async () => {
 
   beforeAll(async () => {
     png.bytes = new Uint8Array(await sharp({ create: { width: 40, height: 50, channels: 3, background: "#336699" } }).png().toBuffer());
-    await migrate(db(), { migrationsFolder: new URL("../../../drizzle", import.meta.url).pathname });
+    await migrate(db(), { migrationsFolder: fileURLToPath(new URL("../../../drizzle", import.meta.url)) });
     const [u] = await db().insert(schema.appUser).values({ username: `assets-${tag}`, passwordHash: "x" }).returning();
     const [w] = await db().insert(schema.workspace).values({ userId: u.id }).returning();
     const [p, q] = await db().insert(schema.project).values([{ workspaceId: w.id, name: "Tempo" }, { workspaceId: w.id, name: "Other" }]).returning();

@@ -214,7 +214,7 @@ export class MemoryService {
 
     // Pinned: brand, voice, goals, the live calendar, then rules and the user's own limits.
     const rules = [...ruleLines(blocks.find((b) => b.label === "rules")?.text ?? ""), ...constraints.filter((c) => c.source === "user").map((c) => c.text)];
-    const cal = a.project.calendar?.length ? `Current calendar (the user may have edited it):\n${a.project.calendar.map((c) => `- ${c.day} ${c.time} ${c.platform} ${c.format}: ${c.title}${c.caption ? ` (caption: “${c.caption.length > 160 ? `${c.caption.slice(0, 159)}…` : c.caption}”)` : ""}`).join("\n")}` : "No content calendar yet.";
+    const cal = a.project.calendar?.length ? `Current calendar (the user may have edited it):\n${a.project.calendar.map((c) => `- ${c.id ? `[${c.id}] ` : ""}${c.day} ${c.time} ${c.platform} ${c.format}${c.status && c.status !== "draft" ? ` (${c.status})` : ""}: ${c.title}${c.caption ? ` (caption: “${c.caption.length > 160 ? `${c.caption.slice(0, 159)}…` : c.caption}”)` : ""}`).join("\n")}` : "No content calendar yet.";
     // Rules are fitted first, with their own share of the budget, so a long brand block can't push them out.
     const ruleFit = fit(rules.map((r) => `- ${r}`), Math.floor(budget.brand / 2));
     const ruleBlock = ruleFit.kept.length ? `<rules>\nHard rules from the user. Follow them in everything you write:\n${ruleFit.kept.join("\n")}\n</rules>` : "";

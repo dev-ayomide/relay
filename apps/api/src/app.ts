@@ -6,6 +6,7 @@ import { connectRoutes } from "@/modules/connect/routes";
 import { healthRoutes } from "@/modules/health/routes";
 import { importRoutes } from "@/modules/import/routes";
 import { jobsRoutes } from "@/modules/jobs/routes";
+import { postRoutes } from "@/modules/posts/routes";
 import { mediaRoutes } from "@/modules/media/routes";
 import { assetRoutes } from "@/modules/assets/routes";
 import { memoryRoutes } from "@/modules/memory/routes";
@@ -25,7 +26,7 @@ export function createApp() {
   api.use(authRoutes(), connectRoutes());
   // Everything else needs a signed-in user, and only sees that user's workspace.
   api.use(requireUser);
-  api.use(projectRoutes(), memoryRoutes(), threadRoutes(), agentRoutes(), importRoutes(), siteRoutes(), mediaRoutes(), assetRoutes(), jobsRoutes());
+  api.use(projectRoutes(), memoryRoutes(), threadRoutes(), agentRoutes(), importRoutes(), siteRoutes(), mediaRoutes(), assetRoutes(), jobsRoutes(), postRoutes());
   app.use("/api", api);
 
   app.use(notFound);

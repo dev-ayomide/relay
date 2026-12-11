@@ -31,4 +31,8 @@ export class AuthRepository {
       .limit(1);
     return row;
   };
+
+  setTimezone = async (workspaceId: string, timezone: string) => {
+    await db().update(workspace).set({ timezone }).where(eq(workspace.id, workspaceId));
+  };
 }

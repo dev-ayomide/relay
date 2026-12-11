@@ -56,8 +56,8 @@ export type RelayUITools = {
   /** Replaced by `review_content`; kept so chats saved before the change still draw. */
   critique_video: { input: { jobId?: string; videoUrl?: string; fileId?: string; name?: string; subject: string }; output: Review };
   publish: {
-    input: { platform: InsightPlatform; jobId?: string; caption: string; visibility?: "private" | "public" };
-    output: { summary: string; platform: InsightPlatform; status: "published" | "draft" | "processing"; id: string; url?: string; where?: string };
+    input: { platform: InsightPlatform; jobId?: string; caption: string; visibility?: "private" | "public"; at?: string; planItemId?: string };
+    output: { summary: string; platform: InsightPlatform; status: "published" | "draft" | "processing" | "scheduled"; id: string; url?: string; where?: string; /** ISO time, when scheduled. */ at?: string };
   };
   get_performance: { input: { handle?: string; platforms?: InsightPlatform[] }; output: InsightsOutput };
   /** Replaced by `get_performance`; kept so chats saved before the change still draw. */

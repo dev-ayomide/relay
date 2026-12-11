@@ -1,18 +1,14 @@
 import { tool } from "ai";
 import { z } from "zod";
+import { isMediaSetId } from "@relay/shared/schemas";
 import { canvasNode, runOnNode } from "../canvas";
-import { SAMPLE_REEL_URL } from "@relay/shared/sample";
 import type { ToolContext } from "./context";
 import { env } from "@/config/env";
 import { AppError } from "@/http/errors";
-import { fetchOrThrow } from "@/integrations/request";
-import { publishFacebookPhotos, publishFacebookReel, publishInstagramPhotos, publishInstagramReel, type PublishResult } from "@/integrations/social/meta";
-import { getMediaSet } from "@/carousel/make-carousel";
-import { isMediaSetId } from "@relay/shared/schemas";
-import { getRender } from "@/integrations/media/deapi";
-import { getStory, storySeconds, waitForReel } from "@/video/make-story";
-import { publishTikTok } from "@/integrations/social/tiktok";
-import { isStoryId } from "@relay/shared/story";
+import type { PublishResult } from "@/integrations/social/meta";
+import { MaybePosted, PLATFORM_NAME, isDraft, sendPost } from "@/modules/posts/send";
+import { MIN_LEAD_MS, postService } from "@/modules/posts/service";
+import { formatAt } from "@/utils/time";
 
 /**
  * publish: post what Relay made on a linked Facebook Page, Instagram account or TikTok: a video as
@@ -34,82 +30,63 @@ export const publishInput = z.object({
       "Facebook: left out or 'private' saves an unpublished draft only Page admins see; 'public' only when the user explicitly asks to publish publicly. " +
         "Instagram posts are always public and TikTok posts always private, so leave it out for them.",
     ),
+  at: z
+    .string()
+    .datetime({ offset: true })
+    .optional()
+    .describe("Post later, at this time: ISO 8601 with the user's UTC offset, e.g. 2026-12-14T18:00:00+01:00, at least 10 minutes from now. Leave out to post as soon as it's approved."),
+  planItemId: z.string().optional().describe("The calendar entry this post fills, if it came from the calendar (its id)."),
 });
 export type PublishInput = z.infer<typeof publishInput>;
 
-const LABEL = { facebook: "Facebook", instagram: "Instagram", tiktok: "TikTok" } as const;
+const LABEL = PLATFORM_NAME;
 
 /** Saved privately rather than published: Facebook unless the user asked for public, and TikTok always. */
-export const publishDraft = ({ platform, visibility }: Pick<PublishInput, "platform" | "visibility">) => (platform === "facebook" && visibility !== "public") || platform === "tiktok";
+export const publishDraft = isDraft;
 
-export const publish = ({ writer, accounts, origin, freshTikTok }: ToolContext) =>
+export const publish = ({ writer, accounts, origin, freshTikTok, project, threadId, timezone }: ToolContext) =>
   tool({
     description:
       "Post what make_media made (pass its jobId): a video as a Reel on a linked Facebook Page or Instagram account, or privately to TikTok; a carousel or image as a photo post on Instagram or Facebook. One call per platform. " +
-      "The user is always asked to approve first.",
+      "With `at`, it's scheduled instead and goes out then, even with every browser closed. The user is always asked to approve first, and the approval covers the caption and the time.",
     inputSchema: publishInput,
-    execute: async ({ platform, jobId, caption, visibility }, { toolCallId, abortSignal }) => {
+    execute: async ({ platform, jobId, caption, visibility, at, planItemId }, { toolCallId, abortSignal }) => {
       const draft = publishDraft({ platform, visibility });
+      const where = platform === "facebook" ? accounts.facebook?.name : platform === "tiktok" ? accounts.tiktok?.name : `@${accounts.instagram?.username}`;
+
+      if (at) {
+        const when = new Date(at);
+        const node = canvasNode(writer, { action: "publish", title: `Schedule on ${LABEL[platform]}`, call: toolCallId });
+        node.start("Scheduling");
+        return runOnNode(node, async () => {
+          const p = await postService.schedule({ projectId: project.id, threadId, platform, caption, mediaId: jobId, visibility, planItemId, at: when, timezone });
+          const label = formatAt(when, timezone);
+          node.done(`Scheduled · ${label}`);
+          return {
+            summary: `Scheduled on ${LABEL[platform]} (${where}) for ${label}. It goes out then, even with every browser closed. It's on the calendar, where it can be cancelled or posted now.`,
+            platform,
+            status: "scheduled" as const,
+            id: p.id,
+            at: when.toISOString(),
+            where,
+          };
+        });
+      }
+
       const node = canvasNode(writer, { action: "publish", title: `${draft ? "Save draft on" : "Post to"} ${LABEL[platform]}`, call: toolCallId });
-      const photos = !!jobId && isMediaSetId(jobId);
-      node.start(photos ? "Getting the images" : "Getting the video");
-
+      node.start(jobId && isMediaSetId(jobId) ? "Getting the images" : "Getting the video");
       return runOnNode(node, async () => {
-        let result: PublishResult;
-        if (photos) {
-          const set = await getMediaSet(jobId!);
-          if (!set) throw new AppError("bad_request", "That carousel doesn't exist (or has expired).", { retryable: false });
-          const images = set.slides.map((x) => x.url);
-          if (platform === "instagram") {
-            const a = accounts.instagram;
-            if (!a) throw new AppError("not_configured", "No Instagram account is linked.");
-            result = await publishInstagramPhotos({ userId: a.userId, token: a.token, images, caption, onStep: node.step, signal: abortSignal });
-          } else if (platform === "facebook") {
-            const a = accounts.facebook;
-            if (!a) throw new AppError("not_configured", "No Facebook Page is linked.");
-            result = await publishFacebookPhotos({ pageId: a.pageId, token: a.token, images, message: caption, draft, onStep: node.step, signal: abortSignal });
-          } else throw new AppError("bad_request", "Relay can't post photos to TikTok yet.", { retryable: false });
-          return finish(result);
-        }
-        const videoUrl = await videoUrlFor(jobId, origin, abortSignal);
-        if (platform === "facebook") {
-          const a = accounts.facebook;
-          if (!a) throw new AppError("not_configured", "No Facebook Page is linked.");
-          const video = await fetchOrThrow("the video host", videoUrl, { timeoutMs: 60_000, signal: abortSignal }).then((r) => r.arrayBuffer());
-          result = await publishFacebookReel({ pageId: a.pageId, token: a.token, video, description: caption, draft, onStep: node.step, signal: abortSignal });
-        } else if (platform === "tiktok") {
-          if (!accounts.tiktok) throw new AppError("not_configured", "No TikTok account is linked.");
-          const account = await freshTikTok(abortSignal);
-          const video = await fetchOrThrow("the video host", videoUrl, { timeoutMs: 60_000, signal: abortSignal }).then((r) => r.arrayBuffer());
-          const seconds = jobId && isStoryId(jobId) ? await getStory(jobId).then((s) => (s ? storySeconds(s) : 60)) : 10;
-          result = await publishTikTok({ token: account.token, video, title: caption, seconds, onStep: node.step, signal: abortSignal });
-        } else {
-          // Instagram downloads the file itself, so it gets the (public, pre-signed) render URL.
-          const a = accounts.instagram;
-          if (!a) throw new AppError("not_configured", "No Instagram account is linked.");
-          result = await publishInstagramReel({ userId: a.userId, token: a.token, videoUrl, caption, onStep: node.step, signal: abortSignal });
-        }
-
-        return finish(result);
-      });
-
-      function finish(result: PublishResult) {
-        const where = platform === "facebook" ? accounts.facebook?.name : platform === "tiktok" ? accounts.tiktok?.name : `@${accounts.instagram?.username}`;
+        const result: PublishResult = await sendPost({ platform, mediaId: jobId, caption, visibility }, { accounts, origin, freshTikTok, onStep: node.step, signal: abortSignal }).catch((e) => {
+          // A failure after the final request may have posted: say so rather than invite a retry.
+          if (e instanceof MaybePosted) throw new AppError("upstream", `${LABEL[platform]} stopped answering after the post was sent (${e.message}). Check the account before trying again, so it isn't posted twice.`, { retryable: false });
+          throw e;
+        });
         const status = platform === "tiktok" && result.status === "draft" ? "Posted privately (only you can see it)" : result.status === "draft" ? "Saved as a private draft" : result.status === "published" ? "Published" : "Uploaded, still processing";
         node.done(`${status} · ${where}`);
         return { summary: `${status} on ${LABEL[platform]} (${where}).`, platform, status: result.status, id: result.id, url: result.url, where };
-      }
+      });
     },
   });
-
-/** A fresh URL for the video: the finished render, or the sample reel when there's none. */
-async function videoUrlFor(jobId: string | undefined, origin: string, signal?: AbortSignal) {
-  if (!jobId) return `${origin}${SAMPLE_REEL_URL}`;
-  if (isStoryId(jobId)) return waitForReel(jobId, { maxMs: 90_000, signal });
-  const job = await getRender(jobId, signal);
-  if (job.url) return job.url;
-  throw new AppError("bad_request", job.status === "error" ? "That video failed to render, so there's nothing to post." : "The video is still rendering. Post it once it's ready.", { retryable: job.status !== "error" });
-}
 
 /**
  * Who decides before anything is posted. Refusals happen here, before the user is asked: the
@@ -126,6 +103,7 @@ export function publishApproval(ctx: ToolContext, allowed: ReadonlySet<string> =
     if (input.platform === "instagram" && input.visibility === "private") return { type: "denied" as const, reason: "Instagram can't post privately through its API." };
     if (input.platform === "tiktok" && input.visibility === "public") return { type: "denied" as const, reason: "TikTok posts stay private until TikTok audits this app." };
     if (input.platform === "tiktok" && input.jobId && isMediaSetId(input.jobId)) return { type: "denied" as const, reason: "Relay can't post photos to TikTok yet: TikTok needs a verified domain for them." };
+    if (input.at && new Date(input.at).getTime() < Date.now() + MIN_LEAD_MS - 60_000) return { type: "denied" as const, reason: "A scheduled post needs a time at least 10 minutes from now." };
     return "user-approval" as const;
   };
 }

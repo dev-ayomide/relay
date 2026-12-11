@@ -395,3 +395,31 @@ export async function replyToComment(o: { platform: SocialPlatform; commentId: s
   const r = await graph<{ id: string }>(path, "post the reply", { method: "POST", params: { message: o.message }, token: o.token, signal: o.signal });
   return { id: r.id };
 }
+
+/* ------------------------------------------------------------------ */
+/* Did it go out?                                                      */
+/* ------------------------------------------------------------------ */
+
+const sameText = (a: string | undefined, b: string) => !!a && a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
+
+/** A post on this Instagram account with exactly this caption, made since `since`, or null if there's none. */
+export async function findInstagramPost(o: { userId: string; token: string; caption: string; since: Date; signal?: AbortSignal }) {
+  const r = await graph<{ data: { id: string; caption?: string; permalink?: string; timestamp?: string }[] }>(`${o.userId}/media`, "check recent posts", {
+    params: { fields: "id,caption,permalink,timestamp", limit: "10" },
+    token: o.token,
+    signal: o.signal,
+  });
+  const hit = r.data.find((m) => sameText(m.caption, o.caption) && (!m.timestamp || new Date(m.timestamp).getTime() >= o.since.getTime() - 60_000));
+  return hit ? { id: hit.id, url: hit.permalink } : null;
+}
+
+/** A published post on this Page with exactly this text, made since `since`, or null if there's none. */
+export async function findFacebookPost(o: { pageId: string; token: string; caption: string; since: Date; signal?: AbortSignal }) {
+  const r = await graph<{ data: { id: string; message?: string; permalink_url?: string; created_time?: string }[] }>(`${o.pageId}/published_posts`, "check recent posts", {
+    params: { fields: "id,message,permalink_url,created_time", limit: "10" },
+    token: o.token,
+    signal: o.signal,
+  });
+  const hit = r.data.find((m) => sameText(m.message, o.caption) && (!m.created_time || new Date(m.created_time).getTime() >= o.since.getTime() - 60_000));
+  return hit ? { id: hit.id, url: hit.permalink_url } : null;
+}

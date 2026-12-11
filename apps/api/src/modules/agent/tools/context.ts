@@ -15,6 +15,10 @@ export type ToolContext = {
   freshTikTok: (signal?: AbortSignal) => Promise<TikTokAccount>;
   /** The web app's origin, for absolute URLs to our own files. */
   origin: string;
+  /** The chat this run is in, if any. */
+  threadId?: string;
+  /** The user's IANA time zone, for times they read and times they give. */
+  timezone: string;
   memory: {
     service: MemoryService;
     runId?: string;

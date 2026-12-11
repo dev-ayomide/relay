@@ -3,7 +3,7 @@ import { ok } from "@/http";
 import { visitorOf } from "@/http/request";
 import { bodyOf } from "@/middlewares";
 import { clearSessionCookie, sessionCookie, sessionTokenOf, meOf } from "@/middlewares/auth";
-import type { LoginBody } from "./dto";
+import type { LoginBody, TimezoneBody } from "./dto";
 import type { AuthService } from "./service";
 
 export class AuthController {
@@ -22,5 +22,13 @@ export class AuthController {
 
   me: RequestHandler = (_req, res) => {
     ok(res, meOf(res));
+  };
+
+  /** The browser says which time zone the user is in, so times they give and read are theirs. */
+  timezone: RequestHandler = async (_req, res) => {
+    const me = meOf(res);
+    const { timezone } = bodyOf<TimezoneBody>(res);
+    await this.auth.setTimezone(me, timezone);
+    ok(res, { ...me, workspace: { ...me.workspace, timezone } });
   };
 }
