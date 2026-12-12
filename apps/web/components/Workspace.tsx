@@ -20,7 +20,7 @@ import {
   Upload,
   Rocket,
   SquarePen,
-  Search } from "lucide-react";
+  Search, Sparkles } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { StoreProvider, useStore } from "@/lib/store";
 import { hasHandoff } from "@/lib/client/handoff";
@@ -71,6 +71,25 @@ function ago(t: number) {
   return `${Math.floor(s / 86400)}d`;
 }
 
+/** After sign-in: what Relay did while the user was away. Shown until closed. */
+function AwayLine() {
+  const { state, dismissAway } = useStore();
+  const a = state.away;
+  if (!a) return null;
+  return (
+    <div className="mx-3 mt-3 flex items-start gap-2 rounded-xl bg-accent/[0.07] px-3 py-2 text-[12px] text-ink-2" role="status">
+      <span className="mt-1 size-1.5 shrink-0 rounded-full bg-accent" />
+      <span className="min-w-0 flex-1">
+        <span className="font-medium text-ink">While you were away,</span> Relay started {a.count === 1 ? "a chat" : `${a.count} chats`}: {a.titles.slice(0, 3).join(", ")}
+        {a.titles.length > 3 ? "…" : "."}
+      </span>
+      <button onClick={dismissAway} className="text-faint hover:text-ink" aria-label="Close">
+        ×
+      </button>
+    </div>
+  );
+}
+
 function ChatRow({
   c,
   active,
@@ -119,6 +138,12 @@ function ChatRow({
             {ago(c.createdAt)}
           </span>
         </div>
+        {c.startedBy === "agent" && c.unread && !active && (
+          <span className="flex items-center gap-1 text-[11px] text-accent">
+            New message from your agent
+            {c.suggestion?.example && <span className="rounded bg-amber-100 px-1 text-[10px] text-amber-800">Example</span>}
+          </span>
+        )}
         {acts.length > 0 && (
           <div className="flex items-center gap-1">
             {acts.slice(0, 6).map((a) => {
@@ -242,7 +267,7 @@ function Sidebar({
   collapsed: boolean;
   onToggle: () => void;
 }) {
-  const { state, project, newChat, openChat, deleteChat, signOut, exportWorkspace, importWorkspace } = useStore();
+  const { state, project, newChat, openChat, deleteChat, signOut, exportWorkspace, importWorkspace, tryExample } = useStore();
   const importInput = useRef<HTMLInputElement>(null);
   const [creating, setCreating] = useState(false);
   const [q, setQ] = useState("");
@@ -311,6 +336,7 @@ function Sidebar({
                 New chat
               </button>
             </div>
+            <AwayLine />
             <div className="mt-4 flex items-center gap-2 px-4">
               <span className="text-[11.5px] font-medium text-muted">
                 Chats
@@ -346,6 +372,15 @@ function Sidebar({
                 <Rocket className="size-3.5" />
                 Add a product from its site
               </Link>
+              <button
+                onClick={() => void tryExample()}
+                title="Sends a demo signal with made-up numbers, so you can watch Relay start a chat on its own."
+                className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-[12.5px] text-ink-2 hover:bg-black/[0.035]"
+              >
+                <Sparkles className="size-3.5" />
+                Try an example signal
+                <span className="ml-auto rounded bg-amber-100 px-1 text-[10px] text-amber-800">Demo</span>
+              </button>
               <button onClick={exportWorkspace} className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-[12.5px] text-ink-2 hover:bg-black/[0.035]">
                 <Download className="size-3.5" />
                 Export workspace

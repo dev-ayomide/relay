@@ -36,8 +36,36 @@ export function Messages({ className, compact }: { className?: string; compact?:
     // overflow-x-hidden + min-w-0 children: a wide card scrolls inside itself, never the whole thread.
     <div ref={box} className={cn("thin-scroll overflow-x-hidden overflow-y-auto", className)}>
       <div className={cn("mx-auto flex max-w-[760px] min-w-0 flex-col gap-5 [&>*]:min-w-0", compact ? "px-4 py-4" : "px-6 py-6")}>
+        {chat.suggestion && <SuggestionBar />}
         {chat.messages.map((m) => <Message key={m.id} m={m} />)}
       </div>
+    </div>
+  );
+}
+
+/** Top of a chat Relay started on its own: why, and a way to put it away. Approve and edit are on the draft itself. */
+function SuggestionBar() {
+  const { chat, answerSuggestion } = useStore();
+  const s = chat.suggestion!;
+  const open = s.status === "preparing" || s.status === "sent";
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white/70 px-3.5 py-2.5 text-[12.5px] text-ink-2">
+      <RelayMark size={16} className="shrink-0" />
+      <span className="font-medium text-ink">Relay started this chat</span>
+      {s.example && <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10.5px] font-medium text-amber-800">Example</span>}
+      <span className="text-muted">
+        {s.status === "preparing" ? "· preparing a draft…" : s.status === "dismissed" ? "· put away" : s.status === "done" ? "· done" : s.status === "failed" ? "· couldn't finish" : ""}
+      </span>
+      {open && (
+        <span className="ml-auto flex gap-1.5">
+          <button onClick={() => void answerSuggestion(s.id, "dismissed")} className="h-7 rounded-lg px-2.5 text-[12px] text-ink-2 ring-1 ring-line hover:bg-black/[0.035]">
+            Not now
+          </button>
+          <button onClick={() => void answerSuggestion(s.id, "done")} className="h-7 rounded-lg px-2.5 text-[12px] text-ink-2 ring-1 ring-line hover:bg-black/[0.035]">
+            Done
+          </button>
+        </span>
+      )}
     </div>
   );
 }

@@ -62,8 +62,10 @@ export function rebuild(ui: RelayUIMessage[], live?: string): { messages: Msg[];
     }
     // A plain answer still left a mark on the canvas when it ran.
     if (!v.nodes.length && v.hasText) {
-      nodes.push({ id: `answer-${m.id}`, kind: "action", parent: last ?? "agent", action: "answer", title: titleFrom(request, 38), status: "done", detail: "Answered" });
+      nodes.push({ id: `answer-${m.id}`, kind: "action", parent: last ?? "agent", action: "answer", title: request ? titleFrom(request, 38) : "Message from Relay", status: "done", detail: request ? "Answered" : "Sent while you were away" });
     }
+    // A later message with no request before it (one Relay sent on its own) isn't an answer to the last one.
+    request = "";
   }
   return { messages, nodes };
 }

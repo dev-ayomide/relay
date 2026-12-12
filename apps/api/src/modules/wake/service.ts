@@ -51,6 +51,7 @@ export class WakeService {
             certainty: r.certainty,
             summary: r.summary,
             payload: r.payload ?? {},
+            createdAt: now,
             expiresAt: new Date(now.getTime() + days(r.expiresInDays ?? 2)),
           })),
         );
@@ -97,7 +98,7 @@ export class WakeService {
           await tx.update(signal).set({ status: "suggested", score: v.score, reason: null }).where(eq(signal.id, s.id));
           const [row] = await tx
             .insert(suggestion)
-            .values({ projectId, signalId: s.id, kind: s.kind, example: s.kind === "example" ? 1 : 0 })
+            .values({ projectId, signalId: s.id, kind: s.kind, example: s.kind === "example" ? 1 : 0, createdAt: now })
             .returning({ id: suggestion.id });
           out.push({ suggestionId: row.id, workspaceId: p.workspaceId });
         } else {

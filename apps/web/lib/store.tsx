@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { PLATFORM_META, type Platform } from "@/components/icons/brands";
 import type { BrandProfile, PlanItem } from "@relay/shared/schemas";
 import type { RelayUIMessage } from "@relay/shared/ui";
-import type { AgentInput, Me, ProjectView, StudioState, ThreadSummary, ThreadView } from "@relay/shared/workspace";
+import type { AgentInput, Me, ProjectView, StudioState, ThreadSummary, ThreadView, WorkspaceEvent } from "@relay/shared/workspace";
 import { AgentError, api, connectInPopup, disconnectSocial, SIGNED_OUT, socialStatus, stopRun, type RunSource, type SocialStatus } from "@/lib/client/agent-transport";
 import { skippedOnboarding, takeHandoff } from "@/lib/client/handoff";
 import { BASE_NODES, rebuild } from "@/lib/client/rebuild";
@@ -32,13 +32,15 @@ export { STARTERS, suggestionsFor, type Suggestion } from "@/lib/suggestions";
 /* ------------------------------------------------------------------ */
 
 function chatFrom(t: ThreadSummary): Chat {
-  return { id: t.id, title: t.title, createdAt: Date.parse(t.createdAt), messages: [], nodes: BASE_NODES, focus: null, busy: false, ui: [], loaded: false, runId: t.runId, startedBy: t.startedBy, unread: t.unread };
+  return { id: t.id, title: t.title, createdAt: Date.parse(t.createdAt), messages: [], nodes: BASE_NODES, focus: null, busy: false, ui: [], loaded: false, runId: t.runId, startedBy: t.startedBy, unread: t.unread, suggestion: t.suggestion };
 }
 
 function projectFrom(p: ProjectView, keep?: Project): Project {
   const chats = p.threads.map((t) => {
     const had = keep?.chats.find((c) => c.id === t.id);
-    return had ? { ...had, title: t.title, unread: t.unread, runId: had.runId ?? t.runId } : chatFrom(t);
+    // Something new on the server since this chat was loaded: fetch it again when it's next opened.
+    const stale = had?.loaded && t.unread && !had.busy;
+    return had ? { ...had, title: t.title, unread: t.unread, suggestion: t.suggestion, runId: had.runId ?? t.runId, loaded: stale ? false : had.loaded } : chatFrom(t);
   });
   return {
     id: p.id,
@@ -73,6 +75,8 @@ type State = {
   studio: StudioTab | null;
   social: SocialStatus | null;
   toast: { id: number; text: string } | null;
+  /** "While you were away": chats the agent started since the user last looked, shown once after sign-in. */
+  away?: { count: number; titles: string[] } | null;
 };
 
 const initial = (): State => ({ me: null, projects: [], activeProject: "", hydrated: false, importOffer: null, studio: null, social: null, toast: null });
@@ -177,6 +181,11 @@ type Ctx = {
   actOnPost: (postId: string, action: "cancel" | "send-now") => Promise<void>;
   updateCopy: (id: string, patch: Partial<CopyItem>) => void;
   removeCopy: (id: string) => void;
+  /** Answer a suggestion the agent started a chat about ("Not now" dismisses it). */
+  answerSuggestion: (id: string, to: "dismissed" | "done") => Promise<void>;
+  dismissAway: () => void;
+  /** The demo control: an example signal, clearly marked, for the open project. */
+  tryExample: () => Promise<void>;
 };
 
 const StoreCtx = createContext<Ctx | null>(null);
@@ -563,6 +572,59 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const updateCopy: Ctx["updateCopy"] = (id, patch) => editStudio("library", (p) => ({ ...p, library: (p.library ?? []).map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
     const removeCopy: Ctx["removeCopy"] = (id) => editStudio("library", (p) => ({ ...p, library: (p.library ?? []).filter((x) => x.id !== id) }));
 
+    const answerSuggestion: Ctx["answerSuggestion"] = async (id, to) => {
+      try {
+        await api(`/suggestions/${encodeURIComponent(id)}/answer`, { method: "POST", json: { to } });
+        if (to === "dismissed") toast("Put away. I'll suggest things like this less often.");
+        await refresh();
+      } catch (e) {
+        failed(e, "That didn't work. Try again.");
+      }
+    };
+    const dismissAway = () => dispatch({ t: "set", fn: (s) => ({ ...s, away: null }) });
+    const tryExample: Ctx["tryExample"] = async () => {
+      const { pid } = active();
+      try {
+        const r = await api<{ sent: boolean }>(`/projects/${encodeURIComponent(pid)}/example-signal`, { method: "POST" });
+        toast(r.sent ? "Example signal sent. Relay will start a chat about it in a moment." : "Today's three suggestions have already gone out, so the example is waiting for tomorrow.");
+      } catch (e) {
+        failed(e, "Couldn't send the example signal.");
+      }
+    };
+
+    /**
+     * Live news from the server: a chat the agent started or wrote in, or a calendar change from a
+     * background job. A dropped connection is retried by the browser; each reconnect reloads the list.
+     */
+    const feed: { source: EventSource | null } = { source: null };
+    const seen = new Set<string>();
+    const listen = () => {
+      if (feed.source || typeof EventSource === "undefined") return;
+      const source = new EventSource("/api/events");
+      feed.source = source;
+      source.onopen = () => void refresh().catch(() => {});
+      source.onmessage = (m) => {
+        let e: WorkspaceEvent;
+        try {
+          e = JSON.parse(m.data) as WorkspaceEvent;
+        } catch {
+          return;
+        }
+        void refresh()
+          .then(() => {
+            if (e.type !== "thread") return;
+            const { pid, cid } = active();
+            if (e.startedBy === "agent" && !seen.has(e.threadId)) {
+              seen.add(e.threadId);
+              toast(`New message from your agent: ${e.title}`);
+            }
+            // The open chat follows along at once.
+            if (pid === e.projectId && cid === e.threadId) void load(pid, cid);
+          })
+          .catch(() => {});
+      };
+    };
+
     /**
      * Start: who is signed in, their workspace, linked accounts, and any project onboarding handed
      * over. Signed out goes to the sign-in page; an empty workspace goes to onboarding.
@@ -587,6 +649,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         .catch(() => dispatch({ t: "set", fn: (s) => ({ ...s, social: { available: { facebook: false, instagram: false, tiktok: false }, canPublish: { facebook: false, instagram: false, tiktok: false }, testMode: false, accounts: {} } }) }));
 
       let projects = await refresh();
+      const fromAgent = projects.flatMap((p) => p.chats.filter((c) => c.startedBy === "agent" && c.unread));
+      if (fromAgent.length) dispatch({ t: "set", fn: (s) => ({ ...s, away: { count: fromAgent.length, titles: fromAgent.map((c) => c.title) } }) });
+      listen();
       const handoff = takeHandoff();
       if (handoff) {
         const view = await api<ProjectView>("/projects", { method: "POST", json: { name: handoff.name, url: handoff.url, profile: handoff.profile, goals: handoff.goals, connected: handoff.connected } });
@@ -606,7 +671,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (pid) await load(pid, cid);
     };
 
-    return { start, dismissToast, notify: toast, exportWorkspace, importWorkspace, answerImport, send, retry, stop, connect, disconnect, approve, focus, newChat, openChat, deleteChat, newProject, openProject, signOut, openStudio, updatePost, addPost, removePost, editCalendar, actOnPost, updateCopy, removeCopy };
+    return { start, dismissToast, notify: toast, exportWorkspace, importWorkspace, answerImport, send, retry, stop, connect, disconnect, approve, focus, newChat, openChat, deleteChat, newProject, openProject, signOut, openStudio, updatePost, addPost, removePost, editCalendar, actOnPost, updateCopy, removeCopy, answerSuggestion, dismissAway, tryExample };
   }, [router, dispatch]);
 
   const started = useRef(false);

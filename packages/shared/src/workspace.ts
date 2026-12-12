@@ -23,6 +23,8 @@ export type ThreadSummary = {
   updatedAt: string;
   /** Something happened in this chat since the user last opened it. */
   unread: boolean;
+  /** Set when the agent started this chat on its own. */
+  suggestion?: SuggestionInfo;
   /** The run working in this chat right now, if any. */
   runId?: string;
 };
@@ -55,3 +57,19 @@ export type AgentInput =
  * assistant message it continues, if any, so a reconnecting browser can rebuild it.
  */
 export type RunHeader = { type: "relay-run"; runId: string; threadId: string; base: RelayUIMessage | null };
+
+/** Why the agent started a chat on its own: the signal it acted on. */
+export type SuggestionInfo = {
+  id: string;
+  kind: string;
+  /** What happened, in a sentence. */
+  summary: string;
+  /** Made by a demo control, with made-up numbers. */
+  example: boolean;
+  status: "preparing" | "sent" | "done" | "dismissed" | "failed";
+};
+
+/** What the server tells an open app, live (GET /api/events). */
+export type WorkspaceEvent =
+  | { type: "thread"; projectId: string; threadId: string; title: string; startedBy: "user" | "agent" }
+  | { type: "calendar"; projectId: string };

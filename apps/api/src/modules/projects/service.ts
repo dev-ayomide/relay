@@ -1,4 +1,5 @@
-import type { Me, Platform, ProjectView, ThreadSummary } from "@relay/shared/workspace";
+import type { Me, Platform, ProjectView, SuggestionInfo, ThreadSummary } from "@relay/shared/workspace";
+import { inboxService } from "@/modules/inbox/service";
 import { db } from "@/db/client";
 import { AppError } from "@/http/errors";
 import { runHub } from "@/modules/agent/hub";
@@ -13,11 +14,12 @@ export const threadSummary = (t: ThreadRow): ThreadSummary => ({
   startedBy: t.startedBy,
   createdAt: t.createdAt.toISOString(),
   updatedAt: t.updatedAt.toISOString(),
-  unread: !!t.lastReadAt && t.lastReadAt < t.updatedAt,
+  // A chat the agent started counts as new until it's opened.
+  unread: t.lastReadAt ? t.lastReadAt < t.updatedAt : t.startedBy === "agent",
   runId: runHub.activeIn(t.id)?.id,
 });
 
-const view = (p: ProjectRow, connected: Platform[], threads: ThreadRow[]): ProjectView => ({
+const view = (p: ProjectRow, connected: Platform[], threads: ThreadRow[], suggestions = new Map<string, SuggestionInfo>()): ProjectView => ({
   id: p.id,
   name: p.name,
   url: p.url,
@@ -27,7 +29,7 @@ const view = (p: ProjectRow, connected: Platform[], threads: ThreadRow[]): Proje
   goals: p.goals ?? undefined,
   connected,
   studio: p.studio,
-  threads: threads.filter((t) => t.projectId === p.id).map(threadSummary),
+  threads: threads.filter((t) => t.projectId === p.id).map((t) => ({ ...threadSummary(t), suggestion: suggestions.get(t.id) })),
 });
 
 export class ProjectService {
@@ -41,7 +43,8 @@ export class ProjectService {
     const rows = await this.projects.list(me.workspace.id);
     const ids = rows.map((p) => p.id);
     const [platforms, threads] = await Promise.all([this.social.platformsByProject(ids), this.projects.threadsOf(ids)]);
-    return rows.map((p) => view(p, platforms.get(p.id) ?? [], threads));
+    const suggestions = await inboxService.forThreads(threads.filter((t) => t.startedBy === "agent").map((t) => t.id));
+    return rows.map((p) => view(p, platforms.get(p.id) ?? [], threads, suggestions));
   };
 
   get = async (me: Me, id: string) => {

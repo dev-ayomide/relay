@@ -5,8 +5,11 @@ import { artifact, artifactLink, run, runStep } from "@/db/schema";
 type RunStatus = (typeof run.$inferSelect)["status"];
 
 export class RunRepository {
-  create = async (projectId: string, threadId: string) => {
-    const [row] = await db().insert(run).values({ projectId, threadId, trigger: "chat" }).returning({ id: run.id });
+  create = async (projectId: string, threadId: string, o: { trigger?: "chat" | "schedule" | "signal"; signalId?: string } = {}) => {
+    const [row] = await db()
+      .insert(run)
+      .values({ projectId, threadId, trigger: o.trigger ?? "chat", signalId: o.signalId })
+      .returning({ id: run.id });
     return row.id;
   };
 

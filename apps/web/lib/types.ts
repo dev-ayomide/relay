@@ -1,3 +1,4 @@
+import type { SuggestionInfo } from "@relay/shared/workspace";
 import type { ReplyOutput, ReplyPlatform, SendReplyOutput } from "@relay/shared/replies";
 import type { InsightsOutput } from "@relay/shared/insights";
 import type { Platform, ToolId } from "@/components/icons/brands";
@@ -132,6 +133,8 @@ export type Chat = {
   startedBy?: "user" | "agent";
   /** Something happened here since the user last looked. */
   unread?: boolean;
+  /** Set when the agent started this chat on its own. */
+  suggestion?: SuggestionInfo;
 };
 
 export type Project = {

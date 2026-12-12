@@ -1,4 +1,5 @@
 import { logger } from "@/config/logger";
+import { inboxService } from "@/modules/inbox/service";
 import { postService } from "@/modules/posts/service";
 import { wakeService } from "@/modules/wake/service";
 import { optional } from "@/utils/attempt";
@@ -10,6 +11,7 @@ export function startJobs(runner = jobRunner) {
   runner.register("publish", { run: postService.run, failed: postService.failed });
   runner.register("measure", { run: wakeService.measure });
   runner.register("scan", { run: wakeService.scan });
+  runner.register("suggest", { run: inboxService.suggest, failed: inboxService.failed, usesModel: true });
   runner.start();
   void optional("Queueing daily scans", async () => {
     const n = await wakeService.ensureScans();

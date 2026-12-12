@@ -83,6 +83,34 @@ export class AgentService {
     }
   };
 
+  /**
+   * A run the agent starts on its own, woken by a signal. The brief goes to the model only: it's
+   * never saved in the chat, and memory can't learn from it (it may quote outside text, like a
+   * competitor's caption). Resolves with how the run ended, once its message is saved.
+   */
+  startBackground = async (o: { projectId: string; threadId: string; workspaceId: string; timezone: string; brief: string; trigger: "signal" | "schedule"; signalId?: string }) => {
+    const project = await this.projects.byId(o.projectId);
+    if (!project) throw new AppError("not_found", "That project doesn't exist.");
+    const release = runHub.claim(o.threadId);
+    let started: { run: LiveRun; saved: Promise<"done" | "failed" | "stopped"> };
+    try {
+      const history = await this.threads.messages(o.threadId);
+      const brief: RelayUIMessage = { id: generateId(), role: "user", parts: [{ type: "text", text: o.brief }] };
+      const valid = await safeValidateUIMessages<RelayUIMessage>({ messages: [...history, brief], dataSchemas: { node: nodePartSchema } });
+      if (!valid.success) throw new AppError("bad_request", "This chat's history couldn't be read.", { cause: valid.error });
+      const accounts = await this.social.forProject(project.id);
+      const runId = await this.runs.create(project.id, o.threadId, { trigger: o.trigger, signalId: o.signalId });
+      const controller = new AbortController();
+      const stream = this.stream(valid.data, project, accounts, runId, o.threadId, controller.signal, false, o.timezone, true);
+      const [forBrowsers, forDb] = stream.tee();
+      const run = runHub.start({ id: runId, threadId: o.threadId, workspaceId: o.workspaceId, base: null, controller, stream: forBrowsers });
+      started = { run, saved: this.persist(run, o.threadId, null, forDb) };
+    } finally {
+      release();
+    }
+    return started;
+  };
+
   stop = async (run: LiveRun) => {
     runHub.stop(run);
     await Promise.race([run.finished, new Promise((r) => setTimeout(r, 10_000))]);
@@ -106,7 +134,7 @@ export class AgentService {
     return withToolOutput(last, toolCallId, parsed.data);
   }
 
-  private stream(messages: RelayUIMessage[], project: ProjectRow, accounts: LinkedAccounts, runId: string, threadId: string, signal: AbortSignal, resuming: boolean, timezone: string) {
+  private stream(messages: RelayUIMessage[], project: ProjectRow, accounts: LinkedAccounts, runId: string, threadId: string, signal: AbortSignal, resuming: boolean, timezone: string, background = false) {
     const tz = zoneOr(timezone);
     const context = toContext(project, accounts);
     const tiktok = accounts.tiktok;
@@ -130,7 +158,10 @@ export class AgentService {
               if (!tiktok) throw new AppError("not_configured", "No TikTok account is linked.");
               return this.social.freshTikTok(tiktok.accountId, s);
             },
-            memory: { service: this.memory, runId, said: users.map(textOf).join("\n"), latest: users.length ? textOf(users.at(-1)!) : "", messageId: users.at(-1)?.id },
+            // A background run's "user" message is Relay's own brief: memory may only learn from what the user wrote.
+            memory: background
+              ? { service: this.memory, runId, said: users.slice(0, -1).map(textOf).join("\n"), latest: "" }
+              : { service: this.memory, runId, said: users.map(textOf).join("\n"), latest: users.length ? textOf(users.at(-1)!) : "", messageId: users.at(-1)?.id },
           },
           { system: prompt.system, toolRoom: BUDGETS.chat.toolRoom, tools: pick.tools },
           {
