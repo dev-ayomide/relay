@@ -71,7 +71,25 @@ export type RelayUITools = {
     output: { summary: string; saved: { id: string; text: string }[]; refused?: string[]; note?: string };
   };
   forget: { input: { id: string }; output: { summary: string; forgotten: boolean; text?: string; note?: string } };
+  suggest: {
+    input: { title: string; why: string; when?: "today" | "this_week" | "whenever" };
+    /** queued: in the inbox now; waiting: today's suggestions are used, it goes tomorrow; dropped: the judge turned it down. */
+    output: { summary: string; status: "queued" | "waiting" | "dropped"; note?: string };
+  };
+  follow_up: {
+    input: { action?: "set" | "list" | "cancel"; note?: string; at?: string; id?: string };
+    output: { summary: string; id?: string; at?: string; pending: FollowUp[] };
+  };
+  watch: {
+    input: { action: "start" | "stop" | "list"; kind?: "account" | "topic"; value?: string };
+    output: { summary: string; watching: Watched[]; note?: string };
+  };
 };
+
+/** A reminder the agent set for itself. `at` is ISO; `when` is it in the user's time zone. */
+export type FollowUp = { id: string; note: string; at: string; when: string };
+/** A TikTok account (handle, no @) or topic checked once a day. */
+export type Watched = { kind: "account" | "topic"; platform: string; value: string };
 
 /** The brand profile, for the product's own site; or what an article, changelog, file or pasted text says. */
 export type ReadSourceOutput = { summary: string; kind: "site"; profile: BrandProfile } | { summary: string; kind: "source"; source: SourceDoc };

@@ -6,6 +6,8 @@ export const GROUPS = {
   create: ["write_brief", "draft_content", "find_assets", "make_media", "review_content"],
   // Planning a week usually starts with research, so it comes along.
   distribute: ["plan_calendar", "publish", "reply", "send_reply", "research"],
+  // Acting on its own later: a proposal for the inbox, a reminder, an account or topic to watch.
+  later: ["suggest", "follow_up", "watch"],
 } as const;
 export type Group = keyof typeof GROUPS;
 export type ToolName = (typeof GROUPS)[Group][number] | (typeof ALWAYS)[number];
@@ -26,6 +28,8 @@ const SIGNS: Record<Group, RegExp> = {
     /\b(write|rewrite|draft\w*|hooks?|captions?|scripts?|carousels?|slides?|images?|pictures?|photos?|videos?|reels?|make|create|design|review|critique|feedback|check (this|my|it)|ideas?|angles?|thread|brief)\b|asset: |videoUrl: |fileId: /i,
   distribute:
     /\b(publish\w*|post(ing)? (it|this|that|them|to|on|now|the)|schedul\w*|(my|the|our|content|posting) calendar|plan\w*|week(ly)? plan|this week|next week|repl(y|ies)|comments?|answer|respond)\b/i,
+  later:
+    /\b(watch\w*|keep (an )?eye|track\w*|monitor\w*|remind\w*|follow[- ]?ups?|check (again|back|in on)|come back|again (on|in|next)|later|in (a|two|\d+) (days?|weeks?)|suggest\w*|inbox|competitors?)\b/i,
 };
 
 /** The groups a chat message asks for; every group when it names none ("yes", "do it"). */

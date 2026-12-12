@@ -14,12 +14,15 @@ describe("activeTools", () => {
     expect(groupsFor("Make me a weekly plan")).toContain("distribute");
     expect(groupsFor("Answer the comments on my last post")).toEqual(["distribute"]);
     expect(groupsFor("Make a carousel and post it to Instagram")).toEqual(["create", "distribute"]);
+    expect(groupsFor("Keep an eye on @rival for me")).toContain("later");
+    expect(groupsFor("Check how it did again next Thursday")).toContain("later");
+    expect(groupsFor("Remind me to look at the launch numbers in 3 days")).toContain("later");
     expect(groupsFor("What's worth posting about in these release notes? [Attached file \"n.pdf\" (2 KB, sourceUrl: https://x/sources/a.pdf)]")).toContain("understand");
   });
 
   it("shows every tool when the message names nothing, or when a run resumes", () => {
-    expect(groupsFor("yes, do it")).toEqual(["understand", "create", "distribute"]);
-    expect(pickTools("chat", { latest: "Write hooks", resuming: true, hasProfile: true }).groups).toHaveLength(3);
+    expect(groupsFor("yes, do it")).toEqual(["understand", "create", "distribute", "later"]);
+    expect(pickTools("chat", { latest: "Write hooks", resuming: true, hasProfile: true }).groups).toHaveLength(4);
   });
 
   it("keeps memory and linking in every chat, and read_source until there's a profile", () => {

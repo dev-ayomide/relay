@@ -32,7 +32,7 @@ export type View = {
 /** When each tool call started and ended, kept by the caller across chunks (parts carry no times). */
 export type Clock = Map<string, { start: number; end?: number }>;
 
-export type ServerTool = "read_source" | "read_site" | "research" | "scout_niche" | "plan_calendar" | "plan_week" | "write_brief" | "draft_content" | "write_copy" | "find_assets" | "make_media" | "make_video" | "review_content" | "critique_video" | "get_performance" | "get_insights" | "reply" | "recall" | "remember" | "forget";
+export type ServerTool = "read_source" | "read_site" | "research" | "scout_niche" | "plan_calendar" | "plan_week" | "write_brief" | "draft_content" | "write_copy" | "find_assets" | "make_media" | "make_video" | "review_content" | "critique_video" | "get_performance" | "get_insights" | "reply" | "recall" | "remember" | "forget" | "suggest" | "follow_up" | "watch";
 export type ToolOutput = { toolCallId: string; name: ServerTool | "publish"; output: unknown };
 type ToolPart = Extract<RelayPart, { toolCallId: string }>;
 
@@ -105,6 +105,20 @@ const ROW: Record<ServerTool, { via: ToolCall["via"]; action: NodePart["action"]
     },
   },
   forget: { via: "core", action: "memory", label: () => "Forgetting a memory" },
+  suggest: { via: "core", action: "later", label: (i) => (i.title ? `Suggesting “${short(String(i.title), 40)}”` : "Putting a suggestion in your inbox") },
+  follow_up: {
+    via: "core",
+    action: "later",
+    label: (i) => (i.action === "list" ? "Looking at follow-ups" : i.action === "cancel" ? "Cancelling a follow-up" : i.note ? `Following up: “${short(String(i.note), 40)}”` : "Setting a follow-up"),
+  },
+  watch: {
+    via: "scraper",
+    action: "later",
+    label: (i) => {
+      const v = i.value ? (i.kind === "account" ? `@${String(i.value).replace(/^@/, "")}` : `“${short(String(i.value), 30)}”`) : "";
+      return i.action === "list" ? "Looking at what's watched" : i.action === "stop" ? `Stop watching ${v}` : `Watching ${v}`;
+    },
+  },
 };
 
 /** Tool errors arrive as `String(error)` ("RelayError: …"); show only the message. */

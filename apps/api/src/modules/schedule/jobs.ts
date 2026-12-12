@@ -11,6 +11,7 @@ export function startJobs(runner = jobRunner) {
   runner.register("publish", { run: postService.run, failed: postService.failed });
   runner.register("measure", { run: wakeService.measure });
   runner.register("scan", { run: wakeService.scan });
+  runner.register("follow_up", { run: wakeService.followUp });
   runner.register("suggest", { run: inboxService.suggest, failed: inboxService.failed, usesModel: true });
   runner.start();
   void optional("Queueing daily scans", async () => {

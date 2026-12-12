@@ -1,4 +1,4 @@
-import { BookOpen, Brain, ClipboardList, CalendarRange, Clapperboard, Gauge, MessageCircle, PenLine, Radar, Send, TrendingUp, type LucideIcon } from "lucide-react";
+import { AlarmClock, BookOpen, Brain, ClipboardList, CalendarRange, Clapperboard, Gauge, MessageCircle, PenLine, Radar, Send, TrendingUp, type LucideIcon } from "lucide-react";
 import type { ActionKind } from "@/lib/types";
 
 /**
@@ -17,4 +17,5 @@ export const ACTION_META: Record<ActionKind, { icon: LucideIcon; label: string; 
   read: { icon: BookOpen, label: "Read", tint: "#0EA5E9", tint2: "#5B5BF6" },
   brief: { icon: ClipboardList, label: "Brief", tint: "#5B5BF6", tint2: "#19C29B" },
   memory: { icon: Brain, label: "Memory", tint: "#6E56CF", tint2: "#0EA5E9" },
+  later: { icon: AlarmClock, label: "Later", tint: "#0F9D7A", tint2: "#5B5BF6" },
 };

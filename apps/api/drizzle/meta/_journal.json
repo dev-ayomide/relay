@@ -50,6 +50,13 @@
       "when": 1797025570820,
       "tag": "0006_wake",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797063923599,
+      "tag": "0007_watch_stopped",
+      "breakpoints": true
     }
   ]
 }

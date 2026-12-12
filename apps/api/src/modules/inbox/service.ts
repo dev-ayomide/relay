@@ -17,6 +17,9 @@ const TITLES: Record<string, string> = {
   saved_date: "A date is coming up",
   login_expiring: "A login is expiring",
   watched_hit: "A competitor's post took off",
+  watched_topic: "A post on a topic you watch took off",
+  follow_up: "Following up",
+  agent_suggestion: "A suggestion from Relay",
   example: "Example suggestion",
 };
 
@@ -28,6 +31,9 @@ function briefFor(kind: string, summary: string) {
     saved_date: "Suggest one post for this date, drafted and ready for approval, scheduled sensibly before it.",
     login_expiring: "Tell the user plainly which login to renew and why. Don't draft anything.",
     watched_hit: "Say in a sentence why that post likely worked, then suggest one post of ours in the same spirit (never copy it), drafted and ready for approval.",
+    watched_topic: "Say in a sentence why that post likely worked, then suggest one post of ours on the topic (never copy it), drafted and ready for approval.",
+    follow_up: "You set this follow-up yourself earlier in this chat. Do what it says now (read the numbers, check the post), then tell the user in two sentences what you found and the one next step. Don't set another follow-up unless the user asked for regular checks.",
+    agent_suggestion: "You proposed this earlier with the suggest tool. Prepare it now: drafted and ready for approval, or the plain next step if it isn't a post.",
     example: "This is an example signal from a demo control, with made-up numbers. Say so in your first sentence, then suggest one follow-up post, drafted and ready for approval.",
   };
   return [
@@ -59,7 +65,13 @@ export class InboxService {
     const { s, sig } = row;
 
     let threadId = s.threadId;
-    if (!threadId) {
+    // A follow-up comes back in the chat that set it, if that chat is still there.
+    const back = !threadId && s.kind === "follow_up" && typeof sig.payload.threadId === "string" ? await this.threads.inProject(s.projectId, sig.payload.threadId) : undefined;
+    if (back) {
+      threadId = back.id;
+      await db().update(suggestion).set({ threadId }).where(eq(suggestion.id, s.id));
+      await this.threads.saveMessage(threadId, { id: generateId(), role: "assistant", parts: [{ type: "text", text: sig.summary }] });
+    } else if (!threadId) {
       const t = await this.threads.create(s.projectId, { title: TITLES[s.kind] ?? "New from Relay", startedBy: "agent" });
       threadId = t.id;
       await db().update(suggestion).set({ threadId }).where(eq(suggestion.id, s.id));

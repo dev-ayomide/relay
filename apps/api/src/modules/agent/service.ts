@@ -221,7 +221,10 @@ export class AgentService {
     const context = toContext(project, accounts);
     const tiktok = accounts.tiktok;
     const users = messages.filter((m) => m.role === "user");
-    const pick = pickTools("chat", { latest: users.length ? textOf(users.at(-1)!) : undefined, resuming, hasProfile: !!context.profile });
+    // A background run starts from Relay's own brief, not the user's words: it sees every tool, except suggest,
+    // since it already is a suggestion (its proposal goes in the chat it's writing).
+    const picked = pickTools("chat", { latest: background ? undefined : users.length ? textOf(users.at(-1)!) : undefined, resuming, hasProfile: !!context.profile });
+    const pick = background ? { ...picked, tools: picked.tools.filter((t) => t !== "suggest") } : picked;
     logger.info("Run tools", { runId, groups: pick.groups.join(",") });
     return createUIMessageStream<RelayUIMessage>({
       execute: async ({ writer }) => {

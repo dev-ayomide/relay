@@ -234,6 +234,11 @@ export const ACTIONS: Record<ActionKind | "connect", Action> = {
     return "Read the site.";
   },
 
+  /** Watching and reminders need the server; the demo just answers. */
+  later(r, text) {
+    return ACTIONS.answer(r, text);
+  },
+
   /** The demo has no separate brief step: briefs lead straight into drafting. */
   brief(r, text) {
     return ACTIONS.captions(r, text);

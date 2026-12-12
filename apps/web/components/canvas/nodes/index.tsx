@@ -213,6 +213,16 @@ function Preview({ node }: AProps) {
         </button>
       );
     }
+    case "later": {
+      // What's set up for later: watched accounts and topics, waiting follow-ups, a suggestion.
+      const lines = node.data?.memories;
+      if (!lines?.length) return null;
+      return (
+        <div className="space-y-1 px-3 pb-3">
+          {lines.slice(0, 3).map((t) => <div key={t} className="truncate rounded-lg bg-surface px-2 py-1 text-[11px] text-ink-2">{t}</div>)}
+        </div>
+      );
+    }
     case "report": {
       const rows = node.data?.insights;
       if (!rows?.length) return null;

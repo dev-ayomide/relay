@@ -163,3 +163,59 @@ export function watchedHits(handle: string, posts: InsightPost[], seen: Readonly
 }
 
 const fmt = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(Math.round(n)));
+
+/**
+ * "Watch the niche" for a topic: among recent search results, a post far above the others, in its
+ * first two days. The results are the normal here, since a topic has no account of its own.
+ */
+export function topicHits(topic: string, posts: InsightPost[], seen: ReadonlySet<string>, now: Date): Raised[] {
+  return posts.flatMap((p) => {
+    if (seen.has(p.id) || !p.at || now.getTime() - new Date(p.at).getTime() > 2 * 86_400_000) return [];
+    const r = versusNormal(p, posts);
+    if (!r.vsNormal || r.vsNormal < 5 || !r.normal) return [];
+    return [
+      {
+        kind: "watched_topic",
+        key: `watched_topic:${topic}:${p.id}`,
+        importance: 0.6,
+        urgency: 0.8,
+        certainty: 0.8,
+        summary: `A new TikTok about “${topic}” has ${r.vsNormal}× the ${r.by} of other recent posts on it (${fmt(r.value)} vs ${fmt(r.normal)}): “${p.caption.slice(0, 80)}”.`,
+        payload: { topic, postId: p.id, url: p.url, vsNormal: r.vsNormal, caption: p.caption.slice(0, 300) },
+        expiresInDays: 2,
+      },
+    ];
+  });
+}
+
+/** A follow-up the agent set for itself has come due. It counts against the day's suggestions like any other. */
+export function followUpDue(o: { jobId: string; note: string; setOn: string; threadId?: string }): Raised {
+  return {
+    kind: "follow_up",
+    key: `follow_up:${o.jobId}`,
+    importance: 0.8,
+    urgency: 1,
+    certainty: 1,
+    summary: `Following up, as I said I would on ${o.setOn}: ${o.note}`,
+    payload: { note: o.note, threadId: o.threadId },
+    expiresInDays: 3,
+  };
+}
+
+export type SuggestWhen = "today" | "this_week" | "whenever";
+const SUGGEST_URGENCY: Record<SuggestWhen, { urgency: number; days: number }> = { today: { urgency: 1, days: 1 }, this_week: { urgency: 0.8, days: 7 }, whenever: { urgency: 0.65, days: 14 } };
+
+/** A proposal the agent made with the suggest tool. The same title isn't proposed twice. */
+export function agentSuggestion(o: { title: string; why: string; when: SuggestWhen }): Raised {
+  const u = SUGGEST_URGENCY[o.when];
+  return {
+    kind: "agent_suggestion",
+    key: `agent_suggestion:${o.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()}`,
+    importance: 0.75,
+    urgency: u.urgency,
+    certainty: 0.9,
+    summary: `${o.title}. ${o.why}`,
+    payload: { title: o.title, why: o.why, when: o.when },
+    expiresInDays: u.days,
+  };
+}

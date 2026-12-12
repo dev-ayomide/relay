@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlanItem } from "@relay/shared/schemas";
-import { datesIn, emptyDays, judge, loginsExpiring, postAboveNormal, savedDates, versusNormal, watchedHits, type Candidate } from "./judge";
+import { agentSuggestion, datesIn, emptyDays, followUpDue, judge, loginsExpiring, postAboveNormal, savedDates, topicHits, versusNormal, watchedHits, THRESHOLD, type Candidate } from "./judge";
 
 const c = (id: string, score: number, kind = "k"): Candidate => ({ id, kind, key: `${kind}:${id}`, importance: score, urgency: 1, certainty: 1 });
 const none = { sentToday: 0, recentKeys: new Set<string>(), dismissed: new Map<string, number>() };
@@ -74,5 +74,30 @@ describe("detectors", () => {
     const hits = watchedHits("rival", posts, new Set(), now);
     expect(hits.map((h) => h.key)).toEqual(["watched_hit:rival:hit"]);
     expect(watchedHits("rival", posts, new Set(["hit"]), now)).toEqual([]);
+  });
+});
+
+describe("the agent's own signals", () => {
+  const score = (r: { importance: number; urgency: number; certainty: number }) => r.importance * r.urgency * r.certainty;
+
+  it("scores every suggestion timing above the threshold, and the same title as a repeat", () => {
+    for (const when of ["today", "this_week", "whenever"] as const) expect(score(agentSuggestion({ title: "Reply to the launch thread", why: "It's getting comments.", when }))).toBeGreaterThanOrEqual(THRESHOLD);
+    expect(agentSuggestion({ title: "Reply to the Launch thread!", why: "a", when: "today" }).key).toBe(agentSuggestion({ title: "reply to the launch thread", why: "b", when: "whenever" }).key);
+  });
+
+  it("raises a follow-up that passes the judge and keeps the chat it came from", () => {
+    const r = followUpDue({ jobId: "j1", note: "Check how the carousel did", setOn: "Mon 14 Dec", threadId: "t1" });
+    expect(score(r)).toBeGreaterThanOrEqual(THRESHOLD);
+    expect(r).toMatchObject({ kind: "follow_up", key: "follow_up:j1", payload: { threadId: "t1" } });
+  });
+
+  it("finds a new post far above the rest of a topic's results, once", () => {
+    const now = new Date("2026-12-12T10:00:00Z");
+    const posts = [100, 120, 90, 110, 105].map((v, i) => ({ id: `p${i}`, caption: "x", views: v, likes: 1, comments: 0, shares: 0, at: "2026-12-11T10:00:00Z" }));
+    const hit = { id: "big", caption: "Time blocking changed my week", views: 2000, likes: 9, comments: 1, shares: 1, at: "2026-12-11T20:00:00Z" };
+    const old = { ...hit, id: "old", at: "2026-12-01T10:00:00Z" };
+    const raised = topicHits("time blocking", [...posts, hit, old], new Set(), now);
+    expect(raised.map((r) => r.key)).toEqual(["watched_topic:time blocking:big"]);
+    expect(topicHits("time blocking", [...posts, hit], new Set(["big"]), now)).toEqual([]);
   });
 });

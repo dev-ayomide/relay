@@ -41,7 +41,7 @@ export const signal = pgTable(
     projectId: uuid()
       .notNull()
       .references(() => project.id, { onDelete: "cascade" }),
-    /** post_above_normal, empty_days, saved_date, login_expiring, watched_hit, example. */
+    /** post_above_normal, empty_days, saved_date, login_expiring, watched_hit, watched_topic, follow_up, agent_suggestion, example. */
     kind: text().notNull(),
     /** Drops repeats: the same key isn't raised twice within a week. */
     key: text().notNull(),
@@ -105,6 +105,8 @@ export const watch = pgTable(
     /** Post ids already reported, so a hit isn't raised twice. */
     seen: jsonb().$type<string[]>().notNull().default([]),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** Set when the user (or the agent, for them) stopped watching it: kept so memory doesn't add it back. */
+    stoppedAt: timestamp({ withTimezone: true }),
   },
   (t) => [uniqueIndex().on(t.projectId, t.kind, t.platform, t.value)],
 );

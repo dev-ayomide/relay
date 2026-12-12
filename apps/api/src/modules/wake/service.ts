@@ -1,20 +1,24 @@
-import { and, count, desc, eq, gt, gte, inArray, isNull, or, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db/client";
-import { memory, metricSnapshot, project, projectAccount, signal, socialAccount, suggestion, watch, workspace } from "@/db/schema";
+import { job, memory, metricSnapshot, project, projectAccount, signal, socialAccount, suggestion, watch, workspace } from "@/db/schema";
 import { logger } from "@/config/logger";
 import { AppError } from "@/http/errors";
-import { profileTikToks } from "@/integrations/sources/tiktok-scraper";
+import { normalizeHandle, profileTikToks, searchTikToks } from "@/integrations/sources/tiktok-scraper";
 import { readLinked } from "@/modules/agent/tools/performance";
 import { SocialRepository } from "@/modules/connect/repository";
 import { PostRepository } from "@/modules/posts/repository";
 import { jobRunner, type JobRow, type JobRunner } from "@/modules/schedule/runner";
-import { zoneOr } from "@/utils/time";
-import { emptyDays, judge, loginsExpiring, postAboveNormal, savedDates, versusNormal, watchedHits, type Raised } from "./judge";
+import { formatAt, zoneOr } from "@/utils/time";
+import { agentSuggestion, emptyDays, followUpDue, judge, loginsExpiring, postAboveNormal, savedDates, topicHits, versusNormal, watchedHits, type Raised, type SuggestWhen } from "./judge";
 
 /** Hours after posting that a post is measured. */
 export const MEASURE_AT = [2, 24, 72] as const;
 /** Watched accounts read a day per project: each is a paid scrape. */
 const MAX_WATCHES = 5;
+/** Follow-ups waiting at once, per project, and how far ahead one may be set. */
+export const MAX_FOLLOW_UPS = 5;
+export const FOLLOW_UP_MAX_DAYS = 30;
 /** The daily scan runs at this local hour. */
 const SCAN_HOUR = 9;
 
@@ -220,19 +224,19 @@ export class WakeService {
     return handles;
   };
 
-  /** "Watch the niche": recent posts of each watched TikTok account, looking for a hit. */
+  /** "Watch the niche": recent posts of each watched TikTok account or topic, looking for a hit. */
   private async watched(projectId: string, now: Date, abort: AbortSignal): Promise<Raised[]> {
     const rows = await db()
       .select()
       .from(watch)
-      .where(and(eq(watch.projectId, projectId), eq(watch.kind, "account"), eq(watch.platform, "tiktok")))
-      .orderBy(watch.lastCheckedAt)
+      .where(and(eq(watch.projectId, projectId), eq(watch.platform, "tiktok"), isNull(watch.stoppedAt)))
+      .orderBy(sql`${watch.lastCheckedAt} asc nulls first`)
       .limit(MAX_WATCHES);
     const out: Raised[] = [];
     for (const w of rows) {
       try {
-        const posts = await profileTikToks(w.value, { count: 12, signal: abort });
-        const hits = watchedHits(w.value, posts, new Set(w.seen), now);
+        const posts = w.kind === "account" ? await profileTikToks(w.value, { count: 12, signal: abort }) : await searchTikToks(w.value, { count: 20, signal: abort });
+        const hits = w.kind === "account" ? watchedHits(w.value, posts, new Set(w.seen), now) : topicHits(w.value, posts, new Set(w.seen), now);
         out.push(...hits);
         const seen = [...new Set([...hits.map((h) => String(h.payload?.postId)), ...w.seen])].slice(0, 200);
         await db().update(watch).set({ lastCheckedAt: now, seen }).where(eq(watch.id, w.id));
@@ -242,6 +246,89 @@ export class WakeService {
     }
     return out;
   }
+
+  /* ---------------- what the agent asks for ---------------- */
+
+  /** Accounts and topics being watched now. */
+  watching = async (projectId: string) =>
+    db()
+      .select({ kind: watch.kind, platform: watch.platform, value: watch.value })
+      .from(watch)
+      .where(and(eq(watch.projectId, projectId), isNull(watch.stoppedAt)))
+      .orderBy(asc(watch.createdAt));
+
+  /** Starts watching an account or topic on TikTok. Refused past MAX_WATCHES, since each is a paid scrape a day. */
+  startWatch = async (projectId: string, w: { kind: "account" | "topic"; value: string }) => {
+    const value = watchValue(w.kind, w.value);
+    const now = await this.watching(projectId);
+    if (now.some((x) => x.kind === w.kind && x.value === value)) return { value, added: false as const, watching: now };
+    if (now.length >= MAX_WATCHES) return { value, added: false as const, full: true, watching: now };
+    await db()
+      .insert(watch)
+      .values({ projectId, kind: w.kind, platform: "tiktok", value })
+      .onConflictDoUpdate({ target: [watch.projectId, watch.kind, watch.platform, watch.value], set: { stoppedAt: null } });
+    return { value, added: true as const, watching: await this.watching(projectId) };
+  };
+
+  /** Stops watching. An account only named in memory gets a stopped row, so the scan doesn't add it back. */
+  stopWatch = async (projectId: string, w: { kind: "account" | "topic"; value: string }) => {
+    const value = watchValue(w.kind, w.value);
+    const rows = await db()
+      .update(watch)
+      .set({ stoppedAt: this.now() })
+      .where(and(eq(watch.projectId, projectId), eq(watch.kind, w.kind), eq(watch.platform, "tiktok"), eq(watch.value, value), isNull(watch.stoppedAt)))
+      .returning({ id: watch.id });
+    if (!rows.length) await db().insert(watch).values({ projectId, kind: w.kind, platform: "tiktok", value, stoppedAt: this.now() }).onConflictDoNothing();
+    return { value, stopped: rows.length > 0, watching: await this.watching(projectId) };
+  };
+
+  /** Follow-ups the agent set that haven't come due. */
+  followUps = async (projectId: string) => {
+    const rows = await db()
+      .select({ key: job.uniqueKey, runAt: job.runAt, payload: job.payload })
+      .from(job)
+      .where(and(eq(job.projectId, projectId), eq(job.kind, "follow_up"), eq(job.status, "queued")))
+      .orderBy(asc(job.runAt));
+    return rows.map((r) => ({ id: String(r.key).replace(/^follow_up:/, ""), note: String(r.payload.note ?? ""), at: r.runAt.toISOString() }));
+  };
+
+  /** "Check this again on Thursday": a job that raises a follow-up signal when it's due, in the chat it came from. */
+  setFollowUp = async (projectId: string, o: { note: string; at: Date; threadId?: string; timezone: string }) => {
+    const now = this.now();
+    if (o.at.getTime() < now.getTime() + 10 * 60_000) throw new AppError("bad_request", "A follow-up needs a time at least 10 minutes from now.");
+    if (o.at.getTime() > now.getTime() + days(FOLLOW_UP_MAX_DAYS)) throw new AppError("bad_request", `A follow-up can be at most ${FOLLOW_UP_MAX_DAYS} days ahead.`);
+    if ((await this.followUps(projectId)).length >= MAX_FOLLOW_UPS) throw new AppError("bad_request", `${MAX_FOLLOW_UPS} follow-ups are already waiting. Cancel one first.`);
+    const id = randomUUID().slice(0, 8);
+    await this.runner.enqueue({ kind: "follow_up", runAt: o.at, projectId, uniqueKey: `follow_up:${id}`, payload: { note: o.note, threadId: o.threadId, setOn: formatAt(now, o.timezone) }, maxAttempts: 3 });
+    return { id, at: o.at.toISOString() };
+  };
+
+  /** Cancels a waiting follow-up of this project. */
+  cancelFollowUp = async (projectId: string, id: string) => {
+    const mine = (await this.followUps(projectId)).some((f) => f.id === id);
+    return mine && this.runner.cancel(`follow_up:${id}`);
+  };
+
+  /** The Follow-up job: raises its signal, which the judge treats like any other. */
+  followUp = async (j: JobRow): Promise<void> => {
+    if (!j.projectId) return;
+    const p = j.payload as { note?: string; threadId?: string; setOn?: string };
+    await this.raise(j.projectId, [followUpDue({ jobId: j.id, note: String(p.note ?? ""), setOn: String(p.setOn ?? "an earlier day"), threadId: p.threadId })]);
+  };
+
+  /** A proposal from the agent's suggest tool: judged, and if it passes, prepared in a new chat. */
+  suggestFromAgent = async (projectId: string, o: { title: string; why: string; when: SuggestWhen }) => {
+    const raised = agentSuggestion(o);
+    const sent = await this.raise(projectId, [raised]);
+    if (sent.length) return { status: "queued" as const };
+    const [row] = await db()
+      .select({ status: signal.status, reason: signal.reason })
+      .from(signal)
+      .where(and(eq(signal.projectId, projectId), eq(signal.key, raised.key)))
+      .orderBy(desc(signal.createdAt))
+      .limit(1);
+    return row?.status === "held" ? { status: "waiting" as const, reason: row.reason ?? undefined } : { status: "dropped" as const, reason: row?.reason ?? undefined };
+  };
 
   /** The next scan for a project at 9:00 its owner's time, after `after`. Idempotent: one waits per project. */
   queueScan = async (projectId: string, timezone: string, after = this.now()) => {
@@ -255,6 +342,13 @@ export class WakeService {
     for (const r of rows) await this.queueScan(r.id, r.timezone);
     return rows.length;
   };
+}
+
+/** A watch's stored value: a handle without @ (or from a profile link), or a topic without #. */
+export function watchValue(kind: "account" | "topic", raw: string) {
+  const v = kind === "account" ? normalizeHandle(raw).toLowerCase() : raw.trim().replace(/^#/, "").replace(/\s+/g, " ").toLowerCase();
+  if (!v || v.length > 60) throw new AppError("bad_request", kind === "account" ? "That isn't a TikTok handle." : "Give a topic of a few words.");
+  return v;
 }
 
 /** The first moment after `after` when it's `hour`:00 in that time zone. */

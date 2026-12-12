@@ -38,6 +38,13 @@ export class ThreadRepository {
       .onConflictDoUpdate({ target: message.id, set: { parts: m.parts, updatedAt: new Date() }, setWhere: sql`${message.threadId} = excluded.thread_id` });
   };
 
+  /** A thread of this project, or undefined (it may have been deleted). */
+  inProject = async (projectId: string, id: string) => {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return undefined;
+    const [row] = await db().select().from(thread).where(and(eq(thread.id, id), eq(thread.projectId, projectId)));
+    return row;
+  };
+
   removeMessage = async (threadId: string, id: string) => {
     await db().delete(message).where(and(eq(message.threadId, threadId), eq(message.id, id)));
   };

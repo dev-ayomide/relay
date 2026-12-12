@@ -14,6 +14,7 @@ import { getPerformance } from "./performance";
 import { reply, sendReply } from "./reply";
 import { tracked, type RunRecorder } from "./track";
 import { forget, recall, remember } from "./memory";
+import { followUp, suggest, watchTool } from "./follow";
 
 /** Every tool the agent can call. Server tools are built per run (they need the stream and the run). */
 export function createTools(ctx: ToolContext, rec?: RunRecorder) {
@@ -37,6 +38,10 @@ export function createTools(ctx: ToolContext, rec?: RunRecorder) {
     recall: recall(ctx),
     remember: remember(ctx),
     forget: forget(ctx),
+    // Acting later: what they set up is its own record (a signal, a job, a watch).
+    suggest: suggest(ctx),
+    follow_up: followUp(ctx),
+    watch: watchTool(ctx),
     ...BROWSER_TOOLS,
   };
 }

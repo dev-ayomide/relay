@@ -299,7 +299,7 @@ export const reviewUnit = (r: Pick<Review, "source">) => (r.source.kind === "ren
 
 /* ---------------- canvas ---------------- */
 
-export const ACTION_KINDS = ["scout", "plan", "create", "publish", "critique", "captions", "report", "answer", "read", "memory", "brief"] as const;
+export const ACTION_KINDS = ["scout", "plan", "create", "publish", "critique", "captions", "report", "answer", "read", "memory", "brief", "later"] as const;
 
 /** Small preview a node can carry so the canvas shows real results, not placeholders. */
 export const nodeDataSchema = z.object({
