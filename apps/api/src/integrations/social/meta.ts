@@ -86,6 +86,19 @@ export async function longLived(token: string, signal?: AbortSignal) {
   return r.access_token;
 }
 
+/**
+ * When a token stops working, from Meta's debug endpoint (asked with the app's own token). Page
+ * tokens never expire (null); the Instagram login is a user token that lasts 60 days.
+ */
+export async function metaTokenInfo(token: string, signal?: AbortSignal) {
+  const r = await graph<{ data: { is_valid: boolean; expires_at?: number } }>("debug_token", "check the login", {
+    params: { input_token: token },
+    token: `${env.meta.appId}|${env.meta.appSecret}`,
+    signal,
+  });
+  return { valid: r.data.is_valid, expiresAt: r.data.expires_at ? new Date(r.data.expires_at * 1000) : null };
+}
+
 type Page = { id: string; name: string; access_token?: string; tasks?: string[]; instagram_business_account?: { id: string; username?: string } };
 
 /** The Page to post to: the first one the person can create content on. Its Page token doesn't expire. */

@@ -141,6 +141,21 @@ export function loginsExpiring(accounts: { platform: string; handle: string; exp
   });
 }
 
+/** A linked login that already stopped working (revoked, password changed): posts to it would fail. Once a week at most. */
+export function loginBroken(a: { platform: string; handle: string }): Raised {
+  const name = a.platform === "tiktok" ? "TikTok" : a.platform === "instagram" ? "Instagram" : "Facebook";
+  return {
+    kind: "login_expiring",
+    key: `login_broken:${a.platform}:${a.handle}`,
+    importance: 0.9,
+    urgency: 1,
+    certainty: 1,
+    summary: `The ${name} login for ${a.handle} stopped working, so I can't post to it or read its numbers. Reconnect it from Link accounts.`,
+    payload: { platform: a.platform, handle: a.handle, days: -1 },
+    expiresInDays: 3,
+  };
+}
+
 /** A watched account's post far above that account's own normal, in the last two days. */
 export function watchedHits(handle: string, posts: InsightPost[], seen: ReadonlySet<string>, now: Date): Raised[] {
   return posts.flatMap((p) => {
