@@ -38,6 +38,10 @@ export class ThreadRepository {
       .onConflictDoUpdate({ target: message.id, set: { parts: m.parts, updatedAt: new Date() }, setWhere: sql`${message.threadId} = excluded.thread_id` });
   };
 
+  removeMessage = async (threadId: string, id: string) => {
+    await db().delete(message).where(and(eq(message.threadId, threadId), eq(message.id, id)));
+  };
+
   touch = async (id: string, patch: Partial<Pick<ThreadRow, "title" | "lastReadAt">> = {}) => {
     await db()
       .update(thread)

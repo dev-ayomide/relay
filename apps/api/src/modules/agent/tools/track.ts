@@ -17,6 +17,8 @@ export type RunRecorder = {
   setProfile: (p: BrandProfile) => Promise<void>;
   /** Makes a saved result findable by meaning (a no-op without an embedding key). */
   index?: (artifactId: string, text: string) => Promise<void>;
+  /** Steps this run already finished before a restart, so numbering carries on. */
+  stepsBefore?: number;
 };
 
 const TYPE: Record<string, string> = {

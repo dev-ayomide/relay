@@ -38,8 +38,9 @@ function chatFrom(t: ThreadSummary): Chat {
 function projectFrom(p: ProjectView, keep?: Project): Project {
   const chats = p.threads.map((t) => {
     const had = keep?.chats.find((c) => c.id === t.id);
-    // Something new on the server since this chat was loaded: fetch it again when it's next opened.
-    const stale = had?.loaded && t.unread && !had.busy;
+    // Something new on the server since this chat was loaded (a message, or a run this page isn't following,
+    // such as one carried on after a restart): fetch it again when it's next opened.
+    const stale = had?.loaded && !had.busy && (t.unread || !!t.runId);
     return had ? { ...had, title: t.title, unread: t.unread, suggestion: t.suggestion, runId: had.runId ?? t.runId, loaded: stale ? false : had.loaded } : chatFrom(t);
   });
   return {
@@ -596,13 +597,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
      * Live news from the server: a chat the agent started or wrote in, or a calendar change from a
      * background job. A dropped connection is retried by the browser; each reconnect reloads the list.
      */
-    const feed: { source: EventSource | null } = { source: null };
+    const feed: { source: EventSource | null; tries: number } = { source: null, tries: 0 };
     const seen = new Set<string>();
     const listen = () => {
       if (feed.source || typeof EventSource === "undefined") return;
       const source = new EventSource("/api/events");
       feed.source = source;
-      source.onopen = () => void refresh().catch(() => {});
+      // A reconnect may follow a server restart: the open chat picks up a run the server carried on.
+      const loadOpen = () => {
+        const { pid, cid } = active();
+        if (pid && cid) void load(pid, cid);
+      };
+      source.onopen = () => {
+        feed.tries = 0;
+        void refresh().then(loadOpen).catch(() => {});
+      };
+      // The browser retries a dropped connection, but gives up for good after an error answer (the API
+      // was down, e.g. restarting). Then try again here, waiting longer each time, up to 30 s.
+      source.onerror = () => {
+        if (source.readyState !== EventSource.CLOSED) return;
+        feed.source = null;
+        feed.tries++;
+        setTimeout(listen, Math.min(1_000 * 2 ** feed.tries, 30_000));
+      };
       source.onmessage = (m) => {
         let e: WorkspaceEvent;
         try {
@@ -613,13 +630,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         void refresh()
           .then(() => {
             if (e.type !== "thread") return;
-            const { pid, cid } = active();
             if (e.startedBy === "agent" && !seen.has(e.threadId)) {
               seen.add(e.threadId);
               toast(`New message from your agent: ${e.title}`);
             }
             // The open chat follows along at once.
-            if (pid === e.projectId && cid === e.threadId) void load(pid, cid);
+            loadOpen();
           })
           .catch(() => {});
       };

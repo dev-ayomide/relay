@@ -109,7 +109,7 @@ export class WakeService {
     });
     // Queued after the transaction, so the Suggest job never starts before its row exists.
     for (const s of sent)
-      await this.runner.enqueue({ kind: "suggest", runAt: this.now(), projectId, workspaceId: s.workspaceId, uniqueKey: `suggest:${s.suggestionId}`, payload: { suggestionId: s.suggestionId }, maxAttempts: 2 });
+      await this.runner.enqueue({ kind: "suggest", runAt: this.now(), projectId, workspaceId: s.workspaceId, uniqueKey: `suggest:${s.suggestionId}`, payload: { suggestionId: s.suggestionId }, maxAttempts: 3 });
     if (sent.length) logger.info("Suggestions sent", { projectId, n: sent.length });
     return sent.map((s) => s.suggestionId);
   };

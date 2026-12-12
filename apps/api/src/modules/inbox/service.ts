@@ -68,9 +68,13 @@ export class InboxService {
       await this.threads.saveMessage(threadId, why);
     }
 
-    const [last] = await db().select({ status: run.status }).from(run).where(and(eq(run.threadId, threadId), eq(run.signalId, sig.id))).orderBy(desc(run.startedAt)).limit(1);
+    const [last] = await db().select({ id: run.id, status: run.status }).from(run).where(and(eq(run.threadId, threadId), eq(run.signalId, sig.id))).orderBy(desc(run.startedAt)).limit(1);
     if (last?.status !== "done") {
-      const started = await this.agent.startBackground({ projectId: s.projectId, threadId, workspaceId: row.workspaceId, timezone: row.timezone, brief: briefFor(s.kind, sig.summary), trigger: "signal", signalId: sig.id });
+      const brief = briefFor(s.kind, sig.summary);
+      // A run cut off by a restart (or a failed call) carries on from its last finished step instead of starting over.
+      const started =
+        (last && (await this.agent.resume(last.id, { brief }))) ||
+        (await this.agent.startBackground({ projectId: s.projectId, threadId, workspaceId: row.workspaceId, timezone: row.timezone, brief, trigger: "signal", signalId: sig.id }));
       events.publish(row.workspaceId, { type: "thread", projectId: s.projectId, threadId, title: TITLES[s.kind] ?? "New from Relay", startedBy: "agent" });
       const status = await started.saved;
       if (status !== "done") throw new AppError("upstream", `The suggestion's run ${status}.`);

@@ -17,6 +17,8 @@ export type LiveRun = {
   done: boolean;
   controller: AbortController;
   finished: Promise<void>;
+  /** Stopped by a shutdown, not by the user: left open, to carry on after the restart. */
+  shuttingDown?: boolean;
 };
 
 /** How long a finished run's chunks stay in memory for a browser that reconnects late. */
@@ -49,7 +51,8 @@ export class RunHub {
       id: o.id,
       threadId: o.threadId,
       workspaceId: o.workspaceId,
-      header: { type: "relay-run", runId: o.id, threadId: o.threadId, base: o.base },
+      // Its own copy: the model stream appends to the message it continues, and a late browser must get it as it started.
+      header: { type: "relay-run", runId: o.id, threadId: o.threadId, base: o.base && structuredClone(o.base) },
       chunks: [],
       listeners: new Set(),
       done: false,
@@ -104,13 +107,17 @@ export class RunHub {
     run.controller.abort();
   }
 
-  /** On shutdown: let running work finish, up to a limit, then stop the rest. */
+  /** On shutdown: let running work finish, up to a limit, then stop the rest (they resume after the restart). */
   async drain(maxMs: number) {
     const open = [...this.runs.values()].filter((r) => !r.done);
     if (!open.length) return;
     const timer = new Promise<void>((r) => setTimeout(r, maxMs).unref());
     await Promise.race([Promise.all(open.map((r) => r.finished)), timer]);
-    for (const r of open) if (!r.done) r.controller.abort();
+    for (const r of open)
+      if (!r.done) {
+        r.shuttingDown = true;
+        r.controller.abort();
+      }
     await Promise.race([Promise.all(open.map((r) => r.finished)), new Promise((r) => setTimeout(r, 5_000).unref())]);
   }
 }

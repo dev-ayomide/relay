@@ -4,7 +4,7 @@ import { logger } from "./config/logger";
 import { closeDb } from "./db/client";
 import { errorDetails } from "./http/errors";
 import { runHub } from "./modules/agent/hub";
-import { RunRepository } from "./modules/agent/repository";
+import { AgentService } from "./modules/agent/service";
 import { memoryWorker } from "./modules/memory/background";
 import { startJobs } from "./modules/schedule/jobs";
 import { jobRunner } from "./modules/schedule/runner";
@@ -20,11 +20,11 @@ process.on("unhandledRejection", (reason) => {
 });
 
 assertProductionEnv();
-// Runs live in this process, so any still marked running were cut off by a restart.
+// Runs live in this process, so any still marked running were cut off by a restart: carry them on.
 if (env.databaseUrl)
-  void optional("Closing interrupted runs", async () => {
-    const n = await new RunRepository().failInterrupted();
-    if (n) logger.warn(`Marked ${n} interrupted run(s) as failed`);
+  void optional("Resuming interrupted runs", async () => {
+    const n = await new AgentService().resumeInterrupted();
+    if (n) logger.warn(`Resumed ${n} interrupted run(s)`);
   });
 // Posting, measuring and the rest of the background work: one timer, set for the next due job.
 if (env.databaseUrl) startJobs();

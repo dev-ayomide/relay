@@ -45,3 +45,11 @@ it("lets only one request start a run in a thread at a time", () => {
   hub.start({ id: "r1", threadId: "t1", workspaceId: "w1", base: null, controller: new AbortController(), stream: s.stream });
   expect(() => hub.claim("t1")).toThrow(/still working/);
 });
+
+it("keeps its own copy of the message a run continues, for browsers that join late", () => {
+  const hub = new RunHub();
+  const base = { id: "m1", role: "assistant" as const, parts: [{ type: "text" as const, text: "Brief's ready." }] };
+  const run = hub.start({ id: "r2", threadId: "t2", workspaceId: "w1", base, controller: new AbortController(), stream: source().stream });
+  base.parts.push({ type: "text", text: "added while streaming" });
+  expect(run.header.base?.parts).toHaveLength(1);
+});

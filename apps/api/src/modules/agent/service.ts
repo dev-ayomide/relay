@@ -22,6 +22,8 @@ import { pickTools } from "./phases";
 import type { RunBody } from "./dto";
 import { runHub, type Chunk, type LiveRun } from "./hub";
 import { RunRepository } from "./repository";
+import { settledPart, UNSAFE_TO_REPEAT } from "./resume";
+import { events } from "@/modules/inbox/events";
 
 // The response is already streaming by now, so failures travel inside the stream.
 const onError = (e: unknown) => reportError("Agent run failed", e).message;
@@ -75,7 +77,7 @@ export class AgentService {
       const run = runHub.start({ id: runId, threadId: thread.id, workspaceId: me.workspace.id, base, controller, stream: forBrowsers });
       void this.persist(run, thread.id, base, forDb).then((status) => {
         // Memory work that needs a model happens only now, after the reply.
-        if (status !== "failed") void memoryWorker.afterReply({ projectId: project.id, threadId: thread.id, runId, said });
+        if (status === "done" || status === "stopped") void memoryWorker.afterReply({ projectId: project.id, threadId: thread.id, runId, said });
       });
       return run;
     } finally {
@@ -92,7 +94,7 @@ export class AgentService {
     const project = await this.projects.byId(o.projectId);
     if (!project) throw new AppError("not_found", "That project doesn't exist.");
     const release = runHub.claim(o.threadId);
-    let started: { run: LiveRun; saved: Promise<"done" | "failed" | "stopped"> };
+    let started: Started;
     try {
       const history = await this.threads.messages(o.threadId);
       const brief: RelayUIMessage = { id: generateId(), role: "user", parts: [{ type: "text", text: o.brief }] };
@@ -101,7 +103,7 @@ export class AgentService {
       const accounts = await this.social.forProject(project.id);
       const runId = await this.runs.create(project.id, o.threadId, { trigger: o.trigger, signalId: o.signalId });
       const controller = new AbortController();
-      const stream = this.stream(valid.data, project, accounts, runId, o.threadId, controller.signal, false, o.timezone, true);
+      const stream = this.stream(valid.data, project, accounts, runId, o.threadId, controller.signal, false, o.timezone, { background: true });
       const [forBrowsers, forDb] = stream.tee();
       const run = runHub.start({ id: runId, threadId: o.threadId, workspaceId: o.workspaceId, base: null, controller, stream: forBrowsers });
       started = { run, saved: this.persist(run, o.threadId, null, forDb) };
@@ -109,6 +111,85 @@ export class AgentService {
       release();
     }
     return started;
+  };
+
+  /**
+   * Carries on a run that a restart cut off, in the same run and the same message: finished steps
+   * are kept, the step that was going is done again. A background run passes its brief again, since
+   * it's never saved. Returns null when there's nothing to carry on, or when the step cut off was
+   * posting: then nobody knows whether it went out, so the user is told to check instead.
+   */
+  resume = async (runId: string, o: { brief?: string } = {}): Promise<Started | null> => {
+    const found = await this.runs.forResume(runId);
+    if (!found?.run.threadId) return null;
+    const r = found.run;
+    const threadId = r.threadId!;
+    const project = await this.projects.byId(r.projectId);
+    if (!project) return null;
+    const release = runHub.claim(threadId);
+    try {
+      const cut = await this.runs.closeOpenSteps(runId);
+      const history = await this.threads.messages(threadId);
+      // Runs from before message ids were recorded: a chat run's partial message is the last one, if it's Relay's.
+      const at = r.messageId ? history.findIndex((m) => m.id === r.messageId) : r.trigger === "chat" && history.at(-1)?.role === "assistant" ? history.length - 1 : -1;
+      const partial = at >= 0 ? history[at] : undefined;
+      const before = at >= 0 ? history.slice(0, at) : history;
+
+      const unsafe = cut.find((t) => UNSAFE_TO_REPEAT.has(t));
+      if (unsafe) {
+        const text = unsafe === "publish" ? "The server restarted while I was posting, so I can't tell whether it went out. Check the account before asking me to post it again." : "The server restarted while I was sending a reply, so I can't tell whether it went out. Check the comments before asking me to send it again.";
+        const m: RelayUIMessage = partial ? { ...partial, parts: [...partial.parts, { type: "text", text, state: "done" }] } : { id: generateId(), role: "assistant", parts: [{ type: "text", text }] };
+        await this.threads.saveMessage(threadId, m);
+        await this.runs.finish(runId, "failed", { messageId: m.id, error: `Cut off during ${unsafe}; not repeated.` });
+        await this.threads.touch(threadId);
+        logger.warn("Run not resumed: cut off while acting on an account", { runId, tool: unsafe });
+        return null;
+      }
+
+      const base = partial ? settledPart(partial) : null;
+      if (partial && !base) await this.threads.removeMessage(threadId, partial.id);
+      const brief: RelayUIMessage[] = o.brief ? [{ id: generateId(), role: "user", parts: [{ type: "text", text: o.brief }] }] : [];
+      const valid = await safeValidateUIMessages<RelayUIMessage>({ messages: [...before, ...brief, ...(base ? [base] : [])], dataSchemas: { node: nodePartSchema } });
+      if (!valid.success) throw new AppError("bad_request", "This chat's history couldn't be read.", { cause: valid.error });
+
+      await this.runs.reopen(runId);
+      const accounts = await this.social.forProject(project.id);
+      const controller = new AbortController();
+      const stream = this.stream(valid.data, project, accounts, runId, threadId, controller.signal, true, found.timezone, { background: !!o.brief, stepsBefore: await this.runs.lastStep(runId) });
+      const [forBrowsers, forDb] = stream.tee();
+      const run = runHub.start({ id: runId, threadId, workspaceId: found.workspaceId, base, controller, stream: forBrowsers });
+      logger.info("Run resumed", { runId, kept: base?.parts.length ?? 0, redone: cut.join(",") || undefined });
+      const title = (await this.threads.get(found.workspaceId, threadId))?.thread.title ?? "";
+      void events.toProject(project.id, { type: "thread", projectId: project.id, threadId, title, startedBy: o.brief ? "agent" : "user" }).catch(() => {});
+      return { run, saved: this.persist(run, threadId, base, forDb) };
+    } finally {
+      release();
+    }
+  };
+
+  /**
+   * At boot: carries on the chat runs a restart cut off. Background runs are carried on by their own
+   * job when it's retried, since only the job knows their brief.
+   */
+  resumeInterrupted = async () => {
+    let n = 0;
+    for (const r of await this.runs.interrupted()) {
+      if (r.trigger !== "chat") continue;
+      try {
+        const started = await this.resume(r.id);
+        if (!started) continue;
+        n++;
+        void started.saved.then(async (status) => {
+          if (status !== "done") return;
+          const found = await this.runs.forResume(r.id);
+          if (found?.run.threadId) memoryWorker.afterReply({ projectId: found.run.projectId, threadId: found.run.threadId, runId: r.id });
+        });
+      } catch (e) {
+        reportError("Couldn't resume a run", e);
+        await optional("Closing a run", () => this.runs.finish(r.id, "failed", { error: "The server restarted during this run, and it couldn't carry on." }));
+      }
+    }
+    return n;
   };
 
   stop = async (run: LiveRun) => {
@@ -134,7 +215,8 @@ export class AgentService {
     return withToolOutput(last, toolCallId, parsed.data);
   }
 
-  private stream(messages: RelayUIMessage[], project: ProjectRow, accounts: LinkedAccounts, runId: string, threadId: string, signal: AbortSignal, resuming: boolean, timezone: string, background = false) {
+  private stream(messages: RelayUIMessage[], project: ProjectRow, accounts: LinkedAccounts, runId: string, threadId: string, signal: AbortSignal, resuming: boolean, timezone: string, o: { background?: boolean; stepsBefore?: number } = {}) {
+    const background = !!o.background;
     const tz = zoneOr(timezone);
     const context = toContext(project, accounts);
     const tiktok = accounts.tiktok;
@@ -171,6 +253,7 @@ export class AgentService {
             updateStudio: (fn) => this.projects.updateStudio(project.id, fn),
             setProfile: (p) => this.projects.setProfile(project.id, p),
             index: (id, text) => this.memory.indexArtifact(id, text),
+            stepsBefore: o.stepsBefore,
           },
         );
         const result = await agent.stream({ messages: prompt.messages, abortSignal: signal });
@@ -196,12 +279,18 @@ export class AgentService {
     let saved: RelayUIMessage | undefined;
     let lastSave = 0;
     let failure: string | undefined;
+    let recorded = base?.id;
+    if (recorded) await optional("Recording a run's message", () => this.runs.setMessage(run.id, recorded!));
     const save = async () => {
       if (!latest || latest === saved) return;
       const m = latest;
       saved = m;
       lastSave = Date.now();
       await optional("Saving a message", () => this.threads.saveMessage(threadId, m));
+      if (m.id !== recorded) {
+        recorded = m.id;
+        await optional("Recording a run's message", () => this.runs.setMessage(run.id, m.id));
+      }
     };
     try {
       for await (const m of readUIMessageStream<RelayUIMessage>({ stream, message: base ?? undefined, onError: (e) => (failure = e instanceof Error ? e.message : String(e)) })) {
@@ -212,6 +301,11 @@ export class AgentService {
       failure = errorDetails(e).message as string;
     }
     await save();
+    if (run.shuttingDown) {
+      // Left open on purpose: the next boot carries it on from its last finished step.
+      logger.info("Run left to resume after the restart", { runId: run.id });
+      return "interrupted" as const;
+    }
     const status = run.controller.signal.aborted ? "stopped" : failure ? "failed" : "done";
     await optional("Closing a run", () => this.runs.finish(run.id, status, { messageId: latest?.id, error: failure?.slice(0, 500) }));
     await optional("Touching a thread", () => this.threads.touch(threadId));
@@ -219,6 +313,8 @@ export class AgentService {
     return status;
   }
 }
+
+type Started = { run: LiveRun; saved: Promise<"done" | "failed" | "stopped" | "interrupted"> };
 
 /** What the agent is told about the project: the database's copy, and which accounts really work. */
 export function toContext(p: ProjectRow, accounts: LinkedAccounts): ProjectContext {

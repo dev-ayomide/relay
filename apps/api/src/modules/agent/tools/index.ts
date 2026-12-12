@@ -17,7 +17,7 @@ import { forget, recall, remember } from "./memory";
 
 /** Every tool the agent can call. Server tools are built per run (they need the stream and the run). */
 export function createTools(ctx: ToolContext, rec?: RunRecorder) {
-  let n = 0;
+  let n = rec?.stepsBefore ?? 0;
   const t = <T extends Parameters<typeof tracked>[2]>(name: string, tool: T) => (rec ? tracked(rec, name, tool, () => ++n) : tool);
   return {
     read_source: t("read_source", readSource(ctx)),
